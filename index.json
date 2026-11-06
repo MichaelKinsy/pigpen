@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-11-06",
   "entries": [
     {
       "id": "a2a",
@@ -295,34 +295,6 @@
       ]
     },
     {
-      "id": "kagent",
-      "kind": "piglet",
-      "name": "kagent",
-      "description": "PiG for the kagent harness: registers the MCP servers a kagent Agent binds, holds the approval gate for tools that need approval, and offers ask_user. Inert until KAGENT_PIG_POLICY names a policy file.",
-      "maintainer": "MichaelKinsy",
-      "official": false,
-      "featured": false,
-      "status": "planned",
-      "languages": [
-        "go"
-      ],
-      "repository": "https://github.com/MichaelKinsy/pigpen",
-      "source": {
-        "type": "git",
-        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
-        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/kagent"
-      },
-      "manifestSha256": "b27aee75ad2535e4044fb42d7b8d9e8003aa9310a8f85278944c143516bfc566",
-      "releases": [],
-      "notes": [
-        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
-        "Inert unless KAGENT_PIG_POLICY names a policy file; with a policy it registers the MCP servers, holds the approval gate and offers ask_user, and an unusable policy stops PiG from starting.",
-        "The extension is Go and fuses into the Piglet Binary; it is built against PiG v0.7.0 and uses no dependency beyond the PiG SDK.",
-        "The manifest lists linux/amd64 and linux/arm64 for the kagent harness image; both have been built and run on a Kind cluster, linux/arm64 on one Apple Silicon host only, so it is not a support claim.",
-        "Verified only against a hermetic mock model and a local MCP server; no real model provider was used."
-      ]
-    },
-    {
       "id": "pig-essentials",
       "kind": "piglet",
       "name": "pig-essentials",
@@ -484,35 +456,6 @@
       ]
     },
     {
-      "id": "pig-rex",
-      "kind": "piglet",
-      "name": "pig-rex",
-      "description": "PiG for the Rex terminal multiplexer: injects session and pane context at startup and bundles the pigpen-rex Skill.",
-      "maintainer": "MichaelKinsy",
-      "official": false,
-      "featured": false,
-      "status": "planned",
-      "languages": [
-        "go"
-      ],
-      "repository": "https://github.com/MichaelKinsy/pigpen",
-      "source": {
-        "type": "git",
-        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
-        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-rex"
-      },
-      "manifestSha256": "92a0677c136a99bf2cfbd421c7ed3be3f225976bbf6a2d351699e4b355670596",
-      "releases": [],
-      "notes": [
-        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
-        "Optional: the extension and Skill live in the standalone Package components/rex, which works on its own in plain PiG without this Piglet.",
-        "The rex Go extension is completely inert unless REX_BLOCK is set (non-empty) and rex is on PATH. On session_start it runs `rex whoami --autostart=false --json` once with a 2 s deadline and injects one system-prompt context line.",
-        "No tools and no status/resume hooks are registered: PiG already ships OSC 7501 program status and OSC 7577 program resume for Rex.",
-        "The pigpen-rex Skill directs the agent to run `rex skill show` rather than copying Rex's own guide, so instructions stay matched to the installed Rex version.",
-        "The manifest lists five build targets, but only linux/amd64 has been built and validated; linux/arm64, darwin/arm64, darwin/amd64 and windows/amd64 are listed in the manifest only, so no platform is a support claim."
-      ]
-    },
-    {
       "id": "pig-tern",
       "kind": "piglet",
       "name": "pig-tern",
@@ -536,9 +479,9 @@
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
         "Needs a PiG with Piglet frontend members (D91) and the component kit (D103), which first ship in PiG 0.5.0. Pigpen builds it on PiG 0.5.3, and the member requires SDK v0.5.3. PiG 0.4.1 rejects slots.frontend.",
         "The frontend member draws only when PiG runs directly in a Tern pane (TERM_PROGRAM=tern) with no multiplexer between them (TMUX, STY, ZELLIJ and HERDR_ENV unset). Anywhere else, with PIG_TUI_NATIVE=0 or TERN_TSP=0, or when Tern does not answer the surface protocol hello within a second, PiG draws with its own ANSI renderer.",
-        "Native today: user and assistant messages as Markdown, thinking, tool cards (with cancelled status and edit diffs), the working indicator as a Tern spinner, the footer as a Tern status strip, selectors such as /model and /resume as picker sheets, /settings as a prefs sheet, overlays as cards, and the input editor, which takes Tern's edit, undo and send events, so Tern agent blocks and Carly can prompt it. It reports working and idle to Tern with OSC 9;4 terminal progress and names the session file in a hidden pig.session node. Extension components drawn with PiG's component kit (D103), such as pig-music's, become Tern elements, and clicks on them reach the extension as PiG's terminal clicks with the view path, list item and click count. A view's theme overrides are corrected for contrast on Tern's light and dark surfaces. PiG's theme goes to Tern as the program palette and follows Tern's appearance; PiG's mark draws in the settings brand tile; the fullscreen easter eggs play on a Tern screen surface; the footer folder opens in Tern's Files pane; an external editor gets the pane and the surface comes back after. Widgets drawn as raw lines and other extension output still appear as plain lines inside the native surface.",
+        "Native today: user and assistant messages as Markdown, thinking, tool cards (with status badge tones, edit diffs, JSON trees and file trees), /session stats as a stats strip and table with meter and sparkline cells, the working indicator as a Tern spinner, the footer as a Tern status strip with a context meter, selectors such as /model and /resume as picker sheets, /settings as a prefs sheet, overlays as cards, and the input editor, which takes Tern's edit, undo and send events, so Tern agent blocks and Carly can prompt it. It reports working and idle to Tern with OSC 9;4 terminal progress and names the session file in a hidden pig.session node. Extension components drawn with PiG's component kit (D103), such as pig-music's, become Tern elements, and clicks on them reach the extension as PiG's terminal clicks with the view path, list item and click count. A view's theme overrides are corrected for contrast on Tern's light and dark surfaces. PiG picks a light or dark theme from Tern's appearance; PiG's mark draws in the settings brand tile; the fullscreen easter eggs play on a Tern screen surface; the footer folder opens in Tern's Files pane; an external editor gets the pane and the surface comes back after. Widgets drawn as raw lines and other extension output still appear as plain lines inside the native surface.",
         "The member uses PiG's component kit and extension mouse delivery (D103), which are in PiG's SDK from 0.5.0 on. A frontend member is fused into a Piglet Binary, so a build needs PiG's source (PIG_SOURCE_ROOT) as for any Piglet with a frontend slot.",
-        "It is a Go frontend member on PiG's public SDK and Stencil's Go SDK for Tern (github.com/stencil-hq/tern-sdk/go/tern v0.1.0, MIT): building the Piglet needs a Go toolchain, not Node.js, and network access to the Go module proxy or a warm Go module cache for tern-sdk.",
+        "It is a Go frontend member on PiG's public SDK and Stencil's Go SDK for Tern (github.com/stencil-hq/tern-sdk/go/tern v0.2.0, MIT): building the Piglet needs a Go toolchain, not Node.js, and network access to the Go module proxy or a warm Go module cache for tern-sdk.",
         "A local Piglet Binary builds and runs in Tern on darwin/arm64, but none is signed or published. The other targets are listed in the manifest and compile-checked only, so no platform is a support claim."
       ]
     },
