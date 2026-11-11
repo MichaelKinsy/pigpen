@@ -252,7 +252,7 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/herdr"
       },
-      "manifestSha256": "c790c4795f6d9daa4635c2da42957fec61d430be531c4d36403f8c06ab395fda",
+      "manifestSha256": "7d0d5f79816aa1e61653ad1ea10cf01b23bd51bec3d418ce736fbb2acbfef044",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
