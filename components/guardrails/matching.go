@@ -12,9 +12,13 @@ type CompiledPattern struct {
 }
 
 // PatternConfig is one pattern rule: a literal/glob pattern or a regex.
+// Description is surfaced to the agent when the pattern triggers; Terminate
+// hints that a blocked call should end the turn instead of retrying.
 type PatternConfig struct {
-	Pattern string
-	Regex   bool
+	Pattern     string `json:"pattern"`
+	Description string `json:"description,omitempty"`
+	Regex       bool   `json:"regex,omitempty"`
+	Terminate   bool   `json:"terminate,omitempty"`
 }
 
 // normalizeFilePath normalizes a path before matching: forward slashes, no
