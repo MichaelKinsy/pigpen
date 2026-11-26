@@ -195,8 +195,8 @@ func TestMaybePathLike(t *testing.T) {
 		{`C:\tmp`, true},
 		{"C:/tmp", true},
 		{"~/code", true},
-		{"application/json", true},   // MIME type: safe false positive
-		{"/abc/{2,3}", true},         // regex with braces: safe false positive
+		{"application/json", true}, // MIME type: safe false positive
+		{"/abc/{2,3}", true},       // regex with braces: safe false positive
 		{"", false},
 		{"rm", false},
 		{"--force", false},
