@@ -446,6 +446,13 @@ func TestConfigLoaderBounds(t *testing.T) {
 	}
 }
 
+func allowedPathsJSON(config ResolvedConfig) any {
+	if config.PathAccess.AllowedPaths == nil {
+		return []AllowedPath{}
+	}
+	return config.PathAccess.AllowedPaths
+}
+
 func containsLine(lines []string, want string) bool {
 	for _, line := range lines {
 		if line == want {

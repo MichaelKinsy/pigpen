@@ -61,7 +61,7 @@ func TestMigration005(t *testing.T) {
 
 	tw(t, m005File, "preserves strings, legacy patterns, and current path objects", func(t *testing.T) {
 		c := configFromJSON(t, `{"pathAccess":{"allowedPaths":[" /tmp/a ",{"pattern":"/tmp/b"},{"kind":"file","path":"/dev/null"}]}}`)
-		got := jsonOf(t, allowedPathsOf(t, normalizeAllowedPathsRun(c)))
+		got := jsonOf(t, allowedPathsOf(t, normalizeAllowedPathsRun(c, "")))
 		want := `["/tmp/a","/tmp/b","/dev/null"]`
 		if got != want {
 			t.Fatalf("allowedPaths = %s, want %s", got, want)
@@ -106,7 +106,7 @@ func TestMigration010(t *testing.T) {
 
 	tw(t, m010File, "converts trailing-slash strings to directory grants", func(t *testing.T) {
 		c := configFromJSON(t, `{"pathAccess":{"allowedPaths":["/tmp/logs/"]}}`)
-		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c)))
+		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c, "")))
 		want := `[{"kind":"directory","path":"/tmp/logs"}]`
 		if got != want {
 			t.Fatalf("allowedPaths = %s, want %s", got, want)
@@ -115,7 +115,7 @@ func TestMigration010(t *testing.T) {
 
 	tw(t, m010File, "converts non-slash strings to file grants", func(t *testing.T) {
 		c := configFromJSON(t, `{"pathAccess":{"allowedPaths":["/dev/null","/etc/hosts"]}}`)
-		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c)))
+		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c, "")))
 		want := `[{"kind":"file","path":"/dev/null"},{"kind":"file","path":"/etc/hosts"}]`
 		if got != want {
 			t.Fatalf("allowedPaths = %s, want %s", got, want)
@@ -124,7 +124,7 @@ func TestMigration010(t *testing.T) {
 
 	tw(t, m010File, "passes through valid objects, stripping stray trailing slashes on directories", func(t *testing.T) {
 		c := configFromJSON(t, `{"pathAccess":{"allowedPaths":[{"kind":"file","path":"/a"},{"kind":"directory","path":"/tmp/logs/"}]}}`)
-		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c)))
+		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c, "")))
 		want := `[{"kind":"file","path":"/a"},{"kind":"directory","path":"/tmp/logs"}]`
 		if got != want {
 			t.Fatalf("allowedPaths = %s, want %s", got, want)
@@ -133,7 +133,7 @@ func TestMigration010(t *testing.T) {
 
 	tw(t, m010File, "drops entries with empty or invalid shapes", func(t *testing.T) {
 		c := configFromJSON(t, `{"pathAccess":{"allowedPaths":["   ",{"kind":"file"},{"kind":"x","path":"/y"}]}}`)
-		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c)))
+		got := jsonOf(t, allowedPathsOf(t, allowedPathsObjectsRun(c, "")))
 		if got != `[]` {
 			t.Fatalf("allowedPaths = %s, want []", got)
 		}
@@ -141,14 +141,14 @@ func TestMigration010(t *testing.T) {
 
 	tw(t, m010File, "does not stamp the version itself (the loader handles stamping)", func(t *testing.T) {
 		c := configFromJSON(t, `{"pathAccess":{"allowedPaths":["/dev/null"]}}`)
-		if _, ok := allowedPathsObjectsRun(c)["version"]; ok {
+		if _, ok := allowedPathsObjectsRun(c, "")["version"]; ok {
 			t.Fatal("run stamped a version, want none")
 		}
 	})
 
 	tw(t, m010File, "leaves the rest of the config intact", func(t *testing.T) {
 		c := configFromJSON(t, `{"enabled":true,"features":{"pathAccess":true},"pathAccess":{"mode":"ask","allowedPaths":["/tmp/"]}}`)
-		got := allowedPathsObjectsRun(c)
+		got := allowedPathsObjectsRun(c, "")
 		if got["enabled"] != true {
 			t.Fatalf("enabled = %v, want true", got["enabled"])
 		}
