@@ -171,6 +171,15 @@ func commandCreatesPaths(commandName string, args []string) bool {
 // target files that already exist; writes into a missing directory fail unless
 // the command creates parents (commandCreatesPaths).
 func isImplausibleLocalPath(absPath string, pathExists func(string) bool) bool {
+	// ponytail: a drive-rooted path ("D:/Code/app") is only stat-able on
+	// Windows, so existence cannot settle it on a POSIX host. Upstream runs this
+	// under node, where such a token is relative and therefore in-workspace and
+	// unfiltered; skipping suppression reproduces that outcome. Upgrade by
+	// gating on runtime.GOOS == "windows" if a POSIX caller ever passes drive
+	// paths on purpose.
+	if len(absPath) >= 2 && isDriveLetter(absPath[0]) && absPath[1] == ':' {
+		return false
+	}
 	if pathExists(absPath) {
 		return false
 	}
@@ -200,6 +209,10 @@ func dirSlash(p string) string {
 		return "/"
 	}
 	if i := strings.LastIndexByte(p, '/'); i > 0 {
+		// A drive path's parent is the drive root, not the bare "D:".
+		if parent := p[:i]; len(parent) == 2 && isDriveLetter(parent[0]) && parent[1] == ':' {
+			return parent + "/"
+		}
 		return p[:i]
 	}
 	if i := strings.LastIndexByte(p, '/'); i == 0 {

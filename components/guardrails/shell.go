@@ -121,9 +121,9 @@ func partHasExpansion(part syntax.WordPart) bool {
 // alone is not enough.
 func isFdDuplicationRedirect(r *syntax.Redirect) bool {
 	switch r.Op {
-	case syntax.RdrInOut: // <&
+	case syntax.DplIn: // <&
 		return true
-	case syntax.RdrOut: // >&
+	case syntax.DplOut: // >&
 		if r.N != nil {
 			return true
 		}
@@ -186,7 +186,13 @@ func walkCommand(cmd syntax.Command, own []*syntax.Redirect, callback CommandCal
 	if walkCommandBody(cmd, own, callback, subs) {
 		return true
 	}
-	return subs && walkSubstitutions(cmd, callback)
+	if !subs {
+		return false
+	}
+	// Substitutions in a command's own words, and in the redirect words that
+	// belong to its statement (`echo ok <<< "$(cat /etc/passwd)"`), are
+	// executable code even though the redirect itself is not a file target.
+	return walkSubstitutions(cmd, own, callback)
 }
 
 func walkCommandBody(cmd syntax.Command, redirects []*syntax.Redirect, callback CommandCallback, subs bool) bool {
@@ -274,6 +280,9 @@ func walkCommandBody(cmd syntax.Command, redirects []*syntax.Redirect, callback 
 				if a.Value != nil && walkWord(a.Value, callback) {
 					return true
 				}
+				if a.Array == nil {
+					continue
+				}
 				for _, elem := range a.Array.Elems {
 					if elem != nil && elem.Value != nil && walkWord(elem.Value, callback) {
 						return true
@@ -324,27 +333,22 @@ func walkStmts(stmts []*syntax.Stmt, callback CommandCallback, subs bool) bool {
 
 // walkSubstitutions descends into the executable substitutions of a command's
 // words and redirects. Literal text is never reparsed as shell code.
-func walkSubstitutions(cmd syntax.Command, callback CommandCallback) bool {
-	switch c := cmd.(type) {
-	case *syntax.CallExpr:
-		for _, a := range c.Assigns {
+func walkSubstitutions(cmd syntax.Command, redirects []*syntax.Redirect, callback CommandCallback) bool {
+	if call, ok := cmd.(*syntax.CallExpr); ok {
+		for _, a := range call.Assigns {
 			if a.Value != nil && walkWord(a.Value, callback) {
 				return true
 			}
 		}
-		for _, w := range c.Args {
+		for _, w := range call.Args {
 			if walkWord(w, callback) {
 				return true
 			}
 		}
-	case *syntax.BinaryCmd:
-		return false
 	}
-	if withRedirs, ok := cmd.(interface{ Redirects() []*syntax.Redirect }); ok {
-		for _, r := range withRedirs.Redirects() {
-			if walkRedirect(r, callback) {
-				return true
-			}
+	for _, r := range redirects {
+		if walkRedirect(r, callback) {
+			return true
 		}
 	}
 	return false
