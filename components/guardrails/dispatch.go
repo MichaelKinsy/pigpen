@@ -187,8 +187,11 @@ func errorText(err error) string {
 type delegatePanic struct{ value any }
 
 func (p *delegatePanic) Error() string {
-	if text, ok := p.value.(string); ok {
-		return text
+	switch value := p.value.(type) {
+	case string:
+		return value
+	case error:
+		return value.Error()
 	}
 	return "panic"
 }

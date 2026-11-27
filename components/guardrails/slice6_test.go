@@ -151,6 +151,8 @@ func TestCoreDelegation(t *testing.T) {
 		}
 	})
 
+	// it.each table upstream: the template title is not a literal ledger entry, so
+	// these are plain subtests (the rules say it.each tables are Go table tests).
 	for _, tc := range []struct{ status, reason string }{
 		{"abstained", "b abstained"},
 		{"timeout", "b timed out"},
@@ -158,8 +160,7 @@ func TestCoreDelegation(t *testing.T) {
 		{"cancelled", "b was cancelled"},
 	} {
 		tc := tc
-		title := "asks when a delegate " + tc.status + " instead of allowing"
-		tw(t, coreDelegFile, title, func(t *testing.T) {
+		t.Run("asks when a delegate "+tc.status+" instead of allowing", func(t *testing.T) {
 			result := CombineDelegateOutcomes([]DelegateOutcome{
 				answeredOutcome("a", "allow", "a says allow"),
 				missingOutcome("b", tc.status),
@@ -305,12 +306,14 @@ func TestDelegationEntry(t *testing.T) {
 		}
 	})
 
+	// it.each table upstream (see the note above).
 	for _, tc := range []struct{ verdict, color, verb string }{
 		{"allow", "success", "✓ allowed:"},
 		{"block", "error", "✗ blocked:"},
 		{"ask", "warning", "? escalated:"},
 	} {
-		tw(t, entryFile, "colors the "+tc.verdict+" mark and verb "+tc.color+" after an accent tag", func(t *testing.T) {
+		tc := tc
+		t.Run("colors the "+tc.verdict+" mark and verb "+tc.color+" after an accent tag", func(t *testing.T) {
 			got := DecisionLine(entryDecision(tc.verdict, nil, 4000), taggingTheme())
 			want := "[accent:[guardrails]] [" + tc.color + ":" + tc.verb + "]"
 			if !strings.HasPrefix(got, want) {
