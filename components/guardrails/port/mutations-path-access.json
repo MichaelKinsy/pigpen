@@ -1,0 +1,14 @@
+[
+  {
+    "name": "path-gate-always-passes",
+    "file": "extension.go",
+    "find": "\t\tresult, err := gate.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, pathUI{ctx: ctx})\n\t\tif err != nil || result == nil || !result.Block {\n\t\t\treturn nil, err\n\t\t}",
+    "replace": "\t\tresult, err := gate.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, pathUI{ctx: ctx})\n\t\tif true {\n\t\t\treturn nil, err\n\t\t}"
+  },
+  {
+    "name": "path-gate-reply-drops-reason",
+    "file": "extension.go",
+    "find": "\t\treturn map[string]any{\"block\": true, \"reason\": result.Reason}, nil",
+    "replace": "\t\treturn map[string]any{\"block\": true}, nil"
+  }
+]

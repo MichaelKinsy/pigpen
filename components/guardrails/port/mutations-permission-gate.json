@@ -1,0 +1,20 @@
+[
+  {
+    "name": "gate-always-passes",
+    "file": "extension.go",
+    "find": "\t\tresult, err := gate.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, gateUI{ctx: ctx})\n\t\tif err != nil || result == nil || !result.Block {\n\t\t\treturn nil, err\n\t\t}",
+    "replace": "\t\tresult, err := gate.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, gateUI{ctx: ctx})\n\t\tif true {\n\t\t\treturn nil, err\n\t\t}"
+  },
+  {
+    "name": "gate-ignores-config",
+    "file": "extension.go",
+    "find": "\t\tresult, err := gate.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, gateUI{ctx: ctx})",
+    "replace": "\t\t_ = input\n\t\tresult, err := gate.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: map[string]any{\"command\": \"echo hi\"}}, gateUI{ctx: ctx})"
+  },
+  {
+    "name": "gate-reply-drops-reason",
+    "file": "extension.go",
+    "find": "\t\treply := map[string]any{\"block\": true, \"reason\": result.Reason}",
+    "replace": "\t\treply := map[string]any{\"block\": true}"
+  }
+]
