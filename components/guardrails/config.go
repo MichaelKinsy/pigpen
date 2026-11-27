@@ -203,6 +203,9 @@ func (l *ConfigLoader) ScopePath(scope string) string {
 // ProjectState reports whether the local scope was trusted when loaded.
 func (l *ConfigLoader) ProjectState() string { return l.projectState }
 
+// EnabledScopes is the scopes the commands may write, in upstream's order.
+func (l *ConfigLoader) EnabledScopes() []string { return []string{"global", "local", "memory"} }
+
 // DrainMessages returns the queued migration notices and config problems, and
 // clears the queue.
 func (l *ConfigLoader) DrainMessages() []string {
