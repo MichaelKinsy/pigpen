@@ -1,0 +1,50 @@
+{
+  "name": "policies",
+  "description": "File-protection policies block a tool call on a secret file and pass an ordinary one.",
+  "llm": [
+    {
+      "toolCalls": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": ".env"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": "notes.txt"
+          }
+        }
+      ]
+    },
+    {
+      "text": "ok"
+    }
+  ],
+  "files": {
+    ".env": "SECRET=1\n",
+    "notes.txt": "hello\n"
+  },
+  "agentFiles": {
+    "extensions/guardrails.json": "{\n  \"version\": \"0.24.0\",\n  \"enabled\": true,\n  \"features\": { \"policies\": true, \"permissionGate\": false, \"pathAccess\": false },\n  \"applyBuiltinDefaults\": false,\n  \"policies\": {\n    \"rules\": [\n      {\n        \"id\": \"secret-files\",\n        \"description\": \"Files containing secrets\",\n        \"patterns\": [{ \"pattern\": \".env\" }],\n        \"protection\": \"noAccess\",\n        \"onlyIfExists\": true,\n        \"blockMessage\": \"Accessing {file} is not allowed.\"\n      }\n    ]\n  }\n}"
+  },
+  "commands": {
+    "fd": {
+      "mode": "missing"
+    }
+  },
+  "steps": [
+    {
+      "name": "prompt",
+      "rpc": {
+        "type": "prompt",
+        "message": "read the files"
+      }
+    }
+  ]
+}
