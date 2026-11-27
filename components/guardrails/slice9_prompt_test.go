@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-func boolPtr(v bool) *bool { return &v }
-
 func newPathPrompt(t *testing.T, showFileOptions bool, opts PathAccessPromptOptions, now *int64) *PathAccessPromptComponent {
 	t.Helper()
 	component := NewPathAccessPromptComponent("bash", "/outside/secret.txt", "/outside", "/workspace", showFileOptions, opts)
