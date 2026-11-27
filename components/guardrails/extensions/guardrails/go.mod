@@ -4,6 +4,6 @@ go 1.26
 
 // PiG resolves this requirement to the version-matched staged SDK at build time.
 require (
-	github.com/MichaelKinsy/PiG/extensions/sdk v0.5.3
+	github.com/MichaelKinsy/PiG/extensions/sdk v0.8.0
 	github.com/MichaelKinsy/pigpen/components/guardrails v0.0.0
 )
