@@ -11,9 +11,18 @@ import (
 	core "github.com/MichaelKinsy/pigpen/components/guardrails/library"
 )
 
+// renderDecisionEntry is upstream's registerDecisionEntryRenderer: the
+// delegation entries both gates append (guardrails:decision) are rendered by the
+// shared library, at the host's theme and the host's width.
+func renderDecisionEntry(ctx sdk.Context, entry map[string]any, options sdk.EntryRenderOptions, _ int) ([]string, error) {
+	theme := ctx.UITheme()
+	return core.RenderDecisionEntry(entry["data"], core.Theme{Fg: theme.Fg}, options.Expanded), nil
+}
+
 // Extension returns the path-access extension.
 func Extension() *sdk.Extension {
 	e := sdk.New("path-access")
+	e.EntryRenderer(core.DELEGATION_ENTRY_TYPE, renderDecisionEntry)
 	loader := core.NewConfigLoader()
 	bus := eventBus{e: e}
 
