@@ -116,8 +116,12 @@ func isDriveLetter(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
+// userHomeDir is os.UserHomeDir behind a variable, so a twin can pin $HOME
+// without depending on the OS spelling of a home directory.
+var userHomeDir = os.UserHomeDir
+
 func homeDir() string {
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := userHomeDir(); err == nil {
 		return strings.ReplaceAll(home, `\`, "/")
 	}
 	return strings.ReplaceAll(os.Getenv("HOME"), `\`, "/")
