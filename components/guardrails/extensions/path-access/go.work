@@ -5,5 +5,5 @@ go 1.26
 // or builds. The relative path is the same in the repository and in a staged Piglet.
 use (
 	.
-	../..
+	../../library
 )

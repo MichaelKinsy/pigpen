@@ -3,7 +3,7 @@ package permissiongate
 import (
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 
-	core "github.com/MichaelKinsy/pigpen/components/guardrails"
+	core "github.com/MichaelKinsy/pigpen/components/guardrails/library"
 )
 
 // promptComponent runs a core prompt component as the SDK's remote component:

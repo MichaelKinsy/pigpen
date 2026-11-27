@@ -3,7 +3,7 @@ package pathaccess
 import (
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 
-	core "github.com/MichaelKinsy/pigpen/components/guardrails"
+	core "github.com/MichaelKinsy/pigpen/components/guardrails/library"
 )
 
 // promptComponent runs a core path-access prompt as the SDK's remote

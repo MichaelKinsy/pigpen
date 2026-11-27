@@ -5,7 +5,7 @@ import (
 
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 
-	core "github.com/MichaelKinsy/pigpen/components/guardrails"
+	core "github.com/MichaelKinsy/pigpen/components/guardrails/library"
 )
 
 // sdkBus adapts the SDK event bus to the core's EventBus. Payloads cross as

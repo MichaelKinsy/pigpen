@@ -1,0 +1,22 @@
+{
+  "origin": "ported",
+  "authors": [
+    "Michael Kinsy"
+  ],
+  "license": "MIT",
+  "licenseFile": "LICENSE",
+  "upstreams": [
+    {
+      "name": "@aliou/pi-guardrails",
+      "authors": [
+        "aliou"
+      ],
+      "url": "https://github.com/aliou/pi-guardrails",
+      "revision": "d7fa041445c1bb9d9d5cd1519aee36ebb4858970",
+      "path": "port/oracle",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "attributionFile": "CREDITS.md"
+    }
+  ]
+}

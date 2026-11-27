@@ -1,4 +1,4 @@
-// Code generated from port/oracle/extensions/guardrails/commands/settings/examples.ts. DO NOT EDIT.
+// Code generated from ../port/oracle/extensions/guardrails/commands/settings/examples.ts. DO NOT EDIT.
 
 package guardrails
 

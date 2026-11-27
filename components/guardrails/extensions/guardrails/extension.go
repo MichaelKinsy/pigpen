@@ -11,7 +11,7 @@ import (
 
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 
-	core "github.com/MichaelKinsy/pigpen/components/guardrails"
+	core "github.com/MichaelKinsy/pigpen/components/guardrails/library"
 )
 
 // Extension returns the guardrails extension.
