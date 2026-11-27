@@ -1,13 +1,12 @@
-# Port record: @aliou/pi-guardrails (skeleton, pre-port: step 0 inventory)
+# Port record: @aliou/pi-guardrails
 
 | Input | Identity |
 |---|---|
-| Original | `@aliou/pi-guardrails` 0.24.0 by aliou, https://github.com/aliou/pi-guardrails (`extensions/`, `src/`), commit `d7fa041445c1bb9d9d5cd1519aee36ebb4858970`, MIT (its LICENSE file) |
-| Oracle | Pi 1.4.0 (pig 0.5.3+1.4.0, built from PiG v0.5.3 source), Node `<version>` TODO; the original package and the repository files it builds with, unmodified, at `port/oracle` (installed with an npm cache outside the isolated HOME, peers symlinked, per the Skill's third-party-original rule); its own suite passes there: TODO |
-| Target | PiG 0.5.3 (`pig 0.5.3+1.4.0`, built locally from PiG tag v0.5.3), SDK v0.5.3, go `<toolchain>` TODO |
-| Original's tests | TODO: run `pigeq twins list --tests <oracle tests dir>` and paste the ledger line |
-| Original's decisions | TODO: `port/record-probe.sh` or equivalent probe, if any decision table needs freezing |
-| Kind | 1: four Pi TypeScript extensions, no CLI built-in, no provider |
+| Original | `@aliou/pi-guardrails` 0.24.0 by aliou, https://github.com/aliou/pi-guardrails (`extensions/`, `src/`), commit `d7fa041445c1bb9d9d5cd1519aee36ebb4858970`, MIT per `package.json` only (the repository has no LICENSE file) |
+| Oracle | Pi 1.6.0 (`@earendil-works/pi-coding-agent@1.6.0`, the version `pig 0.8.0` bundles: `pig version` prints `upstream pi: 1.6.0`), Node 24.11.1; the original package and the files it builds with, unmodified, at `port/oracle` (installed with `pnpm install --frozen-lockfile --ignore-scripts`, an npm cache outside the isolated HOME, per the Skill's third-party-original rule); **its own suite passes there: 849/849 in 36 files** |
+| Target | PiG 0.8.0 (`pig 0.8.0`, sha256-verified release asset via `scripts/fetch-pig.mjs`), SDK v0.8.0, go directive `1.26` (local toolchain 1.27.4) |
+| Original's tests | `port/upstream-tests.json`: 36 files / 460 titles. `pigeq twins check --ledger port/upstream-tests.json --go library` -> **450 exact twins, 7 skipped** |
+| Kind | 1: Pi TypeScript extensions, no CLI built-in, no provider |
 
 ## Why this port (the decision record)
 
@@ -22,9 +21,9 @@ a judge). No shipped Pigpen Package offers the interactive, rule-driven control 
 - `path-access`: allow/block/ask for paths outside the workspace, with once/session/always grants
   saved to project config (trusted folders), per-direction read/write defaults.
 - `guardrails`: file-protection policies, onboarding, settings, examples.
-- `herdr`: adapter reporting approval prompts to Herdr `herdr:blocked`. **Scoped out** (first slice):
-  Pigpen already ships Herdr (`components/herdr`, `piglets/herdr`); re-porting the adapter would
-  double-own that event.
+- `herdr`: adapter reporting approval prompts to Herdr `herdr:blocked`. **Scoped out**: Pigpen
+  already ships Herdr (`components/herdr`, `piglets/herdr`); re-porting the adapter would double-own
+  that event.
 
 Evidence: pi-guardrails npm 7,474 downloads in 30 days, 310 stars (2026-11-18); the same rationale is
 in the `pi-guardrails` row of `ports/ports.json` (`notes`) and in
@@ -32,36 +31,67 @@ in the `pi-guardrails` row of `ports/ports.json` (`notes`) and in
 (`components/permissions`) covers session grants only: approvals never persist, trusted projects are
 refused by the port, and there are no command-pattern or trusted-path rules.
 
-## Scope: what is and is not ported
+## Layout
 
-TODO (step 0/2, written before any implementation):
+The shared library is a **nested module beside** `extensions/`, the layout `components/hardening`
+uses. It cannot be an ancestor module of the extension: PiG's `coding/extension/source/resolve.go`
+sorts workspace module roots and then picks the first ancestor with `pathWithin`, so an ancestor
+module makes `scanGoPackage` derive a package path that does not exist.
 
-- Slice plan: one contract table per sub-extension; leaf parsers first (`src/shared/matching`,
-  `src/shared/glob`, `src/core/check`), then `permission-gate`, then `path-access`, then `guardrails`.
-- Contract table per slice: upstream file and symbol, inputs/outputs/side effects, Go SDK operation,
-  test, disposition (`mapped` / `blocked` / `approved exclusion`).
-- Step 1 `pigeq gaps --ts` output against PiG 0.5.3: every Pi API the four extensions use
-  (`ctx.ui.custom`, `pi.events`, `ctx.markComplete/markIncomplete`, `ctx.cwd`, `ctx.goNext`,
-  `ctx.abort`, `ctx.sessionManager`, `ctx.modelRegistry`, `ctx.mode`, `ctx.signal`,
-  `@aliou/pi-utils-settings` config binding) cleared or accepted in `port/accepted-gaps.json`.
-- Deferred items named in `port/slices.json`, not hidden behind blanket skips.
+| Path | Module | Contents |
+|---|---|---|
+| `components/guardrails/` | `.../components/guardrails` | `go.mod`, `doc.go` only: the root of the tree, no Go package |
+| `components/guardrails/library/` | `.../components/guardrails/library` | the ported core: `check`, `dangerous`, `paths`, `glob`, `matching`, `config`, `migrations`, `delegation`, `entry`, plus every `*_test.go` and `twin_test.go` |
+| `components/guardrails/extensions/guardrails/` | `.../guardrails` | policies hook, settings/examples/onboarding commands |
+| `components/guardrails/extensions/path-access/` | `.../path-access` | path-access hook, prompt, grants |
+| `components/guardrails/extensions/permission-gate/` | `.../permission-gate` | gate hook, prompt, session grants |
 
-## Step 1 result: `pigeq gaps --ts` (PiG 0.5.3 surface, run in WSL)
+`library` resolves through the `replace <module> v0.0.0 => <dir>` line the repository's `go.work`
+emits (`scripts/go-modules.mjs` `goWorkText`), which is how the repo gates build a nested module.
+Each extension carries a tracked `go.work` (`use ( . ../../library )`), matching `components/angrypigs`.
 
-All three extensions: **0 MISSING**. Two PARTIALs each, no owner decision needed at step 1; each needs a scenario proving the stand-in is sufficient:
+## Step 1 result: `pigeq gaps --ts` (PiG 0.8.0 surface)
 
-| API | Where | Stand-in | Proof planned |
+All three extensions: **0 MISSING**. Two PARTIALs each, both proved:
+
+| API | Where | Stand-in | Proof |
 |---|---|---|---|
-| `ctx.ui.custom` | `guardrails` onboarding/examples (2 sites), `path-access` prompt (1), `permission-gate` prompt (1) | `Context.Custom` with a `RemoteComponent` (renders lines, handles input; host overlay owns focus) | scenario: prompt renders, option chosen, effect on trace; layer-1 TUI case |
-| `pi.registerEntryRenderer` | `src/shared/delegation/entry.ts` (used by path-access + permission-gate) | `Extension.EntryRenderer` (renders lines at width; Pi Component cannot cross process) | layer-1 case with rendered entry lines; scenario if delegation is in scope |
+| `ctx.ui.custom` | `guardrails` onboarding/examples, `path-access` prompt, `permission-gate` prompt | `Context.Custom` with a `RemoteComponent` (renders lines, handles input; host overlay owns focus) | scenario traces: both gates' prompts are answered in `permission-gate-no-ui` and `path-access-ask`; the option list and the resulting block are in the golden trace |
+| `pi.registerEntryRenderer` | `src/shared/delegation/entry.ts` (path-access + permission-gate) | `Extension.EntryRenderer` (renders lines at width; a Pi Component cannot cross the process) | `extensions/path-access/entryrenderer_test.go`: asserts the extension registers `guardrails:decision`, plus the collapsed/expanded lines and the two nil cases |
 
-## Step 0/2: identities and inputs (verified in WSL)
+## Scenarios and golden traces
 
-- PiG source: `/tmp/PiG-source` at commit `526c86df885eba5e214355e7f70205e06d59bfa2` (tag v0.5.3); pig binary fetched by `scripts/fetch-pig.mjs` (sha256 verified), prints `0.5.3+1.4.0`.
-- Pi oracle: `@earendil-works/pi-coding-agent@1.4.0` in `/tmp/pi-oracle` (npm cache `/tmp/npm-cache`), source `/tmp/pi-source` at `74f46864025c68504cd10c89eeb626b7e3d64cea`.
-- `pigeq` built from this checkout with `PIG_BIN=/tmp/pig-bin/pig-0.5.3-linux-amd64/pig`; `pigeq env` generated `/tmp/guardrails-env.sh` (scratch HOME/PIG_HOME/agent dirs, all under `/tmp`).
-- Upstream tests **do exist**: `port/upstream-tests.json` ledger, 36 files / 460 titles. `herdr` files are deferred (sub-extension out of scope).
-- No upstream LICENSE file; owner-approved vendoring recorded in `port/oracle/UPSTREAM.md`.
+Recorded from the original under Pi 1.6.0 and replayed against the port under pig 0.8.0; every
+scenario reports `pig-go == pi-ts`.
+
+| Scenario | Extension | Events | What it proves |
+|---|---|---|---|
+| `port/scenarios/policies.json` | `guardrails` | 24 | `.env` is blocked with the rule's message; an ordinary file is not |
+| `port/scenarios-other/permission-gate-no-ui.json` | `permission-gate` | 25 | confirmation required and no UI: a dangerous command is blocked, a harmless one runs |
+| `port/scenarios-other/path-access-ask.json` | `path-access` | 25 | an outside-workspace read raises the prompt and is denied; an in-workspace read is not |
+
+`scripts/port-equivalence.test.mjs` exercises one extension per port (`readdirSync(extensions)[0]`,
+which is `guardrails`), so `port/scenarios` + `port/golden` hold that one. The other two live in
+`port/scenarios-other` + `port/golden-other`, the split `components/superpowers` uses for its second
+extension, and are checked by hand:
+
+```sh
+pigeq check --scenarios components/guardrails/port/scenarios-other/permission-gate-no-ui.json \
+  --golden components/guardrails/port/golden-other \
+  --go components/guardrails/extensions/permission-gate --pig $PIG_BIN
+```
+
+Each scenario declares the only command the original may start, `fd` (glob expansion in
+`src/shared/glob.ts`); `exec-coverage` passes. Both gate dialogs are `select`, answered `"Deny"` in
+the scenario's `steps[].ui`.
+
+## Mutation testing
+
+`pigeq mutate --unit-only --go library --mutations port/mutations.json --sdk-dir $PIG_SDK_DIR
+--jobs 4` -> **18 mutations, 0 not killed**. The mutants cover the policy/gate decision branches,
+the config merge and migrations, path matching, and the prompt option order. Each is a `find`/`replace`
+pair verified unique against `library/*.go`; a mutant that fails to build counts as invalid, not
+killed, so `exact-pattern-escapes` mutates the escaping itself rather than deleting the escaper.
 
 ## Config location decision (Q6, owner 2026-11-18)
 
@@ -69,26 +99,26 @@ Pigpen-conventional scopes, upstream semantics preserved:
 
 | Scope | Upstream | Port |
 |---|---|---|
-| global | `~/.pi/agent/extensions/guardrails.json` | `<agent dir>/extensions/guardrails.json` (host info, `PIG_CODING_AGENT_DIR`/`PIG_HOME` fallback) |
+| global | `~/.pi/agent/extensions/guardrails.json` | `<agent dir>/extensions/guardrails.json` (`sdk.AgentDir()`, host-provided) |
 | local / always scope `local` | `<project>/.pi/extensions/guardrails.json` | `<cwd>/.pig/extensions/guardrails.json` |
 | memory / always scope `global` | session grants; "always" saved to config | session grants in memory; persisted grants use the local/global file above |
 
-## Contract table (step 2, one row per observable contract; growing)
+## Contract table (one row per observable contract)
 
 | ID | Upstream file and symbol | Inputs, output, side effects | Go SDK operation | Test | Disposition |
 |---|---|---|---|---|---|
 | G1 | `src/core/check.ts:checkAction` | command/path + config -> verdict (allow/ask/deny) with reason | pure Go | twins (`src/core/check`, 5 titles) | mapped |
-| G2 | `src/core/commands/dangerous.ts` + `src/core/shell/ast.ts` | bash string -> dangerous units, substitutions | pure Go parser | twins (`dangerous`, `ast`, `command-args` = ~100 titles) | mapped |
+| G2 | `src/core/commands/dangerous.ts` + `src/core/shell/ast.ts` | bash string -> dangerous units, substitutions | pure Go parser (`mvdan.cc/sh/v3`) | twins (`dangerous`, `ast`, `command-args` = ~100 titles) | mapped |
 | G3 | `src/shared/matching.ts`, `src/shared/paths/*` | patterns + paths -> match, canonicalization | pure Go, `filepath` | twins (matching, paths) | mapped |
-| G4 | `src/shared/config/loader.ts` + migrations | 3 scopes, merge, migrations -> resolved config; "always" saves | file IO via config paths above | twins (loader, migrations) | mapped |
-| G5 | `extensions/permission-gate/index.ts` | `tool_call` event -> confirm dialog with once/session/always/deny/stop; grants; auto-deny `terminate` | `Context.OnToolCall`, `Context.Select`, session state | twins (index, grants, prompt, rules) + scenarios | mapped |
-| G6 | `extensions/path-access/index.ts` | path-bearing tool calls -> allow/block/ask; trusted-path grants saved | `Context.OnToolCall`, `ctx.Select`, config save | twins (index, grants, prompt, targets) + scenarios | mapped |
-| G7 | `extensions/guardrails/index.ts` + `commands/*` | file policies, onboarding, settings, examples dialogs | `Context.RegisterCommand`, `ctx.Select`, remote components | twins (rules, targets) + scenarios | mapped; PARTIAL ui.custom proof pending |
-| G8 | `src/shared/events.ts`, `src/shared/delegation/*` | cross-extension feature/prompt events delegation | Go event bus + in-process registry; no Pi Component in delegation entry renderer | layer-1 cases | mapped; PARTIAL renderer proof pending |
-| G9 | `extensions/herdr/index.ts` | `herdr:blocked` on prompt open/close | — | — | approved exclusion (Pigpen ships `components/herdr`); in `port/slices.json` |
+| G4 | `src/shared/config/loader.ts` + migrations | 3 scopes, merge, migrations -> resolved config; "always" saves | file IO via config paths above | twins (loader, migrations) | mapped; the 006/007 migrations are dead upstream code and are not ported |
+| G5 | `extensions/permission-gate/index.ts` | `tool_call` event -> confirm dialog with once/session/always/deny/stop; grants; auto-deny `terminate` | `Context.OnToolCall`, `Context.Select`, session state | twins (index, grants, prompt, rules) + `permission-gate-no-ui` | mapped |
+| G6 | `extensions/path-access/index.ts` | path-bearing tool calls -> allow/block/ask; trusted-path grants saved | `Context.OnToolCall`, `Context.Select`, config save | twins (index, grants, prompt, targets) + `path-access-ask` | mapped |
+| G7 | `extensions/guardrails/index.ts` + `commands/*` | file policies, onboarding, settings, examples dialogs | `Context.RegisterCommand`, `Context.Select`, remote components | twins (rules, targets) + `policies` | mapped |
+| G8 | `src/shared/events.ts`, `src/shared/delegation/*` | cross-extension feature/prompt events delegation | Go event bus + in-process registry | twins (board, dispatch, entry) + `entryrenderer_test.go` | mapped |
+| G9 | `extensions/herdr/index.ts` | `herdr:blocked` on prompt open/close | — | — | approved exclusion (Pigpen ships `components/herdr`) |
 
 ## Status
 
-`queued` in `ports/ports.json` (priority 1). This file is the skeleton the port fills in; nothing is
-implemented yet. Status moves `porting` at the start of the work and `review` at completion
-(never `done`; a reviewer sets that).
+`porting` in `ports/ports.json`. All four modules build and vet clean; the unit suite is green
+(library 13-22 s); 450 exact twins / 7 named skips; 18/18 mutants killed; three scenario traces
+agree with the original. Status moves `review` at completion (never `done`; a reviewer sets that).
