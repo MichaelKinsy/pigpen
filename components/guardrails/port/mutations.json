@@ -74,8 +74,8 @@
  {
   "name": "exact-pattern-escapes",
   "file": "permissiongate.go",
-  "find": "return `^(?:` + escaped + `)\\z`",
-  "replace": "return `^(?:` + command + `)\\z`"
+  "find": "escaped := exactPatternEscaper.ReplaceAllString(command, `\\$0`)",
+  "replace": "escaped := command"
  },
  {
   "name": "check-allows-unknown",

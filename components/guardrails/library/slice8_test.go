@@ -533,6 +533,104 @@ func TestPermissionGateIndex(t *testing.T) {
 			t.Fatalf("block source = %q", blocked.Block.Source)
 		}
 	})
+
+	// The four cases below cover branches upstream's suite leaves to other files:
+	// a gate that is off, an allow-listed command, the no-confirmation notice, and
+	// the order of the prompt's options. Each is a mutant that survived without them.
+
+	t.Run("a disabled gate or a disabled feature passes every call through", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			override func(*ResolvedConfig)
+		}{
+			{"extension disabled", func(c *ResolvedConfig) { c.Enabled = false }},
+			{"feature off", func(c *ResolvedConfig) { c.Features = map[string]bool{pgFeature: false} }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				gate, _, ui := newGate(t, gateConfig(tc.override))
+				ui.ConfirmResult = "Deny"
+				result, err := gate.HandleToolCall(bashEvent(dangerousCmd), ui)
+				if err != nil || result != nil {
+					t.Fatalf("result = %+v, err = %v, want nil", result, err)
+				}
+				if ui.ConfirmCalls != 0 {
+					t.Fatalf("confirm calls = %d, want 0", ui.ConfirmCalls)
+				}
+			})
+		}
+	})
+
+	t.Run("an allow-listed command never prompts", func(t *testing.T) {
+		config := gateConfig(func(c *ResolvedConfig) {
+			c.PermissionGate.AllowedPatterns = []PatternConfig{{Pattern: dangerousCmd}}
+		})
+		gate, _, ui := newGate(t, config)
+		ui.ConfirmResult = "Deny"
+		result, err := gate.HandleToolCall(bashEvent(dangerousCmd), ui)
+		if err != nil || result != nil {
+			t.Fatalf("result = %+v, err = %v, want nil", result, err)
+		}
+		if ui.ConfirmCalls != 0 {
+			t.Fatalf("confirm calls = %d, want 0", ui.ConfirmCalls)
+		}
+	})
+
+	t.Run("the gate ignores tools that are neither bash nor powershell", func(t *testing.T) {
+		// gateConfig's pattern matches this exact command text, so only the
+		// tool-name filter keeps the gate from prompting on a tool that does not
+		// run a shell.
+		for _, tool := range []string{"read", "write", "edit", "grep"} {
+			t.Run(tool, func(t *testing.T) {
+				gate, _, ui := newGate(t, gateConfig(nil))
+				ui.ConfirmResult = "Deny"
+				result, err := gate.HandleToolCall(ToolCallEvent{
+					ToolName: tool,
+					Input:    map[string]any{"command": dangerousCmd, "path": dangerousCmd},
+				}, ui)
+				if err != nil || result != nil {
+					t.Fatalf("result = %+v, err = %v, want nil", result, err)
+				}
+				if ui.ConfirmCalls != 0 {
+					t.Fatalf("confirm calls = %d, want 0", ui.ConfirmCalls)
+				}
+			})
+		}
+	})
+
+	t.Run("without requireConfirmation a dangerous command only notifies", func(t *testing.T) {
+		config := gateConfig(func(c *ResolvedConfig) {
+			c.PermissionGate.RequireConfirmation = false
+		})
+		gate, _, ui := newGate(t, config)
+		result, err := gate.HandleToolCall(bashEvent(dangerousCmd), ui)
+		if err != nil || result != nil {
+			t.Fatalf("result = %+v, err = %v, want nil", result, err)
+		}
+		if ui.ConfirmCalls != 0 {
+			t.Fatalf("confirm calls = %d, want 0", ui.ConfirmCalls)
+		}
+		if ui.NotifyLevel != "warning" {
+			t.Fatalf("notify level = %q, want warning", ui.NotifyLevel)
+		}
+		if !strings.HasPrefix(ui.NotifyMessage, "Dangerous command detected: ") {
+			t.Fatalf("notify message = %q", ui.NotifyMessage)
+		}
+	})
+
+	t.Run("the prompt lists its options in upstream's order", func(t *testing.T) {
+		gate, _, ui := newGate(t, gateConfig(nil))
+		// The host's custom prompt answering nothing is what RPC mode does; the
+		// select dialog is the fallback that then lists the options.
+		ui.ConfirmResult = ""
+		ui.SelectResult = "Deny"
+		if _, err := gate.HandleToolCall(bashEvent(dangerousCmd), ui); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		want := []string{"Allow once", "Allow for session", "Deny", "Decline and stop"}
+		if !sameStrings(ui.SelectOptions, want) {
+			t.Fatalf("options = %q, want %q", ui.SelectOptions, want)
+		}
+	})
 }
 
 // fakeGateUI is the dialog surface the gate drives.
@@ -545,6 +643,7 @@ type fakeGateUI struct {
 	SelectTitle   string
 	SelectOptions []string
 	NotifyMessage string
+	NotifyLevel   string
 	AbortCalls    int
 	CwdValue      string
 	ModeValue     string
@@ -568,10 +667,11 @@ func (u *fakeGateUI) Select(title string, options []string) (string, bool, error
 	return u.SelectResult, true, nil
 }
 
-func (u *fakeGateUI) Notify(message, level string) { u.NotifyMessage = message }
+func (u *fakeGateUI) Notify(message, level string) { u.NotifyMessage, u.NotifyLevel = message, level }
 
 func (u *fakeGateUI) Abort() { u.AbortCalls++ }
 
 func (u *fakeGateUI) Delegation() DelegationContext {
 	return DelegationContext{Cwd: u.CwdValue, Mode: u.ModeValue, Widget: u.WidgetValue}
 }
+
