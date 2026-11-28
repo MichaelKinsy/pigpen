@@ -1,16 +1,15 @@
 package sessions
 
 import (
-	"context"
 	"encoding/json"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/binutil"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/paths"
 )
 
@@ -83,7 +82,7 @@ func loadSessionsFromStateDB(dbPath string) []*ParsedSession {
 	if err != nil || info.IsDir() || info.Size() == 0 {
 		return nil
 	}
-	sqliteBin, err := exec.LookPath("sqlite3")
+	sqliteBin, err := binutil.FindSQLite3()
 	if err != nil {
 		return nil
 	}
@@ -199,23 +198,7 @@ func loadSessionsFromStateDB(dbPath string) []*ParsedSession {
 }
 
 func runStateDBQuery[T any](sqliteBin, dbPath, query string) ([]T, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), stateDBQueryTimeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", dbPath, query)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, false
-	}
-	trimmed := strings.TrimSpace(string(out))
-	if trimmed == "" {
-		return nil, true
-	}
-	var rows []T
-	if err := json.Unmarshal([]byte(trimmed), &rows); err != nil {
-		return nil, false
-	}
-	return rows, true
+	return binutil.QuerySQLiteReadOnlyJSON[T](sqliteBin, dbPath, query, stateDBQueryTimeout)
 }
 
 func parseStateDBTimestamp(v any) time.Time {

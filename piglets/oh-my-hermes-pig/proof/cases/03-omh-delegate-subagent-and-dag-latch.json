@@ -1,0 +1,62 @@
+{
+  "name": "03-omh-delegate-subagent-and-dag-latch",
+  "prompt": "Create a 1-node DAG, delegate the work to a subagent with task_id='dag-live:worker-1', and inspect the DAG to confirm auto-latching.",
+  "files": {
+    "README.md": "Multi-agent delegation oracle workspace.\n"
+  },
+  "llm": [
+    {
+      "toolCalls": [
+        {
+          "name": "omh_dag",
+          "arguments": {
+            "action": "create",
+            "run_id": "dag-live",
+            "name": "Live Delegate DAG",
+            "nodes": [
+              {"id": "worker-1", "title": "Inspect README", "category": "quick"}
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "delegate_task",
+          "arguments": {
+            "goal": "Read README.md and summarize it in one sentence.",
+            "task_id": "dag-live:worker-1",
+            "dag_run_id": "dag-live",
+            "dag_node_id": "worker-1",
+            "category": "quick"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Child subagent completed: README.md describes the Multi-agent delegation oracle workspace."
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "omh_dag",
+          "arguments": {
+            "action": "get",
+            "run_id": "dag-live"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Delegated subagent finished and DAG run dag-live auto-latched to completed."
+    }
+  ],
+  "expectTools": ["omh_dag", "delegate_task", "read_file"],
+  "forbidTools": ["read", "write", "edit", "bash"],
+  "expectToolResults": [
+    {"tool": "omh_dag", "index": 0, "isError": false, "contains": ["dag-live"]},
+    {"tool": "delegate_task", "index": 0, "isError": false, "contains": ["Child subagent completed"]},
+    {"tool": "omh_dag", "index": 1, "isError": false, "contains": ["\"status\": \"completed\""]}
+  ]
+}

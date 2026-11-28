@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/MichaelKinsy/PiG/extensions/sdk/clihook"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/binutil"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/cli"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/memory"
@@ -1789,7 +1790,7 @@ type cliStateDBMessageRow struct {
 }
 
 func readStateDBSessions(dbPath string) []cliSessionRecord {
-	sqliteBin, err := exec.LookPath("sqlite3")
+	sqliteBin, err := binutil.FindSQLite3()
 	if err != nil {
 		return nil
 	}
@@ -1900,22 +1901,7 @@ func readStateDBSessions(dbPath string) []cliSessionRecord {
 }
 
 func runCLIStateDBQuery[T any](sqliteBin, dbPath, query string) ([]T, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", dbPath, query)
-	raw, err := cmd.Output()
-	if err != nil {
-		return nil, false
-	}
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "[]" {
-		return nil, true
-	}
-	var rows []T
-	if err := json.Unmarshal([]byte(trimmed), &rows); err != nil {
-		return nil, false
-	}
-	return rows, true
+	return binutil.QuerySQLiteReadOnlyJSON[T](sqliteBin, dbPath, query, 5*time.Second)
 }
 
 func parseFlexTimestamp(v any) time.Time {

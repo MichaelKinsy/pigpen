@@ -504,7 +504,18 @@ func registerSurfaceAndHooks(ext *sdk.Extension, st *surfaceState) {
 		if ctx.HasUI() {
 			_ = ctx.RegisterSprite(OMHSpriteDefinition())
 			_ = ctx.SetLogin(OMHLoginDefinition())
-			_, _ = ctx.SetTheme("omh-" + st.currentTheme())
+			// Respect an explicit --skin flag or HERMES_SKIN override instead of clobbering it.
+			explicitSkin := strings.TrimSpace(os.Getenv("HERMES_SKIN"))
+			if explicitSkin == "" {
+				if v, err := ctx.GetFlag("skin"); err == nil {
+					if s, isStr := v.(string); isStr && strings.TrimSpace(s) != "" && strings.TrimSpace(s) != "default" {
+						explicitSkin = strings.TrimSpace(s)
+					}
+				}
+			}
+			if explicitSkin == "" {
+				_, _ = ctx.SetTheme("omh-" + st.currentTheme())
+			}
 		}
 		ctx.SetStatus("omh", st.statusText())
 		return nil, nil

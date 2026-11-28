@@ -3,12 +3,10 @@ package ohmyhermes
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -18,6 +16,7 @@ import (
 
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/binutil"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/memory"
 	hermespaths "github.com/MichaelKinsy/pigpen/components/pig-hermes-core/paths"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/usage"
@@ -1607,18 +1606,18 @@ func runSQLiteReadonlyJSON(dbPath, sqlQuery string) ([]byte, error) {
 	if _, err := os.Stat(dbPath); err != nil {
 		return nil, err
 	}
-	sqliteBin, err := exec.LookPath("sqlite3")
+	sqliteBin, err := binutil.FindSQLite3()
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", dbPath, sqlQuery)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, err
+	rows, ok := binutil.QuerySQLiteReadOnlyJSON[json.RawMessage](sqliteBin, dbPath, sqlQuery, 2*time.Second)
+	if !ok {
+		return nil, fmt.Errorf("sqlite3 query failed")
 	}
-	return out, nil
+	if len(rows) == 0 {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(rows)
 }
 
 func unixSecondsToTime(ts float64) time.Time {

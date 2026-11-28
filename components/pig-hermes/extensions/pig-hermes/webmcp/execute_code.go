@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/binutil"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 )
 
@@ -101,7 +102,19 @@ func handleExecuteCode(ctx context.Context, params map[string]any, timeoutSec, m
 		return toolErrorResult(fmt.Sprintf("execute_code: %v", err))
 	}
 
-	if _, lookErr := exec.LookPath(interp); lookErr != nil {
+	if lang == "python" || lang == "py" || lang == "python3" {
+		if p, pErr := binutil.FindPython3(); pErr == nil {
+			interp = p
+		} else {
+			return toolErrorResult(fmt.Sprintf("execute_code: interpreter %q not found in PATH", interp))
+		}
+	} else if lang == "node" || lang == "js" || lang == "javascript" {
+		if p, nErr := binutil.FindNode(); nErr == nil {
+			interp = p
+		} else {
+			return toolErrorResult(fmt.Sprintf("execute_code: interpreter %q not found in PATH", interp))
+		}
+	} else if _, lookErr := exec.LookPath(interp); lookErr != nil {
 		return toolErrorResult(fmt.Sprintf("execute_code: interpreter %q not found in PATH", interp))
 	}
 
