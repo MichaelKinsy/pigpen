@@ -133,6 +133,30 @@ func TestOutputBindsTheAnswerToAFile(t *testing.T) {
 	}
 }
 
+func TestAgentOutputModeFrontmatterIsTheDefault(t *testing.T) {
+	_ = fakeChildren(t, map[string]string{"draft": "draft body"})
+	cwd := tmp(t)
+	writeFile(t, filepath.Join(cwd, ".pi", "agents", "pointer.md"),
+		"---\nname: pointer\ndescription: Writes\noutput: draft.md\noutputMode: file-only\n---\n\nYou write.\n")
+	h := StartHost(t, Extension(), HostOptions{Cwd: cwd})
+
+	raw, failure := h.Tool("subagent", map[string]any{"agent": "pointer", "task": "draft it"})
+	eq(t, failure, "", "the run")
+	content := toolContent(t, raw)
+	if !strings.HasPrefix(content, "Output saved to: ") || strings.Contains(content, "draft body") {
+		t.Errorf("file-only returns the compact reference alone: %q", content)
+	}
+	path := savedOutputPath(t, content)
+	eq(t, readBody(t, path), "draft body", "the file holds the answer")
+
+	// the call's outputMode overrides the agent's frontmatter, as step overrides agent
+	raw, failure = h.Tool("subagent", map[string]any{"agent": "pointer", "task": "draft it again", "outputMode": "inline"})
+	eq(t, failure, "", "the override")
+	if !strings.Contains(toolContent(t, raw), "draft body") {
+		t.Errorf("inline carries the answer: %q", toolContent(t, raw))
+	}
+}
+
 // An agent's own `output` frontmatter is the default file (and `output: false` turns it off); a read-only child gets
 // the original's "the runtime persists it" wording instead of being told to write.
 func TestAgentOutputFrontmatterIsTheDefault(t *testing.T) {

@@ -35,7 +35,10 @@ type AgentConfig struct {
 	DefaultReads   []string
 	// Output is the agent's default single-run output file (`output` frontmatter); "" when it sets none. The
 	// call's `output` overrides it (runopts.go).
-	Output          string
+	Output string
+	// OutputMode is the agent's default `outputMode` ("inline" or "file-only"); "" when it sets none. The call's
+	// `outputMode` overrides it (extension.go), as resolveStepBehavior reads step over agent over "inline".
+	OutputMode      string
 	DefaultProgress bool
 	DefaultAsync    *bool
 	Runner          *Runner

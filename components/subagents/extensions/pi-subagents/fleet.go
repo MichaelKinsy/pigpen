@@ -78,11 +78,14 @@ type runRecord struct {
 	ctrlMu     sync.Mutex
 	terminated bool
 	endIntent  runState // the state a terminated step takes: statePaused (interrupt, steer), stateStopped (stop) or stateFailed (deadline)
-	// the launch options the call set (runopts.go): the run's deadline, the checkpoint lead before it, and where the
-	// answer is persisted. All guarded by ctrlMu, all set before the run starts.
+	// the launch options the call set (runopts.go): the run's deadline, the checkpoint lead before it, where the
+	// answer is persisted, and how it returns (inline or file-only). All guarded by ctrlMu, all set before the run
+	// starts — except forkSessionID, which fork.go sets before the launch goroutine reads it.
 	timeoutMs       int
 	checkpointMs    int
 	outputPath      string
+	answerMode      string
+	forkSessionID   string
 	deadlineAt      time.Time
 	deadlineArmed   bool
 	deadlineStopped bool

@@ -85,6 +85,11 @@ func optionsFeature(names []string) string {
 	return "the " + quoteList(names) + " options"
 }
 
+// portedEverywhere are options the port runs everywhere they appear: `context` and `outputMode` are launch options
+// (executions and resume), and an action that does not read them ignores them as the original's actions ignore an
+// extra key — neither may ever fall through to the install refusal.
+var portedEverywhere = map[string]bool{"context": true, "outputMode": true}
+
 // refuseUnsupported returns the refusal for the first unported input of a call to the subagent tool, or "" when the
 // port runs every parameter that is set. name is the call's action ("" for an execution).
 func refuseUnsupported(params map[string]any, name string) string {
@@ -114,7 +119,7 @@ func refuseUnsupported(params map[string]any, name string) string {
 		allowed = a.params
 	}
 	for _, k := range present(params) {
-		if !allowed[k] {
+		if !allowed[k] && !portedEverywhere[k] {
 			set = append(set, k)
 		}
 	}

@@ -34,13 +34,14 @@ func TestRefusalMessage(t *testing.T) {
 	eq(t, sub.Refusal("x"), refusalHead+"x"+refusalTail, "the exact text")
 }
 
-// every parameter of the original's schema that a run does not honor is refused, one test case each. The four the
-// port honors (timeoutMs, maxRuntimeMs, checkpointBeforeDeadlineMs, output) are checked by runopts_test.go instead:
-// their values are validated, not refused.
+// every parameter of the original's schema that a run does not honor is refused, one test case each. The six the
+// port honors (timeoutMs, maxRuntimeMs, checkpointBeforeDeadlineMs, output, context, outputMode) are checked by
+// runopts_test.go instead: their values are validated, not refused.
 func TestEveryUnportedParameterIsRefused(t *testing.T) {
 	honored := map[string]bool{
 		"agent": true, "task": true, "agentScope": true, "cwd": true, "model": true, "async": true, "includeProgress": true,
 		"action": true, "timeoutMs": true, "maxRuntimeMs": true, "checkpointBeforeDeadlineMs": true, "output": true,
+		"context": true, "outputMode": true,
 	}
 	special := map[string]bool{"workflow": true, "workflowScript": true, "workflowScriptPath": true}
 	names := sub.ToolParamNames()
@@ -65,8 +66,21 @@ func TestEveryUnportedParameterIsRefused(t *testing.T) {
 
 func TestSeveralUnportedParametersAreNamedTogether(t *testing.T) {
 	h, calls := refusedHost(t)
-	_, failure := h.Tool("subagent", map[string]any{"agent": "helper", "task": "t", "outputMode": "file-only", "acceptance": "checked"})
-	wantRefusal(t, failure, "the `acceptance`, `outputMode` options")
+	// `outputMode` is ported: it is validated elsewhere and never joins a refusal
+	_, failure := h.Tool("subagent", map[string]any{"agent": "helper", "task": "t", "outputMode": "file-only", "acceptance": "checked", "maxOutput": map[string]any{"lines": 10}})
+	wantRefusal(t, failure, "the `acceptance`, `maxOutput` options")
+	eq(t, len(*calls), 0, "no child started")
+}
+
+func TestPortedOptionsNeverTriggerTheInstallRefusal(t *testing.T) {
+	h, calls := refusedHost(t)
+	// an action that reads neither option ignores it, as the original's actions ignore an extra key: `context` and
+	// `outputMode` are ported everywhere (runopts.go, refuse.go), so neither may ever fall through to the install
+	// message — workflowScript and the other unported inputs still do (their tests above)
+	_, failure := h.Tool("subagent", map[string]any{"action": "status", "context": "fresh", "outputMode": "file-only"})
+	if strings.Contains(failure, "Install the original extension") {
+		t.Errorf("a ported option refused with the install message: %s", failure)
+	}
 	eq(t, len(*calls), 0, "no child started")
 }
 

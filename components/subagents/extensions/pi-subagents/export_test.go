@@ -16,6 +16,11 @@ var (
 	Tmp          = tmp
 	AgentMD      = agentMD
 	WithTempHome = withTempHome
+	// SetChildSessionDir pins the directory a launch gives its child's session (the start hook derives it from the
+	// host's session, which the fake reports without one); fork_host_test.go needs it set before a forked launch.
+	// ChildSessionDirFor reads it back so a test can restore what it replaced.
+	SetChildSessionDir = setChildSessionDir
+	ChildSessionDirFor = childSessionDirFor
 )
 
 // ErrCancelled is the child runner's cancellation error: the run's control channel closed (a stop, an interrupt, or

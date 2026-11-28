@@ -216,6 +216,7 @@ func resumeRun(old *runRecord, message string, timeoutMs, checkpointMs int) *run
 	run.setResumedFrom(old.id)
 	run.setLaunch(req, dir, id)
 	run.setLaunchOptions(timeoutMs, checkpointMs, old.outputFile())
+	run.setOutputMode(old.outputMode())
 	run.setTurnNotice("Background task")
 	run.armDeadline()
 	run.beginSteerPump()
@@ -327,6 +328,13 @@ func init() {
 		if msg != "" {
 			return nil, sdk.NewToolError(msg)
 		}
+		outputMode := ""
+		if has(params, "outputMode") { // validated with the other inputs, applied to the revived run below
+			outputMode, msg = outputModeParam(params)
+			if msg != "" {
+				return nil, sdk.NewToolError(msg)
+			}
+		}
 		if has(params, "model") { // the original refuses the override with this text, not with a port refusal
 			return nil, sdk.NewToolError("action='resume' reuses the persisted child model and does not accept a model override.")
 		}
@@ -347,6 +355,9 @@ func init() {
 			return nil, sdk.NewToolError(fmt.Sprintf("Run '%s' has no child session file to resume.", run.id))
 		}
 		next := resumeRun(run, jsTrim(message), timeoutMs, checkpointMs)
+		if outputMode != "" {
+			next.setOutputMode(outputMode)
+		}
 		return controlOK(followUpStartedMessage(next.id)), nil
 	})
 }
