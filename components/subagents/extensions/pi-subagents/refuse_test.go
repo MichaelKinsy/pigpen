@@ -149,6 +149,22 @@ func TestUnportedManagementActionsAreRefused(t *testing.T) {
 	eq(t, failure, "", "get still works")
 }
 
+func TestResumeOptionsReachTheActionUnrefused(t *testing.T) {
+	h, calls := refusedHost(t)
+	// the original accepts the deadline options on resume (its resumeAsyncRun), so they must pass the refusal layer
+	// and reach the action, which validates them in the original's order: before the run is looked up.
+	_, failure := h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "timeoutMs": 2_147_483_648})
+	eq(t, failure, "timeoutMs must be a positive integer no larger than 2147483647.", "timeout validated before lookup, not refused")
+	_, failure = h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "maxRuntimeMs": 60_000})
+	eq(t, failure, "Async run 'missing-run' was not found in the active session.", "alias reaches the action")
+	_, failure = h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "checkpointBeforeDeadlineMs": 30_000})
+	eq(t, failure, "Async run 'missing-run' was not found in the active session.", "checkpoint reaches the action")
+	// the original refuses a model override on resume with its own text, never with the port's install refusal
+	_, failure = h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "model": "provider/x"})
+	eq(t, failure, "action='resume' reuses the persisted child model and does not accept a model override.", "model refusal is the original's")
+	eq(t, len(*calls), 0, "nothing ran")
+}
+
 func TestTaskAndActionErrorsAreTheOriginals(t *testing.T) {
 	h, calls := refusedHost(t)
 	_, failure := h.Tool("subagent", map[string]any{})
