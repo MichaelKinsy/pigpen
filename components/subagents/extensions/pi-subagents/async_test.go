@@ -424,3 +424,30 @@ func TestInterruptAndResume(t *testing.T) {
 	eq(t, next.task, "and then?", "the message is the follow-up turn")
 	waitState(t, next, stateComplete)
 }
+
+// beginRun evicts only settled runs: the old cap sliced the oldest runs off whatever their state, so a live run fell
+// out of the registry and became unreachable for status/stop/steer (stopAll walks the list too).
+func TestBeginRunEvictsSettledRunsOnly(t *testing.T) {
+	fleet.reset()
+	t.Cleanup(fleet.reset)
+	live := fleet.beginRun("single", "live", "t", "/w")
+	live.addStep("live", "t", "").begin() // running → live
+	for i := 0; i < maxFleetRuns+3; i++ {
+		settled := fleet.beginRun("single", "settled", "t", "/w")
+		settled.addStep("settled", "t", "").finish(stateComplete, "ok", "", "", 0)
+	}
+	fleet.mu.Lock()
+	keptLive, n := false, len(fleet.runs)
+	for _, r := range fleet.runs {
+		if r.id == live.id {
+			keptLive = true
+		}
+	}
+	fleet.mu.Unlock()
+	if !keptLive {
+		t.Fatalf("the live run was evicted while settled runs stayed (cap %d)", maxFleetRuns)
+	}
+	if n > maxFleetRuns {
+		t.Fatalf("%d runs kept, over the cap of %d", n, maxFleetRuns)
+	}
+}

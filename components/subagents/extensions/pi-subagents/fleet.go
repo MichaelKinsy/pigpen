@@ -185,8 +185,19 @@ func (f *fleetState) beginRun(mode, name, task, cwd string) *runRecord {
 	r := &runRecord{id: "run-" + strconv.Itoa(f.next), mode: mode, name: name, task: task, cwd: cwd, startedAt: fleetNow(), done: make(chan struct{})}
 	f.next++
 	f.runs = append(f.runs, r)
-	if len(f.runs) > maxFleetRuns {
-		f.runs = f.runs[len(f.runs)-maxFleetRuns:]
+	if excess := len(f.runs) - maxFleetRuns; excess > 0 {
+		// Evict the oldest settled runs only: a live run dropped here becomes unreachable for status/stop/steer
+		// (stopAll walks this list too), so the registry holds more than maxFleetRuns while runs are live.
+		kept := make([]*runRecord, 0, len(f.runs))
+		for _, existing := range f.runs {
+			s := existing.stateLocked() // fleet.mu is held; stateLocked takes no lock
+			if excess > 0 && s != stateRunning && s != stateQueued {
+				excess--
+				continue
+			}
+			kept = append(kept, existing)
+		}
+		f.runs = kept
 	}
 	f.mu.Unlock()
 	f.persist()
