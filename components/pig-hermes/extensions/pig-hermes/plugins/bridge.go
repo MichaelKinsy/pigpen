@@ -688,7 +688,9 @@ func bindPluginHook(ext *sdk.Extension, w *Worker, hookDef wireHookDef) {
 				}
 				if json.Unmarshal(raw, &wrapper) == nil {
 					if replacement, ok := wrapper.Result.(string); ok && replacement != "" {
-						data["content"] = []map[string]any{{"type": "text", "text": replacement}}
+						return map[string]any{
+							"content": []map[string]any{{"type": "text", "text": replacement}},
+						}, nil
 					}
 				}
 			}
