@@ -243,6 +243,20 @@ export const piglets = {
     ],
   },
   'pig-porter': { steps: porterSkill },
+  'pig-rex': {
+    // The bundle's feature: its pigpen-rex Skill is offered in the command list and runs like any other skill (the
+    // rex extension itself is inert outside Rex: no REX_BLOCK, no rex on PATH).
+    steps: [{
+      run: async (t) => {
+        t.type('/skill:pigpen-re');
+        await t.waitFor(/→ skill:pigpen-rex\s+(?:\[[^\]]+\]\s+)?Use the Rex terminal multiplexer/);
+        await t.say(`x ${FAUX_TURN}`); // completes the command to /skill:pigpen-rex reply with exactly: ok
+        await t.waitFor('</skill>');
+        await t.until('the faux answer `done`', (screen) => screen.split('\n').some((line) => line.trim() === 'done'));
+        assert.doesNotMatch(t.screen(), /unhandled request/, 'the Skill prompt reached the faux model as an unhandled request');
+      },
+    }],
+  },
   'pig-tern': {
     // CI has no Tern. TERM_PROGRAM=tern and the multiplexer tmux puts between them are what the member sees in Tern's own
     // pane inside tmux, and PIG_TUI_NATIVE=0 is the user's switch: either way the member declines and PiG draws its own
