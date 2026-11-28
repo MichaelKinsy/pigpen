@@ -128,6 +128,20 @@ func TestChainThroughTheCommand(t *testing.T) {
 	eq(t, fmt.Sprint(notes[len(notes)-1].Args["message"]), "step two", "the chain's answer")
 }
 
+// argsAfter is the n args from the first occurrence of flag: the child's session args ride last (sessionArgs appends
+// after every built flag), so assertions on the built flags anchor at the flag, not at the end of the list.
+func argsAfter(args []string, flag string, n int) []string {
+	for i, a := range args {
+		if a == flag {
+			if i+n > len(args) {
+				return args[i:]
+			}
+			return args[i : i+n]
+		}
+	}
+	return nil
+}
+
 func TestExtensionsThroughTheTool(t *testing.T) {
 	calls := fakeChildren(t, nil)
 	cwd := tmp(t)
@@ -140,12 +154,12 @@ func TestExtensionsThroughTheTool(t *testing.T) {
 	_, failure := h.Tool("subagent", map[string]any{"agent": "def", "task": "t"})
 	eq(t, failure, "", "failure")
 	args := (*calls)[0].Args
-	eq(t, args[len(args)-3:], []string{"--no-extensions", "--extension", "/provider.ts"}, "the settings default")
+	eq(t, argsAfter(args, "--no-extensions", 3), []string{"--no-extensions", "--extension", "/provider.ts"}, "the settings default")
 
 	_, failure = h.Tool("subagent", map[string]any{"agent": "none", "task": "t"})
 	eq(t, failure, "", "failure")
 	args = (*calls)[1].Args
-	eq(t, args[len(args)-3:], []string{"--no-extensions", "--extension", "/child.ts"}, "the agent's own empty list, plus child-only")
+	eq(t, argsAfter(args, "--no-extensions", 3), []string{"--no-extensions", "--extension", "/child.ts"}, "the agent's own empty list, plus child-only")
 	notes := h.CallsTo("ui.notify")
 	if len(notes) != 1 || notes[0].Args["level"] != "warning" || !strings.HasPrefix(fmt.Sprint(notes[0].Args["message"]), "extensions: [] override for agent 'none'") {
 		t.Errorf("warning: %v", notes)

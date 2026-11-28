@@ -149,10 +149,11 @@ func (r *runRecord) isLive() bool {
 	return s == stateRunning || s == stateQueued
 }
 
-// resumable is whether the run's session may be continued (the original: a stopped run is not resumable).
+// resumable is whether the run's session may be continued (the original: a stopped run is not resumable). A run
+// without a pinned session dir/id — a pane child, an in-memory run — has nothing to resume.
 func (r *runRecord) resumable() bool {
-	base, _, _ := r.getLaunch()
-	return !r.isLive() && r.state() != stateStopped && base.Bin != ""
+	_, dir, id := r.getLaunch()
+	return !r.isLive() && r.state() != stateStopped && dir != "" && id != ""
 }
 
 // fleetState is the session's run registry and the widget's source.

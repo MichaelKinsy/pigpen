@@ -26,7 +26,17 @@ func TestMain(m *testing.M) {
 		helperChild()
 		return
 	}
-	os.Exit(m.Run())
+	// A real session pins a child session dir before any run starts (extension.go), and every continuation — a queued
+	// steer, a resume — needs it, so tests launch runs with one too. Tests for the sessionless case clear it themselves.
+	dir, err := os.MkdirTemp("", "pig-sub-sessions-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "test session dir:", err)
+		os.Exit(1)
+	}
+	setChildSessionDir(dir)
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 func helperChild() {

@@ -6,6 +6,7 @@ package pi_subagents
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -109,6 +110,69 @@ func TestAsyncRunInterruptIsResumable(t *testing.T) {
 	waitState(t, run, statePaused)
 	eq(t, run.resumable(), true, "an interrupted run resumes")
 	eq(t, run.steps[0].state, statePaused, "paused step")
+}
+
+// A run with no pinned session — a pane child, an in-memory run — cannot be resumed. The old guard checked base.Bin,
+// which is always set (it is the binary we launch), so resume passed it and launched a fresh contextless child; the
+// session dir/id is what a continuation needs.
+func TestResumeRefusesARunWithoutASessionFile(t *testing.T) {
+	fleet.reset()
+	t.Cleanup(fleet.reset)
+	prev := childSessionDirFor()
+	setChildSessionDir("")
+	t.Cleanup(func() { setChildSessionDir(prev) })
+	blockingRunner(t)
+	run := startAsyncRun("/work", &AgentConfig{Name: "scout"}, "look around", "")
+	waitState(t, run, stateRunning)
+	run.terminate(statePaused)
+	waitState(t, run, statePaused)
+	if run.resumable() {
+		t.Fatal("a run without a session file reports itself resumable")
+	}
+	_, err := actions["resume"].run(sdkContext(), map[string]any{"id": run.id, "message": "go on"})
+	if err == nil || !strings.Contains(err.Error(), "no child session file") {
+		t.Fatalf("resume of a run without a session file: %v", err)
+	}
+}
+
+// The queued-steer half of the same hole: without a pinned session the follow-up turn would be a fresh contextless
+// child with none of the run's context, so the step fails with the reason instead of launching one.
+func TestQueuedSteerRefusesARunWithoutASessionFile(t *testing.T) {
+	fleet.reset()
+	t.Cleanup(fleet.reset)
+	prev := childSessionDirFor()
+	setChildSessionDir("")
+	t.Cleanup(func() { setChildSessionDir(prev) })
+	old := runChild
+	t.Cleanup(func() { runChild = old })
+	release := make(chan struct{})
+	var calls atomic.Int32
+	runChild = func(done <-chan struct{}, req childRequest) (childResult, error) {
+		if calls.Add(1) == 1 {
+			select {
+			case <-release:
+				return childResult{Stdout: "done"}, nil
+			case <-done:
+				return childResult{}, errCancelled
+			}
+		}
+		return childResult{Stdout: "sure"}, nil
+	}
+	run := startAsyncRun("/work", &AgentConfig{Name: "scout"}, "t", "")
+	waitState(t, run, stateRunning)
+	out, err := actions["steer"].run(sdkContext(), map[string]any{"id": run.id, "message": "report please"})
+	eq(t, err, nil, "steer")
+	if !strings.Contains(out.(explicitOK).Content, "Steering queued") {
+		t.Fatalf("steer: %v", out)
+	}
+	close(release) // the running turn ends; its queued message drains — and must not launch a fresh contextless child
+	waitStepState(t, run, 1, stateFailed)
+	if !strings.Contains(run.steps[1].err, "no child session file") {
+		t.Fatalf("the queued turn's failure: %q", run.steps[1].err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("the queued message launched a child anyway (%d calls)", got)
+	}
 }
 
 // A detached run's outcome is delivered to the session as the original's completion notification (its notify.ts): a
@@ -271,10 +335,10 @@ func TestSteeringReceiptLooksLikeTheOriginal(t *testing.T) {
 	eq(t, steerMode(map[string]any{"mode": "plan"}), "steer", "an unknown mode is the default")
 }
 
-func TestContinuationRequestKeepsTheSessionAndDropsTheSystemPrompt(t *testing.T) {
+func TestContinuationRequestKeepsTheSessionAndTheSystemPrompt(t *testing.T) {
 	base := childRequest{Bin: "pig", Args: []string{"--print", "--system-prompt", "You help.", "--session-dir", "d", "--session-id", "i"}, Stdin: "Task: t", Cwd: "/w", Env: []string{"X=1"}}
 	req := continuationRequest(base, "do the next thing")
-	eq(t, req.Args, []string{"--print", "--session-dir", "d", "--session-id", "i"}, "no system prompt, same session")
+	eq(t, req.Args, base.Args, "the prompt flags stay: the session file does not store the prompt")
 	eq(t, req.Stdin, "do the next thing", "the message replaces the task")
 	eq(t, req.Env, base.Env, "same environment")
 }

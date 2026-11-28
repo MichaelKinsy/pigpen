@@ -43,20 +43,11 @@ func sessionArgs(dir string) (args []string, id string) {
 	return []string{"--session-dir", dir, "--session-id", id}, id
 }
 
-// continuationRequest is the child's request for a later turn on the same session: the message replaces the task, and
-// the system prompt is not set again (the session already has it).
+// continuationRequest is the child's request for a later turn on the same session: the message replaces the task. The
+// system prompt flags stay — the session file does not store the prompt, so dropping them would lose the agent's
+// persona on every resume and follow-up turn.
 func continuationRequest(base childRequest, message string) childRequest {
-	args := make([]string, 0, len(base.Args))
-	for i := 0; i < len(base.Args); i++ {
-		switch base.Args[i] {
-		case "--system-prompt", "--append-system-prompt":
-			i++ // the value follows
-			continue
-		}
-		args = append(args, base.Args[i])
-	}
 	req := base
-	req.Args = args
 	req.Stdin = message
 	return req
 }
@@ -174,7 +165,14 @@ func drainSteers(run *runRecord) {
 		}
 		st := run.addStep(run.name, msg, run.lastThinking())
 		st.setNotice("Detached foreground task", " (steer reply)")
-		base, _, _ := run.getLaunch()
+		base, dir, id := run.getLaunch()
+		if dir == "" || id == "" {
+			// no pinned session (a pane child, an in-memory run): a follow-up turn would be a fresh contextless child
+			// with none of the run's context — say so instead of launching one
+			st.finish(stateFailed, "", "this run has no child session file to continue, so its queued message cannot run as a follow-up turn", "", 0)
+			fleet.changed()
+			continue
+		}
 		runStep(run.currentDone(), run, st, continuationRequest(base, msg), nil)
 	}
 }
@@ -312,8 +310,10 @@ func init() {
 		if run.state() == stateStopped {
 			return nil, sdk.NewToolError(fmt.Sprintf("Run '%s' is stopped and cannot be resumed.", run.id))
 		}
-		base, _, _ := run.getLaunch()
-		if base.Bin == "" {
+		_, dir, id := run.getLaunch()
+		if dir == "" || id == "" {
+			// Bin is always set (it is the binary we launch); the session dir/id is what a continuation needs, and
+			// pane children and in-memory runs carry none
 			return nil, sdk.NewToolError(fmt.Sprintf("Run '%s' has no child session file to resume.", run.id))
 		}
 		next := resumeRun(run, message)
