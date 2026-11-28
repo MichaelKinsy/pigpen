@@ -137,11 +137,14 @@ func notifyTurnEnd(run *runRecord) {
 // never interrupted and nothing in flight is lost. mode "follow_up" always queues the message for the run's next turn
 // instead; so does a steer the link cannot deliver. The receipt states which happened, as the original's does.
 func steerMessage(run *runRecord, message, mode string) string {
+	var undelivered error
 	if mode != "follow_up" {
 		if sid := run.runningChildSession(); sid != "" {
 			if err := sendToChild(sid, map[string]any{"op": "steer", "message": message}); err == nil {
 				run.markSteerReply()
 				return steeringReceipt(message, fmt.Sprintf("Steering delivered for run %s: the message joins its running turn at the next safe point; the turn is not interrupted.", run.id))
+			} else {
+				undelivered = err // the queued receipt below says the link could not deliver it, and why
 			}
 		}
 	}
@@ -152,7 +155,11 @@ func steerMessage(run *runRecord, message, mode string) string {
 	if mode == "follow_up" {
 		label = "Follow-up queued"
 	}
-	return steeringReceipt(message, fmt.Sprintf("%s for run %s: its current turn continues undisturbed; the message runs as the next turn.", label, run.id))
+	body := fmt.Sprintf("%s for run %s: its current turn continues undisturbed; the message runs as the next turn.", label, run.id)
+	if undelivered != nil {
+		body += fmt.Sprintf(" The link could not deliver it: %v.", undelivered)
+	}
+	return steeringReceipt(message, body)
 }
 
 // drainSteers runs steer messages queued behind the current turn as further turns (the original's follow-up turns) and

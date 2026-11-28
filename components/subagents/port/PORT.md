@@ -55,7 +55,9 @@ takes what can be checked against the original by running it, and one execution 
   both ends this extension) the child's host queues the message at the running turn's next safe point, so the turn is
   never interrupted and nothing in flight is lost. Its `mode` (`steer` | `follow_up` | `auto`, the original's
   normalizeSteerDeliveryMode) is honored: `follow_up` always queues the message for the run's next turn, and so does a
-  steer no link can deliver. The receipt is the original's steeringReceipt and states delivered or queued; a steered
+  steer no link can deliver. The receipt is the original's steeringReceipt and states delivered or queued — and when
+  the link itself could not deliver, the queued receipt also carries the reason (the port records the link's failure
+  instead of dropping it); a steered
   turn's answer is delivered as its steer reply notification (a port addition: the original has no per-turn reply).
   `resume` is the original's new run id per pass, and a stopped run is not
   resumable. Children pin
@@ -112,8 +114,10 @@ child process, the fake host) and shown live in tmux (`port/demo`). What keeps i
 - every child also carries `PIG_PARENT_SESSION=<the session's id>` — one generic provenance marker (it names the session
   that delegated the child; no policy, no sandbox vocabulary) beside `PIG_SUBAGENT` / `PIG_SUBAGENT_DEPTH` /
   `PIG_AGENT_ROLE`. Child-side tooling such as pig-bg-tasks uses it to reach the delegating session (its escalation
-  relay and workspace policy); the port's own parent link (link.go) derives its socket name from the same id, and
-  steering rides that link into the running child's turn. Nested children re-declare it at every level;
+  relay and workspace policy); the port's own parent link (link.go) derives its socket name from a hash of the same
+  id, bounded to fit the platform's socket-path limit (macOS allows 103 usable bytes: `$TMPDIR` plus a uuidv7 would be
+  106 and the bind would never come up), and steering rides that link into the running child's turn. Nested children
+  re-declare it at every level;
 - at most 4 children run at once (the original's `MAX_CONCURRENCY`), whatever one model turn asks for;
 - a cancelled call (Escape, the session ending) sends the child SIGTERM and kills it 5 s later; on Linux a child also gets
   SIGTERM when its parent dies, so a host killed outright leaves none behind;
