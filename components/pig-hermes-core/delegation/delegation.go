@@ -9,13 +9,14 @@ type SpawnRequest struct {
 	TaskID        string   `json:"task_id,omitempty"`
 	Goal          string   `json:"goal"`
 	Context       string   `json:"context,omitempty"`
-	Category      string   `json:"category,omitempty"`
-	Identity      string   `json:"identity,omitempty"`
-	Model         string   `json:"model,omitempty"`
-	ThinkingLevel string   `json:"thinking_level,omitempty"`
-	Toolsets      []string `json:"toolsets,omitempty"`
-	MaxIterations int      `json:"max_iterations,omitempty"`
-	Depth         int      `json:"depth,omitempty"`
+	Category       string   `json:"category,omitempty"`
+	Identity       string   `json:"identity,omitempty"`
+	IdentityPrompt string   `json:"identity_prompt,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	ThinkingLevel  string   `json:"thinking_level,omitempty"`
+	Toolsets       []string `json:"toolsets,omitempty"`
+	MaxIterations  int      `json:"max_iterations,omitempty"`
+	Depth          int      `json:"depth,omitempty"`
 }
 
 // SpawnResult captures the settled result of a delegated child task.
@@ -33,9 +34,10 @@ type SpawnResult struct {
 
 // RouteDecision is returned by a RouteResolver to override model/thinking selection.
 type RouteDecision struct {
-	Model         string `json:"model,omitempty"`
-	ThinkingLevel string `json:"thinking_level,omitempty"`
-	Reason        string `json:"reason,omitempty"`
+	Model          string `json:"model,omitempty"`
+	ThinkingLevel  string `json:"thinking_level,omitempty"`
+	IdentityPrompt string `json:"identity_prompt,omitempty"`
+	Reason         string `json:"reason,omitempty"`
 }
 
 // RouteResolver resolves a model and thinking level for a delegation request.

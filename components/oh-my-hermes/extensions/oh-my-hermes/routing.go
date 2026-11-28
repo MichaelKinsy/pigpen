@@ -348,15 +348,18 @@ func (r *RouteRouter) Resolve(req delegation.SpawnRequest) (delegation.RouteDeci
 		return delegation.RouteDecision{}, false, nil
 	}
 
-	// 1. Custom identity profile
+	// 1. Custom identity profile or built-in role
+	var identityPrompt string
 	if id := strings.TrimSpace(req.Identity); id != "" {
 		if prof, ok, err := r.identities.Get(id); err == nil && ok && prof.IsEnabled() {
+			identityPrompt = strings.TrimSpace(prof.Prompt)
 			if len(prof.ModelChain) > 0 {
 				head := prof.ModelChain[0]
 				return delegation.RouteDecision{
-					Model:         head.ModelID,
-					ThinkingLevel: head.ReasoningEffort,
-					Reason:        "omh:identity:" + prof.Name,
+					Model:          head.ModelID,
+					ThinkingLevel:  head.ReasoningEffort,
+					IdentityPrompt: identityPrompt,
+					Reason:         "omh:identity:" + prof.Name,
 				}, true, nil
 			}
 			if prof.Category != "" {
@@ -364,10 +367,16 @@ func (r *RouteRouter) Resolve(req delegation.SpawnRequest) (delegation.RouteDeci
 			} else if prof.Role != "" {
 				if role, ok := LookupBuiltinRole(prof.Role); ok {
 					req.Category = role.DefaultCategory
+					if identityPrompt == "" {
+						identityPrompt = strings.TrimSpace(role.Purpose + " " + role.EvidenceBoundary)
+					}
 				}
 			}
-		} else if role, ok := LookupBuiltinRole(id); ok && strings.TrimSpace(req.Category) == "" {
-			req.Category = role.DefaultCategory
+		} else if role, ok := LookupBuiltinRole(id); ok {
+			identityPrompt = strings.TrimSpace(role.Purpose + " " + role.EvidenceBoundary)
+			if strings.TrimSpace(req.Category) == "" {
+				req.Category = role.DefaultCategory
+			}
 		}
 	}
 
@@ -389,9 +398,10 @@ func (r *RouteRouter) Resolve(req delegation.SpawnRequest) (delegation.RouteDeci
 				src = "override_chain"
 			}
 			return delegation.RouteDecision{
-				Model:         chain[idx].Model,
-				ThinkingLevel: chain[idx].ThinkingLevel,
-				Reason:        fmt.Sprintf("omh:category:%s:%s[%d]", cat, src, idx),
+				Model:          chain[idx].Model,
+				ThinkingLevel:  chain[idx].ThinkingLevel,
+				IdentityPrompt: identityPrompt,
+				Reason:         fmt.Sprintf("omh:category:%s:%s[%d]", cat, src, idx),
 			}, true, nil
 		}
 	}

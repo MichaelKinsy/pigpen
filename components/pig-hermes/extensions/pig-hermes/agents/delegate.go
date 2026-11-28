@@ -631,6 +631,9 @@ func (m *DelegateManager) runSingleTask(
 		if dec.ThinkingLevel != "" {
 			req.ThinkingLevel = dec.ThinkingLevel
 		}
+		if dec.IdentityPrompt != "" && req.IdentityPrompt == "" {
+			req.IdentityPrompt = dec.IdentityPrompt
+		}
 	}
 
 	fallbackChildID := fmt.Sprintf("sa-%s", generateShortHex())
@@ -821,6 +824,9 @@ func buildChildPrompt(req delegation.SpawnRequest) string {
 	if req.Identity != "" {
 		fmt.Fprintf(&b, "Role / Identity: %s\n", req.Identity)
 	}
+	if strings.TrimSpace(req.IdentityPrompt) != "" {
+		fmt.Fprintf(&b, "Identity Instructions:\n%s\n", strings.TrimSpace(req.IdentityPrompt))
+	}
 	if req.Category != "" {
 		fmt.Fprintf(&b, "Task Category: %s\n", req.Category)
 	}
@@ -875,11 +881,14 @@ func (m *DelegateManager) runSDKChildSession(
 
 	unsub := session.Subscribe(func(ev map[string]any) {
 		evType, _ := ev["type"].(string)
+		shouldAbort := false
 		mu.Lock()
-		defer mu.Unlock()
 		switch evType {
 		case "turn_end":
 			turns++
+			if req.MaxIterations > 0 && turns >= req.MaxIterations {
+				shouldAbort = true
+			}
 		case "tool_execution_end":
 			tools++
 		case "message_end":
@@ -901,6 +910,10 @@ func (m *DelegateManager) runSDKChildSession(
 					}
 				}
 			}
+		}
+		mu.Unlock()
+		if shouldAbort {
+			go func() { _ = session.Abort() }()
 		}
 	})
 	defer unsub()

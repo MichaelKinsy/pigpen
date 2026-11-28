@@ -55,12 +55,17 @@ func (s *todoMetaStore) get(sessionID string) TodoMetadata {
 
 func (s *todoMetaStore) update(sessionID string, fn func(*TodoMetadata)) TodoMetadata {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	m := s.meta[sessionID]
 	m.SessionID = sessionID
 	fn(&m)
 	m.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	s.meta[sessionID] = m
+	s.mu.Unlock()
+	todo.Default().SetMeta(sessionID, todo.Meta{
+		Title:         m.Title,
+		PlanStage:     m.PlanStage,
+		BlockedReason: m.BlockedReason,
+	})
 	return m
 }
 

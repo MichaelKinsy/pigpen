@@ -406,7 +406,11 @@ func (m *Manager) loadAndRegister(ext *sdk.Extension) {
 	}
 	m.mu.Unlock()
 
-	pythonBin, pyErr := findPython3()
+	var (
+		pythonBin     string
+		pyErr         error
+		pythonProbed  bool
+	)
 
 	for i := range discovered {
 		info := discovered[i]
@@ -426,6 +430,10 @@ func (m *Manager) loadAndRegister(ext *sdk.Extension) {
 		entryPath := info.Manifest.EntryPath()
 		if entryPath == "" {
 			continue
+		}
+		if !pythonProbed {
+			pythonBin, pyErr = findPython3()
+			pythonProbed = true
 		}
 		if pyErr != nil {
 			m.markLoaded(key, nil, nil, nil, nil, fmt.Sprintf("python3 unavailable: %v", pyErr))

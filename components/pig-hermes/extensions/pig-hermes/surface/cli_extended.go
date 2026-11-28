@@ -1802,7 +1802,8 @@ func readStateDBSessions(dbPath string) []cliSessionRecord {
 		        started_at,
 		        ended_at
 		   FROM sessions
-		  ORDER BY started_at DESC`)
+		  ORDER BY started_at DESC
+		  LIMIT 200`)
 	if !ok {
 		rows, ok = runCLIStateDBQuery[cliStateDBSessionRow](sqliteBin, dbPath,
 			`SELECT COALESCE(id,'') AS id,
@@ -1812,7 +1813,8 @@ func readStateDBSessions(dbPath string) []cliSessionRecord {
 			        started_at,
 			        ended_at
 			   FROM sessions
-			  ORDER BY started_at DESC`)
+			  ORDER BY started_at DESC
+			  LIMIT 200`)
 		if !ok {
 			return nil
 		}
@@ -1829,6 +1831,7 @@ func readStateDBSessions(dbPath string) []cliSessionRecord {
 		        COALESCE(tool_calls,'') AS tool_calls,
 		        timestamp
 		   FROM messages
+		  WHERE session_id IN (SELECT id FROM sessions ORDER BY started_at DESC LIMIT 200)
 		  ORDER BY session_id ASC, id ASC`)
 
 	bySess := make(map[string][]cliStateDBMessageRow, len(rows))

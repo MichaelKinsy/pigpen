@@ -97,7 +97,8 @@ func loadSessionsFromStateDB(dbPath string) []*ParsedSession {
 		        ended_at,
 		        COALESCE(parent_session_id, '') AS parent_session_id
 		   FROM sessions
-		  ORDER BY started_at DESC`,
+		  ORDER BY started_at DESC
+		  LIMIT 200`,
 	)
 	if !ok || len(sessionRows) == 0 {
 		return nil
@@ -115,6 +116,7 @@ func loadSessionsFromStateDB(dbPath string) []*ParsedSession {
 		        COALESCE(tool_calls, '') AS tool_calls,
 		        timestamp
 		   FROM messages
+		  WHERE session_id IN (SELECT id FROM sessions ORDER BY started_at DESC LIMIT 200)
 		  ORDER BY session_id ASC, id ASC`,
 	)
 

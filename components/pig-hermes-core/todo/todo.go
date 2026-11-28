@@ -15,15 +15,27 @@ type Item struct {
 	Status  string `json:"status"` // "pending", "in_progress", "completed", "cancelled"
 }
 
+// Meta holds optional cross-extension checklist metadata (title, plan_stage, blocked_reason)
+// so pig-hermes `/todos` and oh-my-hermes `omh_todo` share a unified view.
+type Meta struct {
+	Title         string `json:"title,omitempty"`
+	PlanStage     string `json:"plan_stage,omitempty"`
+	BlockedReason string `json:"blocked_reason,omitempty"`
+}
+
 // Store holds per-session todo lists in memory (mirrored to PiG custom entries by caller).
 type Store struct {
 	mu       sync.RWMutex
 	sessions map[string][]Item
+	meta     map[string]Meta
 }
 
 // NewStore creates a new in-memory todo Store.
 func NewStore() *Store {
-	return &Store{sessions: make(map[string][]Item)}
+	return &Store{
+		sessions: make(map[string][]Item),
+		meta:     make(map[string]Meta),
+	}
 }
 
 var defaultStore = NewStore()
@@ -41,6 +53,20 @@ func (s *Store) Get(sessionID string) []Item {
 	out := make([]Item, len(src))
 	copy(out, src)
 	return out
+}
+
+// GetMeta returns optional checklist metadata for sessionID.
+func (s *Store) GetMeta(sessionID string) Meta {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.meta[sessionID]
+}
+
+// SetMeta updates optional checklist metadata for sessionID.
+func (s *Store) SetMeta(sessionID string, m Meta) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.meta[sessionID] = m
 }
 
 // Replace validates and replaces the todo list for sessionID.

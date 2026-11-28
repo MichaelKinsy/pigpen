@@ -987,14 +987,31 @@ func (s *state) cmdCompress(ctx sdk.Context, args string) error {
 func (s *state) cmdTodos(ctx sdk.Context, _ string) error {
 	sessionID, _ := ctx.GetSessionID()
 	store := todo.Default()
-	items := store.Get(sessionID)
+	activeSID := sessionID
+	items := store.Get(activeSID)
 	if len(items) == 0 && sessionID != "default" {
-		items = store.Get("default")
+		activeSID = "default"
+		items = store.Get(activeSID)
 	}
-	if len(items) == 0 {
+	meta := store.GetMeta(activeSID)
+	if len(items) == 0 && meta.Title == "" && meta.PlanStage == "" {
 		s.show(ctx, "No active todo items for this session.")
 		return nil
 	}
-	s.show(ctx, todo.FormatSummary(items))
+	var header []string
+	if meta.Title != "" {
+		header = append(header, meta.Title)
+	}
+	if meta.PlanStage != "" {
+		header = append(header, "stage: "+meta.PlanStage)
+	}
+	if meta.BlockedReason != "" {
+		header = append(header, "blocked: "+meta.BlockedReason)
+	}
+	body := todo.FormatSummary(items)
+	if len(header) > 0 {
+		body = strings.Join(header, " · ") + "\n" + body
+	}
+	s.show(ctx, body)
 	return nil
 }
