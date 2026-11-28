@@ -524,6 +524,11 @@ func (f *fleetState) setSink(fn func([]string)) {
 					return
 				case <-wake:
 				case <-t.C:
+					// elapsed times and activity age only move while children run; an idle registry repaints on
+					// transitions (changed wakes the sink) instead of every two seconds
+					if !f.hasLiveRuns() {
+						continue
+					}
 				}
 				f.pushWidget()
 			}
@@ -535,6 +540,19 @@ func (f *fleetState) setSink(fn func([]string)) {
 	}
 	f.mu.Unlock()
 	f.pushWidget()
+}
+
+// hasLiveRuns is whether any run is running or queued (under f.mu).
+func (f *fleetState) hasLiveRuns() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.runs {
+		switch r.stateLocked() {
+		case stateRunning, stateQueued:
+			return true
+		}
+	}
+	return false
 }
 
 // pushWidget renders the async agents view and hands it to the host.
@@ -760,24 +778,44 @@ func asyncWidgetRows(runs []*runRecord, now time.Time) []string {
 	if len(runs) == 1 {
 		return widgetJobRows(runs[0], now)
 	}
-	// Several runs: the original's aggregate header, then one row per run (buildWidgetLinesWithProjection).
-	running := false
+	// Several runs: the original's aggregate header, then one row per run (buildWidgetLinesWithProjection), ordered
+	// running, queued, then finished (registry order within each class) — the row cap retires finished rows first, so
+	// a live run never falls past the host's 10-row cap behind old ones.
+	ordered := make([]*runRecord, 0, len(runs))
+	live := 0
+	for _, want := range []runState{stateRunning, stateQueued} {
+		for _, r := range runs {
+			if r.state() == want {
+				ordered = append(ordered, r)
+				live++
+			}
+		}
+	}
 	for _, r := range runs {
-		running = running || r.state() == stateRunning || r.state() == stateQueued
+		if s := r.state(); s != stateRunning && s != stateQueued {
+			ordered = append(ordered, r)
+		}
 	}
 	glyph := "○"
-	if running {
+	if live > 0 {
 		glyph = "●"
 	}
 	lines := []string{fmt.Sprintf("%s Async agents · background", glyph)}
 	const maxShown = 8
-	for i, r := range runs {
+	hiddenLive, hiddenFinished := 0, 0
+	for i, r := range ordered {
 		if i >= maxShown {
-			finished := len(runs) - maxShown
-			lines = append(lines, fmt.Sprintf("  +%d more (%d finished)", finished, finished))
-			break
+			if s := r.state(); s == stateRunning || s == stateQueued {
+				hiddenLive++
+			} else {
+				hiddenFinished++
+			}
+			continue
 		}
 		lines = append(lines, widgetJobBody(r, now)...)
+	}
+	if hidden := hiddenLive + hiddenFinished; hidden > 0 {
+		lines = append(lines, fmt.Sprintf("  +%d more (%d running, %d finished)", hidden, hiddenLive, hiddenFinished))
 	}
 	return lines
 }

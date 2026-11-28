@@ -5,6 +5,7 @@ package pi_subagents
 // text to those shapes.
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -373,4 +374,63 @@ func TestLiveTranscriptViewShowsTheChildsTranscript(t *testing.T) {
 	if !strings.Contains(transcriptText(r, &two, 80), "Transcript unavailable: no readable activity in the bounded artifact tail yet.") {
 		t.Errorf("empty live view:\n%s", transcriptText(r, &two, 80))
 	}
+}
+
+// The widget's projection order: running, then queued, then finished — the row cap retires finished rows, so a live
+// run registered last is still the first job shown (PR #79 item 6).
+func TestAsyncAgentsViewOrdersLiveRunsFirst(t *testing.T) {
+	mk := func(id, agent string, state runState) *runRecord {
+		r := &runRecord{id: id, mode: "single", name: agent, task: "t", cwd: "/work", startedAt: fleetT.Add(-3 * time.Second)}
+		s := r.addStep(agent, "t", "")
+		s.state = state
+		s.startedAt = fleetT.Add(-3 * time.Second)
+		return r
+	}
+	rows := asyncWidgetRows([]*runRecord{
+		mk("run-1", "oldOne", stateComplete),
+		mk("run-2", "queuedOne", stateQueued),
+		mk("run-3", "liveOne", stateRunning),
+	}, fleetT)
+	at := func(name string) int {
+		for i, row := range rows {
+			if strings.Contains(row, name) {
+				return i
+			}
+		}
+		return -1
+	}
+	if live, queued, old := at("liveOne"), at("queuedOne"), at("oldOne"); !(live < queued && queued < old) {
+		t.Fatalf("widget rows are not running, queued, finished (live=%d queued=%d old=%d): %v", live, queued, old, rows)
+	}
+}
+
+// The cap counts what it hides by class: "+N more (x running, y finished)" (PR #79 item 6).
+func TestAsyncAgentsViewCapCountsHiddenRunsByState(t *testing.T) {
+	mk := func(id, agent string, state runState) *runRecord {
+		r := &runRecord{id: id, mode: "single", name: agent, task: "t", cwd: "/work", startedAt: fleetT.Add(-3 * time.Second)}
+		s := r.addStep(agent, "t", "")
+		s.state = state
+		s.startedAt = fleetT.Add(-3 * time.Second)
+		return r
+	}
+	// 8 finished runs and a live one registered last: the live run is shown, the finished row is retired
+	runs := make([]*runRecord, 0, 9)
+	for i := 0; i < 8; i++ {
+		runs = append(runs, mk(fmt.Sprintf("run-%d", i), fmt.Sprintf("old%d", i), stateComplete))
+	}
+	runs = append(runs, mk("run-live", "liveOne", stateRunning))
+	rows := asyncWidgetRows(runs, fleetT)
+	joined := strings.Join(rows, "\n")
+	if !strings.Contains(joined, "liveOne") {
+		t.Fatalf("the live run fell past the cap: %v", rows)
+	}
+	eq(t, rows[len(rows)-1], "  +1 more (0 running, 1 finished)", "the finished row is what the cap retires")
+
+	// ten live runs: the cap hides live rows and says how many
+	live := make([]*runRecord, 0, 10)
+	for i := 0; i < 10; i++ {
+		live = append(live, mk(fmt.Sprintf("run-%d", i), fmt.Sprintf("live%d", i), stateRunning))
+	}
+	rows = asyncWidgetRows(live, fleetT)
+	eq(t, rows[len(rows)-1], "  +2 more (2 running, 0 finished)", "hidden live runs count as running")
 }
