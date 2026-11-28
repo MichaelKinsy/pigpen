@@ -30,12 +30,12 @@ rules. The first port made with the workflow is
 scripted scenarios give identical traces for the original under Pi 1.0.x and the Go port
 under PiG 0.4, and 26 of 26 mutations are caught. Nothing here is a published release.
 
-**Target: PiG 0.5.3** (Pi 1.4.0; `pig --version` prints `0.5.3+1.4.0`). The pin is the published release `v0.5.3`
-(commit `526c86df885e`; `scripts/pig-requirement.json`, `PIG_COMMIT` in the workflows, re-pinned with
-`node scripts/pin-pig-release.mjs 0.5.3`), and `scripts/pig-requirement.json` makes every script and test refuse a pig of another
+**Target: PiG 0.7.0** (Pi 1.5.0; `pig --version` prints `0.7.0+1.5.0`). The pin is the published release `v0.7.0`
+(commit `beb56447c476`; `scripts/pig-requirement.json`, `PIG_COMMIT` in the workflows, re-pinned with
+`node scripts/pin-pig-release.mjs 0.7.0`), and `scripts/pig-requirement.json` makes every script and test refuse a pig of another
 minor version. Every workflow takes its Go toolchain from that commit's `.go-version` (1.27.3). Every Go module requires
-`github.com/MichaelKinsy/PiG/extensions/sdk v0.5.3`, the version PiG's own go.mod pins (a Piglet build refuses a member that
-requires a newer one), and builds with the SDK of the pinned PiG source (`PIG_SDK_DIR` for the module tests). The SDK has tool
+`github.com/MichaelKinsy/PiG/extensions/sdk` at a version no newer than the pin (a Piglet build refuses a member that
+requires a newer one; the kagent Piglet's policy extension needs v0.7.0), and builds with the SDK of the pinned PiG source (`PIG_SDK_DIR` for the module tests). The SDK has tool
 renderers (`pi.registerToolRenderer`), so the tests that need them run (build tag `pigsdk_tool_renderer`, set automatically for an
 SDK that has them). `npm run govulncheck` scans every Go module for vulnerabilities its code can reach (CI runs it on every run).
 Where a note names PiG 0.5 behavior, it is the target; a note that names an earlier PiG says so.
@@ -401,8 +401,8 @@ Binaries it builds as short-lived artifacts for inspection.
 | `android-cross` | with `platform-matrix` | `go build` and `go vet` of every module for `android/arm64` (Termux) with `CGO_ENABLED=0`. A compile check, not a Binary: pig's builder builds only the machine it runs on |
 | `ci-result` | always | the one required check: green when `validate` and every `slow-checks` job passed and the other tiers passed or were skipped |
 
-The smoke runs each Binary in a throwaway home with `PIG_TEST_FAUX=1` (no network, model or credentials): `--version` must match the
-pinned pig, and `-p "reply with exactly: ok" --model test-faux/faux-1 --no-session` must exit 0, answer `ok` and print no
+The smoke runs each Binary in a throwaway home with `PIG_TEST_FAUX=1` (no network, model or credentials): `version` must report the
+pinned pig (`--version` prints Pi's version from PiG 0.8.0 on), and `-p "reply with exactly: ok" --model test-faux/faux-1 --no-session` must exit 0, answer `ok` and print no
 `Failed to load extension`. That proves a Binary starts on the platform, loads every fused extension and completes a turn; what each
 extension does is the Go tests' job. Run it yourself with `npm run platform-smoke` (set `PIG_BIN` and `PIG_SOURCE_ROOT`; `-- --only <name>`
 for one Piglet) and the android check with `npm run cross-check` (set `PIG_SDK_DIR` or `PIG_BIN`).
