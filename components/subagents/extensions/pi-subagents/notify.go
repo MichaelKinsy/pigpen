@@ -12,7 +12,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 )
+
+// subagentNotifyType is the custom message type every completion notice is delivered as (extension.go's sendMessage).
+const subagentNotifyType = "subagent-notify"
 
 // the original's completion-batcher.ts defaults (its straggler windows are not ported)
 var (
@@ -35,7 +40,7 @@ type completionNotice struct {
 	info    string // the header's parenthetical (task indexes, children running; the port: steer replies)
 	preview string // the result preview
 	session string // the child's session file, when it has one
-	display bool   // shown in the transcript (its sendCompletion display rule)
+	display bool   // shown in the transcript (the port renders every notice; see notifyRenderer)
 }
 
 // formatSingleCompletion is the original's formatSingleCompletion for one direct run.
@@ -85,6 +90,20 @@ func completionPreview(text string) string {
 		text = text[:cut] + completionTruncation
 	}
 	return text
+}
+
+// notifyRenderer draws a completion notice in the transcript as one compact line — ● summary, the pig-bg-tasks
+// rendering — the notice's header with its markdown emphasis dropped, cut to width. The original's renderer is a
+// richer icon/preview card; the port renders every notice (a divergence from its sendCompletion display rule, which
+// keeps a plain background success out of the transcript) and keeps that rendering to a single line.
+func notifyRenderer(_ sdk.Context, message map[string]any, _ sdk.MessageRenderOptions, width int) ([]string, error) {
+	content, _ := message["content"].(string)
+	header, _, _ := strings.Cut(content, "\n")
+	line := "● " + oneLine(strings.ReplaceAll(header, "**", ""))
+	if width > 0 && len([]rune(line)) > width {
+		line = truncateRunes(line, width-1)
+	}
+	return []string{line}, nil
 }
 
 // completionNotifier delivers notices to the session and batches sibling successes (its completion-batcher: a short

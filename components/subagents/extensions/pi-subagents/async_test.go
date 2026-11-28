@@ -176,7 +176,7 @@ func TestQueuedSteerRefusesARunWithoutASessionFile(t *testing.T) {
 }
 
 // A detached run's outcome is delivered to the session as the original's completion notification (its notify.ts): a
-// wake with the formatted summary. A plain success stays out of the transcript (its display rule); a failure displays.
+// wake with the formatted summary. Every completion renders in the transcript (the port's display divergence).
 func TestAsyncRunCompletionsAreDelivered(t *testing.T) {
 	fleet.reset()
 	t.Cleanup(fleet.reset)
@@ -188,7 +188,7 @@ func TestAsyncRunCompletionsAreDelivered(t *testing.T) {
 	got := waitNotices(t, notices, 1)
 	eq(t, len(got), 1, "one completion notification")
 	eq(t, got[0].content, "Background task completed: **scout**\n\nall good", "the formatted wake")
-	eq(t, got[0].display, false, "a plain success stays out of the transcript (its display rule)")
+	eq(t, got[0].display, true, "a background completion is rendered")
 
 	runChild = func(done <-chan struct{}, req childRequest) (childResult, error) {
 		return childResult{Exit: 2, Stderr: "boom"}, nil

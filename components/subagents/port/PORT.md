@@ -49,8 +49,10 @@ takes what can be checked against the original by running it, and one execution 
   refused; the completion notification below is what wakes the session, so a wait call is not needed). A detached child
   lives in the registry and the views; its completion is delivered to the session as the original's `subagent-notify`
   completion notification (its runs/background/notify.ts: `sendMessage` with triggerTurn, which wakes the model; its
-  display rule, its formatSingleCompletion/formatGroupedCompletion text, and its completion-batcher: sibling successes
-  batch into one grouped message, while failures, pauses and stops flush the batch and go at once). `steer` delivers
+  formatSingleCompletion/formatGroupedCompletion text, and its completion-batcher: sibling successes
+  batch into one grouped message, while failures, pauses and stops flush the batch and go at once). Divergence: the
+  port renders every notice in the transcript (the original's display rule keeps a plain background success out of it),
+  each as one compact `● …` line (`notify.go`'s notifyRenderer, the pig-bg-tasks rendering). `steer` delivers
   mid-turn like the original: over the parent link (link.go — the agreed OS socket between a session and its children,
   both ends this extension) the child's host queues the message at the running turn's next safe point, so the turn is
   never interrupted and nothing in flight is lost. Its `mode` (`steer` | `follow_up` | `auto`, the original's

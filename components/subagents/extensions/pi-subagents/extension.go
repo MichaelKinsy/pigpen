@@ -144,6 +144,9 @@ func Extension() *sdk.Extension {
 	e.Command("run-chain", "Run a .chain.md chain: /run-chain <chain> <task> (Go port addition)", runChainCommand)
 	e.Command("subagents-fleet", "Show the subagent fleet inspector (Go port: the original's SubagentFleetComponent; its text view without a UI): /subagents-fleet", fleetCommand)
 
+	// completion notices render in the transcript as one compact ● line (notify.go)
+	e.MessageRenderer(subagentNotifyType, notifyRenderer)
+
 	e.OnEvent(sdk.EventSessionStart, func(ctx sdk.Context, _ map[string]any) (any, error) {
 		// the subagent tool stays out of the model's tools until subagents_enable is called
 		_ = setSelection(ctx, false)
@@ -175,7 +178,7 @@ func Extension() *sdk.Extension {
 		}
 		setCompletionSender(func(content string, display bool) error {
 			// the original's pi.sendMessage for its completion notifications: triggerTurn wakes the model
-			return ctx.SendMessage("subagent-notify", content, display, sdk.SendMessageOptions{TriggerTurn: sdk.Bool(true)})
+			return ctx.SendMessage(subagentNotifyType, content, display, sdk.SendMessageOptions{TriggerTurn: sdk.Bool(true)})
 		})
 		fleet.reset()
 		// The fleet this session had re-attaches from its sidecar (sidecar.go): the runs it showed before the process

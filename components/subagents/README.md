@@ -29,7 +29,8 @@ original); then:
   child's session; `steer` delivers your message into the running turn at its next safe point — or queues it as the next
   turn when no link reaches the child — without interrupting either). Completions and steer replies are delivered as the
   original's `subagent-notify` completion notifications that wake the session (siblings finishing together arrive as one
-  grouped message). The original defaults to async; the port keeps the foreground default. `bg_wait` is not ported;
+  grouped message) and render in the transcript as one compact `● …` line each (the port renders every notice; the
+  original keeps a plain background success out of the transcript). The original defaults to async; the port keeps the foreground default. `bg_wait` is not ported;
 - `subagent {agent, task, timeoutMs: 120000, output: "notes/report.md"}` takes the original's run options. `timeoutMs`
   (alias `maxRuntimeMs`, same value or one alone) is the run's deadline: the child is stopped at it with the original's
   `Subagent timed out after <n>ms.`, and a run without one gets the original's 30-minute single-agent default. `output`

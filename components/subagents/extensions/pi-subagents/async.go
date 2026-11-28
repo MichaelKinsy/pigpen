@@ -118,8 +118,10 @@ func notifyTurnEnd(run *runRecord) {
 		preview: completionPreview(preview),
 		session: last.sessionPath(),
 	}
-	n.display = n.kind == "Detached foreground task" || n.status != "completed" || n.info != "" // its sendCompletion
-	// display rule, plus a steer reply: the model asked for that answer
+	// The port renders every completion notice in the transcript (a divergence from the original's sendCompletion
+	// display rule, which keeps a plain background success out of it): each background completion shows as the compact
+	// ● line notifyRenderer draws.
+	n.display = true
 	completions.deliver(n)
 }
 

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 // noticeCall is one delivered message as the session's sender sees it (extension.go binds ctx.SendMessage).
@@ -141,4 +143,23 @@ func TestCompletionBatchingGroupsSuccessesAndBypassesFailures(t *testing.T) {
 		"Background task completed: **scout**\n\nheld",
 		"Background task failed: **worker**\n\nboom",
 	}, "the failure flushes the held success and goes at once")
+}
+
+// The transcript renderer draws a completion notice as one compact ● line: the header with its markdown emphasis
+// dropped, cut to width (the port's rendering for every notice).
+func TestNotifyRendererDrawsOneCompactLine(t *testing.T) {
+	lines, err := notifyRenderer(sdk.Context{}, map[string]any{
+		"content": "Background task completed: **scout**\n\nall good\n\nSession: C:/s/c.jsonl",
+	}, sdk.MessageRenderOptions{}, 80)
+	eq(t, err, nil, "render")
+	eq(t, lines, []string{"● Background task completed: scout"}, "header only, emphasis dropped")
+
+	lines, err = notifyRenderer(sdk.Context{}, map[string]any{
+		"content": "Background task failed: **worker**",
+	}, sdk.MessageRenderOptions{}, 20)
+	eq(t, err, nil, "render narrow")
+	eq(t, len([]rune(lines[0])), 20, "cut to the width")
+	if !strings.HasSuffix(lines[0], "…") {
+		t.Errorf("narrow line not marked cut: %q", lines[0])
+	}
 }
