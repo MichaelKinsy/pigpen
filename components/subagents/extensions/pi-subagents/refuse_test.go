@@ -74,10 +74,18 @@ func TestSeveralUnportedParametersAreNamedTogether(t *testing.T) {
 
 func TestPortedOptionsNeverTriggerTheInstallRefusal(t *testing.T) {
 	h, calls := refusedHost(t)
-	// an action that reads neither option ignores it, as the original's actions ignore an extra key: `context` and
-	// `outputMode` are ported everywhere (runopts.go, refuse.go), so neither may ever fall through to the install
-	// message — workflowScript and the other unported inputs still do (their tests above)
-	_, failure := h.Tool("subagent", map[string]any{"action": "status", "context": "fresh", "outputMode": "file-only"})
+	// an action that reads an execution option ignores it, as the original's actions ignore an extra key: the port
+	// runs every one of them somewhere, so none may ever fall through to the install message — workflowScript and
+	// the other unported inputs still do (their tests above). resume + async is the pfc session's case: the
+	// original's resumeAsyncRun never reads `async` (a resume launches detached whatever the call says).
+	_, failure := h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "go", "async": true, "context": "fresh", "outputMode": "file-only"})
+	if strings.Contains(failure, "Install the original extension") {
+		t.Errorf("a ported option refused with the install message: %s", failure)
+	}
+	if !strings.Contains(failure, "was not found") {
+		t.Errorf("resume still validates its target: %s", failure)
+	}
+	_, failure = h.Tool("subagent", map[string]any{"action": "status", "context": "fresh", "outputMode": "file-only"})
 	if strings.Contains(failure, "Install the original extension") {
 		t.Errorf("a ported option refused with the install message: %s", failure)
 	}

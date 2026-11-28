@@ -34,6 +34,12 @@ var (
 	actions   = map[string]*action{}
 )
 
+// portedEverywhere are the options the port runs on every path where one can appear, so an action that does not read
+// one ignores it as the original's actions ignore an extra key — none may ever fall through to the install refusal.
+// `context` and `outputMode` are launch options; `async` marks detached runs at launch and the original's resume
+// never reads it (resumeAsyncRun launches detached whatever the call says — the pfc session's resume + async case).
+var portedEverywhere = map[string]bool{"context": true, "outputMode": true, "async": true}
+
 // registerRunParams marks execution parameters as ported.
 func registerRunParams(names ...string) {
 	for _, n := range names {
@@ -84,11 +90,6 @@ func optionsFeature(names []string) string {
 	}
 	return "the " + quoteList(names) + " options"
 }
-
-// portedEverywhere are options the port runs everywhere they appear: `context` and `outputMode` are launch options
-// (executions and resume), and an action that does not read them ignores them as the original's actions ignore an
-// extra key — neither may ever fall through to the install refusal.
-var portedEverywhere = map[string]bool{"context": true, "outputMode": true}
 
 // refuseUnsupported returns the refusal for the first unported input of a call to the subagent tool, or "" when the
 // port runs every parameter that is set. name is the call's action ("" for an execution).
