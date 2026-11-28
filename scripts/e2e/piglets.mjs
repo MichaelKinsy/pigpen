@@ -148,7 +148,9 @@ const games = [
 const porterSkill = [{
   run: async (t) => {
     t.type('/skill:pigpen-pi-ex');
-    await t.waitFor(/→ skill:pigpen-pi-extension-port\s+Port a Pi TypeScript extension to a Go PiG extension/);
+    // The description may carry the autocomplete source tag PiG 0.8.0 prefixes it with (`[t] …`): match the tag as
+    // an optional group so the row is recognized with and without it.
+    await t.waitFor(/→ skill:pigpen-pi-extension-port\s+(?:\[[^\]]+\]\s+)?Port a Pi TypeScript extension to a Go PiG extension/);
     await t.say(`tension-port ${FAUX_TURN}`);
     await t.waitFor('</skill>');
     await t.until('the faux answer `done`', (screen) => screen.split('\n').some((line) => line.trim() === 'done'));
