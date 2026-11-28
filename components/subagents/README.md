@@ -35,11 +35,22 @@ original); then:
   (alias `maxRuntimeMs`, same value or one alone) is the run's deadline: the child is stopped at it with the original's
   `Subagent timed out after <n>ms.`, and a run without one gets the original's 30-minute single-agent default. `output`
   binds the answer to a file — the child is told the authoritative path in its task, a relative path lands under the
-  session's `subagent-artifacts/outputs/<session id>/<run id>/`, `false` turns the file off, and an agent's own `output` frontmatter
+  session's `subagent-artifacts/outputs/<session id>/<run id>/` — a path outside the run's cwd is persisted by the
+  runtime instead of written by the child (the permission system confines the child's writes to the workspace) —
+  `false` turns the file off, and an agent's own `output` frontmatter
   (`get` shows it) is the default — and the result ends with the original's
   `Output saved to: <path> (<size>, <n> lines). Read this file if needed.` line; a file the child wrote itself is read
   back, not overwritten. `checkpointBeforeDeadlineMs` (async single runs) steers the child to checkpoint and stop that
-  long before the deadline — the original's handoff message, with the deadline kill still applying;
+  long before the deadline — the original's handoff message, with the deadline kill still applying. `context`
+  (`fresh` | `fork`, the default `fresh`) runs the child with the task alone or on a branched copy of this session's
+  transcript up to its current leaf, which the child continues (the original's fork, with its texts; an agent's
+  `defaultContext: fork` prefers a branch and falls back to fresh when the session cannot make one).
+  `outputMode: "file-only"` returns only the `Output saved to: ...` reference and leaves the answer in the file (the
+  default `inline` keeps both); a failed child or a save error stays inline; a child that needs direction mid-run asks
+  for it with `contact_supervisor {message}` (contact.go, declared only in a child): the question rides a second
+  connection on the parent link's own socket, wakes this session with a `subagent-question` notification, and blocks
+  for the answer — `reply {id, message}` delivers it (id: the run, or the child's session), and five minutes without
+  one tells the child to continue with its best judgment;
 - `/run-chain <chain> <task>` runs a `.chain.md` chain (`.pi/chains/` or `~/.pi/agent/chains/`): each step's answer flows into the
   next as `{previous}`, the request as `{task}`.
 
@@ -180,8 +191,11 @@ Inspect panes, Prompt Audit and tool details, the supervisor channel, the watchd
 `timeoutMs`, `maxRuntimeMs`, `checkpointBeforeDeadlineMs` and `output` (the run's deadline, its pre-deadline checkpoint
 steer and its output file),
 `async` (true detaches the child), for `list` and `get`, `action`, `agent` and `agentScope` (and `capabilities` for `list`),
-for `status`, `id`, `view`, `index` and `lines`, for `stop` and `interrupt`, `id`, and for `resume` and `steer`, `id` and
-`message`. Any other
+for `status`, `id`, `view`, `index` and `lines`, for `stop` and `interrupt`, `id`, for `steer`, `id` and `message`, for
+`reply`, `id` and `message` (a supervisor's answer to a parked child question), and
+for `resume`, `id`, `message` (or `task`), `timeoutMs`, `maxRuntimeMs` and `checkpointBeforeDeadlineMs` — the revived
+run's deadline and checkpoint steer, with no default deadline when none is given, as the original's resume applies
+none; `model` on a resume is answered with the original's own error (it reuses the persisted child model). Any other
 parameter or action, and the tools `bg_wait` and `subagent_supervisor` (declared so the model sees the original's tools), is refused
 with one message and nothing runs:
 

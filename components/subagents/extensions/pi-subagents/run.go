@@ -439,7 +439,7 @@ func runAgent(done <-chan struct{}, cwd string, a *AgentConfig, task, model stri
 	// The record keeps the task as the call wrote it; only the child's prompt carries the original's output-path
 	// instruction (runopts.go), as the original keeps its authoredTask apart from the effective prompt.
 	req := childRequest{Bin: pigBinary(), Args: buildChildArgs(a, model),
-		Stdin: childPrompt(injectSingleOutputInstruction(task, run.outputFile(), a)), Cwd: cwd,
+		Stdin: childPrompt(injectSingleOutputInstruction(task, run.outputFile(), cwd, a)), Cwd: cwd,
 		Env: childEnv(os.Environ(), depth, a.Name)}
 	dir, id := "", ""
 	if panes == nil {

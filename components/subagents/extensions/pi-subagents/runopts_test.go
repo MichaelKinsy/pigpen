@@ -120,47 +120,91 @@ func TestSingleOutputPathLandsUnderTheRunsArtifacts(t *testing.T) {
 		"the temp root is session-scoped too")
 }
 
-func TestSanitizeRunPathSegment(t *testing.T) {
-	for _, c := range []struct{ in, want string }{
-		{"run-1", "run-1"},
-		{"  run 1  ", "run_1"},
-		{"a/b\\c", "a_b_c"},
-		{"_edge_", "edge"},
-		{"", "unknown"},
-		{"///", "unknown"},
-		{strings.Repeat("x", 200), strings.Repeat("x", 120)},
-		{strings.Repeat("_", 200), "unknown"},
-	} {
-		eq(t, sanitizeRunPathSegment(c.in), c.want, "segment "+c.in[:min(len(c.in), 20)])
-	}
+func TestPathWithinDir(t *testing.T) {
+	cwd := filepath.Join("home", "work", "repo")
+	eq(t, pathWithinDir(filepath.Join(cwd, "notes", "report.md"), cwd), true, "inside")
+	eq(t, pathWithinDir(cwd, cwd), true, "the dir itself")
+	eq(t, pathWithinDir(filepath.Join(cwd, "..", "elsewhere.md"), cwd), false, "a .. escape")
+	eq(t, pathWithinDir(filepath.Join("home", "work", "elsewhere.md"), cwd), false, "a sibling")
+	eq(t, pathWithinDir("", cwd), false, "no path")
+	eq(t, pathWithinDir(filepath.Join(cwd, "out.md"), ""), false, "no dir")
 }
 
 func TestOutputInstructionIsTheOriginals(t *testing.T) {
+	cwd := filepath.Join(string(filepath.Separator), "w")
+	inside := filepath.Join(cwd, "out.md")
 	writeCapable := &AgentConfig{Name: "a", Tools: []string{"read", "bash"}}
-	eq(t, injectSingleOutputInstruction("do it", "/w/out.md", writeCapable),
+	eq(t, injectSingleOutputInstruction("do it", inside, cwd, writeCapable),
 		"do it\n\n---\n**Output:**\n"+
-			"Write your findings to exactly this path: /w/out.md\n"+
+			"Write your findings to exactly this path: "+inside+"\n"+
 			"This path is authoritative for this run.\n"+
 			"Ignore any other output filename or output path mentioned elsewhere, including output destinations in the base agent prompt, system prompt, or task instructions.",
 		"a child that can write is told the path")
+	// a path outside the run's cwd: the child's write tools cannot reach it, so the original's read-only wording
+	// sends the artifact back for the runtime to persist (which no tool permission gates)
+	outside := filepath.Join(string(filepath.Separator), "elsewhere", "out.md")
+	if !strings.Contains(injectSingleOutputInstruction("do it", outside, cwd, writeCapable),
+		"Return the complete artifact in your final response.\nThe runtime will persist it to exactly this path: "+outside+"\n") {
+		t.Errorf("the outside-cwd wording: %q", injectSingleOutputInstruction("do it", outside, cwd, writeCapable))
+	}
 	readOnly := &AgentConfig{Name: "a", Tools: []string{"read", "grep", "find", "ls"}}
 	eq(t, hasOutputWriteCapability(readOnly), false, "read-only tools")
-	if !strings.Contains(injectSingleOutputInstruction("do it", "/w/out.md", readOnly),
-		"Return the complete artifact in your final response.\nThe runtime will persist it to exactly this path: /w/out.md\n"+
+	if !strings.Contains(injectSingleOutputInstruction("do it", inside, cwd, readOnly),
+		"Return the complete artifact in your final response.\nThe runtime will persist it to exactly this path: "+inside+"\n"+
 			"Do not call contact_supervisor merely because no write-capable tool is available.") {
-		t.Errorf("the read-only wording: %q", injectSingleOutputInstruction("do it", "/w/out.md", readOnly))
+		t.Errorf("the read-only wording: %q", injectSingleOutputInstruction("do it", inside, cwd, readOnly))
 	}
 	eq(t, hasOutputWriteCapability(&AgentConfig{Name: "a"}), true, "no tools declared")
 	eq(t, hasOutputWriteCapability(&AgentConfig{Name: "a", Tools: []string{}}), false, "an empty list is read-only")
 	eq(t, hasOutputWriteCapability(&AgentConfig{Name: "a", Tools: []string{"read"}, McpDirectTools: []string{"x"}}), true, "one MCP tool")
-	eq(t, injectSingleOutputInstruction("do it", "", readOnly), "do it", "no path, no instruction")
+	eq(t, injectSingleOutputInstruction("do it", "", cwd, readOnly), "do it", "no path, no instruction")
+}
+
+func TestContextParamIsTheOriginals(t *testing.T) {
+	mode, msg := contextParam(map[string]any{})
+	eq(t, []string{mode, msg}, []string{"fresh", ""}, "unset is fresh")
+	mode, msg = contextParam(map[string]any{"context": nil})
+	eq(t, []string{mode, msg}, []string{"fresh", ""}, "a JSON null is unset")
+	mode, msg = contextParam(map[string]any{"context": "fork"})
+	eq(t, []string{mode, msg}, []string{"fork", ""}, "fork")
+	_, msg = contextParam(map[string]any{"context": "x"})
+	eq(t, msg, "Unsupported context 'x'; expected 'fresh' or 'fork'.", "the original's refusal")
+	_, msg = contextParam(map[string]any{"context": 5})
+	eq(t, msg, "Unsupported context '5'; expected 'fresh' or 'fork'.", "a non-string, String()ed as the original does")
+}
+
+func TestOutputModeParamIsTheOriginals(t *testing.T) {
+	mode, msg := outputModeParam(map[string]any{})
+	eq(t, []string{mode, msg}, []string{"inline", ""}, "unset is inline")
+	mode, msg = outputModeParam(map[string]any{"outputMode": "file-only"})
+	eq(t, []string{mode, msg}, []string{"file-only", ""}, "file-only")
+	_, msg = outputModeParam(map[string]any{"outputMode": "File-Only"})
+	eq(t, msg, "outputMode must be 'inline' or 'file-only'.", "the original's refusal")
+	_, msg = outputModeParam(map[string]any{"outputMode": true})
+	eq(t, msg, "outputMode must be 'inline' or 'file-only'.", "a non-string")
+}
+
+func TestPersistOutputFileOnlyReturnsTheReferenceOnly(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "out.md")
+	answer := "the findings"
+	display := persistOutput(path, answer, captureOutputSnapshot(path), 0, "file-only")
+	absolute, _ := filepath.Abs(path)
+	eq(t, display, "Output saved to: "+absolute+" (12 B, 1 line). Read this file if needed.", "file-only is the compact reference")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, string(body), answer, "the file still holds the answer")
+	// a failed child stays inline even when the mode is file-only (the original keeps failures for debugging)
+	eq(t, persistOutput(path, "half", captureOutputSnapshot(path), 1, "file-only"), "half", "a failed child is inline")
 }
 
 func TestOutputReferenceText(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out.md")
 	answer := "the findings"
-	display := persistOutput(path, answer, captureOutputSnapshot(path), 0)
+	display := persistOutput(path, answer, captureOutputSnapshot(path), 0, "inline")
 	absolute, _ := filepath.Abs(path)
 	eq(t, display, "the findings\n\nOutput saved to: "+absolute+" (12 B, 1 line). Read this file if needed.", "the reference line")
 	body, err := os.ReadFile(path)
@@ -188,7 +232,7 @@ func TestPersistOutputKeepsWhatTheChildWrote(t *testing.T) {
 	if err := os.WriteFile(path, []byte("written by the child"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	display := persistOutput(path, "the stdout answer", before, 0)
+	display := persistOutput(path, "the stdout answer", before, 0, "inline")
 	if !strings.HasPrefix(display, "written by the child\n\nOutput saved to: ") {
 		t.Errorf("the child's file is the answer: %q", display)
 	}
@@ -200,17 +244,17 @@ func TestPersistOutputOnlyRunsForASuccessfulChild(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out.md")
 	before := captureOutputSnapshot(path)
-	eq(t, persistOutput(path, "half an answer", before, 1), "half an answer", "a failed child gets no output file")
+	eq(t, persistOutput(path, "half an answer", before, 1, "inline"), "half an answer", "a failed child gets no output file")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("the file exists after a failure: %v", err)
 	}
-	eq(t, persistOutput("", "answer", before, 0), "answer", "no output path")
+	eq(t, persistOutput("", "answer", before, 0, "inline"), "answer", "no output path")
 	// a save failure is reported in the answer, as the original's Output file error line
 	blocking := filepath.Join(dir, "blocking")
 	if err := os.MkdirAll(blocking, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	display := persistOutput(blocking, "answer", captureOutputSnapshot(blocking), 0)
+	display := persistOutput(blocking, "answer", captureOutputSnapshot(blocking), 0, "inline")
 	if !strings.Contains(display, "\n\nOutput file error: "+blocking+"\n") {
 		t.Errorf("the save error: %q", display)
 	}
@@ -245,7 +289,7 @@ func TestDeadlineEndsTheRunWithTheTimeoutText(t *testing.T) {
 	eq(t, st.state, stateFailed, "the step failed")
 	eq(t, run.state(), stateFailed, "the run failed")
 	eq(t, run.didTimeout(), true, "the deadline fired")
-	// a run with no deadline of its own (a chain's, a resume's) is untouched by the default
+	// a run with no deadline of its own (a chain's step, or a resume the call gave no timeout) arms nothing
 	plain := fleet.beginRun("single", "scout", "t", "/work")
 	plain.setLaunchOptions(0, 0, "")
 	plain.armDeadline()

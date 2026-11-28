@@ -61,8 +61,30 @@ takes what can be checked against the original by running it, and one execution 
   the link itself could not deliver, the queued receipt also carries the reason (the port records the link's failure
   instead of dropping it); a steered
   turn's answer is delivered as its steer reply notification (a port addition: the original has no per-turn reply).
+  A child that needs direction mid-run asks for it (contact.go, a port addition — PiG has no intercom):
+  `contact_supervisor {message}`, declared only in a delegated child where it works, opens a SECOND connection to the
+  parent link's own socket (the same filename; the op channel keeps its own), sends the question, and blocks for the
+  answer. The parent parks the connection and wakes the session with a `subagent-question` notification (triggerTurn,
+  as the completion notices use) carrying the question and the exact reply call; the model answers with `reply {id,
+  message}` — `id` names the run, or the child's session — and the answer goes down the parked connection to the
+  blocked tool. The wait is bounded (five minutes): on expiry the child gets a result telling it to continue with its
+  best judgment rather than an error, so a blocked or absent parent (a foreground parent mid-turn, a headless one)
+  cannot stall a run. Checked by `contact_test.go`.
   `resume` is the original's new run id per pass, and a stopped run is not
-  resumable. Children pin
+  resumable. It takes the original's inputs in the original's order (its resumeAsyncRun): the follow-up as `message`
+  else `task`, then `timeoutMs` / `maxRuntimeMs` (validated as at launch, but with no default — the original's resume
+  path applies none, so a resume without one is unbounded), then `checkpointBeforeDeadlineMs`, then `model`, which is
+  refused with the original's own text (`action='resume' reuses the persisted child model and does not accept a model
+  override.`) — all before the run is looked up, as the original validates before it resolves the run (its own test
+  resumes a missing id with an over-long timeout and expects the timeout error). The revived run keeps the old run's
+  output file (`foregroundContract?.output ?? recoveryDescriptor?.outputPath`). One divergence: the original's own
+  resume path drops `maxRuntimeMs` and `checkpointBeforeDeadlineMs` even though its schema accepts both (describing
+  the checkpoint as async-single-run only — a resumed run is one — and the timeout alias as `timeoutMs`'s; its
+  workflow-resume path carries the alias too); the port honors them as at launch. `outputMode` is accepted as at
+  launch and the revived run keeps the old run's when the call passes none. `async` is accepted and ignored: the
+  original's resumeAsyncRun never reads it — a resume is detached whatever the call says (its launch reports
+  `async: true`) — and `context` / `outputMode` on an action that does not read them are ignored the same way, so
+  none of the ported options can surface the install refusal on a management path. Children pin
   session files in the parent's session directory (as pane children always did) so turns can continue. The port keeps
   the foreground default where the original defaults to async. `includeProgress` is honored: with it the result carries the
   run's full progress record (the original's AgentProgress) over the child's transcript and output; without it the result
@@ -77,11 +99,30 @@ takes what can be checked against the original by running it, and one execution 
   `Output saved to: <path> (<size>, <n> lines). Read this file if needed.` reference, a relative path under
   `<artifacts>/outputs/<session id>/<run id>`, an agent's own `output` frontmatter as the default and `get` showing it).
   Adaptations: the file holds the bounded answer the port keeps (its 200 KB / 5000-line truncation) rather than the
-  child's whole output, and a child with no pinned session (a session without a directory) is not steered the
-  checkpoint — the port skips it rather than queue a turn the deadline would end. The
+  child's whole output; the session's artifacts directory lies outside the workspace the permission system confines the
+  child's write/edit tools to, so a resolved path gets the read-only wording unless it lies inside the run's cwd: the
+  child returns the artifact inline and the runtime persists it (extension-process writes no tool permission gates);
+  and a child with no pinned session (a
+  session without a directory) is not steered the checkpoint — the port skips it rather than queue a turn the deadline
+  would end. The
   original's extension-config defaults (`config.timeoutMs`, `config.checkpointBeforeDeadlineMs`,
-  `singleRunOutputBaseDir`) are not ported: the port reads no extension config file. Checked by `runopts_test.go` and
-  `runopts_host_test.go`.
+  `singleRunOutputBaseDir`) are not ported: the port reads no extension config file. `context` (`fresh` | `fork`,
+  with its preflight's `Unsupported context '<v>'; expected 'fresh' or 'fork'.` for anything else): `fresh` is the
+  port's native launch — the child starts with the task alone — and `fork` is the original's
+  createForkContextResolver over PiG's SessionManager.createBranchedSession: the parent's session file opened on a
+  separate manager (never the live one), branched at its current leaf into the run's session directory, the thinking
+  blocks a branch may not carry stripped (a signature belongs to the session that produced it), and the child pinned
+  to the branch instead of a fresh id, with the original's texts for every failure (`Forked subagent context requires
+  a persisted parent session.`, `Forked subagent context requires a current leaf to fork from.`, `Failed to create
+  forked subagent session: <cause>.`). An agent's `defaultContext: fork` prefers a branch when the parent session can
+  make one and falls back to fresh when it cannot, as the original's canUseImplicitFork does (an explicit fork never
+  falls back). Divergence: the branch lands in the run's session directory rather than beside the parent's file under
+  `<parent>/forks/`, where the port's children keep their sessions anyway; `config.defaultSubagentContext` is not
+  ported. `outputMode` (`inline` | `file-only`, with `outputMode must be 'inline' or 'file-only'.`): inline keeps the
+  answer with its reference line, file-only returns only the compact `Output saved to: ...` reference and leaves the
+  answer in the file, while a failed child and a save error stay inline for debugging — the call's value over the
+  agent's `outputMode` frontmatter over `inline` (resolveStepBehavior). Checked by `runopts_test.go`,
+  `fork_host_test.go` and `runopts_host_test.go`.
 
 **An addition, not a port: running.** The original runs a child through its own executor, scripted workflows and (in
 Pi) in-process child sessions. The port starts a child `pig --print` with the agent's model, thinking,
@@ -124,8 +165,9 @@ child process, the fake host) and shown live in tmux (`port/demo`). What keeps i
 - a cancelled call (Escape, the session ending) sends the child SIGTERM and kills it 5 s later; on Linux a child also gets
   SIGTERM when its parent dies, so a host killed outright leaves none behind;
 - every single run has a deadline: the call's `timeoutMs` / `maxRuntimeMs`, else the original's 30-minute single-agent
-  default, and the child is stopped at it with `Subagent timed out after <n>ms.` — a run with no options of its own (a
-  chain's step, a resume's) has none. An async single run given `checkpointBeforeDeadlineMs` is steered to checkpoint
+  default, and the child is stopped at it with `Subagent timed out after <n>ms.` — a chain's step has none, and a
+  resume arms only the deadline its own call passes (the original's resume path resolves no launch timeout; see the
+  resume note above). An async single run given `checkpointBeforeDeadlineMs` is steered to checkpoint
   and hand off that long before the deadline (`runopts.go`), and `output` binds its answer to a file;
 - the child's environment is this process's without the host's internals for this extension (`PIG_EXT_*`, `PIG_HARNESS_*`);
 - the answer is the child's stdout, bounded as the original's `truncateOutput` bounds it (200 KB, 5000 lines, its marker);

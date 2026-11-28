@@ -348,7 +348,7 @@ func runOne(ctx sdk.Context, params map[string]any) (any, error) {
 		return nil, sdk.NewToolError(msg)
 	}
 	run := fleet.beginRun("single", a.Name, task, cwd)
-	outputPath := singleOutputPath(outputFile, run.id, childSessionDirFor())
+	outputPath := singleOutputPath(outputFile, cwd)
 	run.setLaunchOptions(timeoutMs, checkpointMs, outputPath) // the child's prompt gets the output instruction (run.go)
 	if async {
 		startAsyncRunOn(run, cwd, a, task, model)

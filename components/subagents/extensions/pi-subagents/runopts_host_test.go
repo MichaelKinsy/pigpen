@@ -117,9 +117,8 @@ func TestOutputBindsTheAnswerToAFile(t *testing.T) {
 	if !filepath.IsAbs(path) {
 		t.Errorf("the saved path is absolute: %q", path)
 	}
-	if !strings.Contains(filepath.ToSlash(path), "/outputs/") {
-		t.Errorf("a relative output lands under the run's outputs directory: %q", path)
-	}
+	// the port resolves a relative output under the run's cwd, inside the workspace the child may write in
+	eq(t, path, filepath.Join(cwd, "notes", "report.md"), "a relative output lands under the run's cwd")
 	body := readBody(t, path)
 	eq(t, body, "the findings", "the answer is the file")
 	if !strings.Contains(content, "Output saved to: "+path+" (") || !strings.Contains(content, ". Read this file if needed.") {
