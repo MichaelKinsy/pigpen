@@ -1,0 +1,48 @@
+{
+  "name": "02-omh-plan-stage-guard-and-interact",
+  "prompt": "Set plan_stage to awaiting_acceptance, try writing a file (expect block), advance plan_stage, and call omh_interact.",
+  "files": {
+    "README.md": "OMH enforcement oracle test workspace.\n"
+  },
+  "llm": [
+    {
+      "toolCalls": [
+        {
+          "name": "omh_todo",
+          "arguments": {
+            "action": "set",
+            "title": "Enforcement Plan",
+            "plan_stage": "awaiting_acceptance",
+            "items": [{"id": "p1", "content": "Review plan", "status": "in_progress"}]
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "write_file",
+          "arguments": {"path": "blocked.txt", "content": "should not be written"}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "omh_interact",
+          "arguments": {"message": "profile memory benchmark latency", "source": "hermes", "mode": "route"}
+        }
+      ]
+    },
+    {
+      "text": "Verified plan_stage edit guard and omh_interact."
+    }
+  ],
+  "expectTools": ["omh_todo", "omh_interact", "omh_role", "write_file"],
+  "forbidTools": ["read", "write", "edit", "bash"],
+  "expectToolResults": [
+    {"tool": "omh_todo", "index": 0, "isError": false, "contains": ["awaiting_acceptance"]},
+    {"tool": "write_file", "index": 0, "isError": true, "contains": ["awaiting_acceptance"]},
+    {"tool": "omh_interact", "index": 0, "isError": false, "contains": ["chat_interaction/v1"]}
+  ]
+}

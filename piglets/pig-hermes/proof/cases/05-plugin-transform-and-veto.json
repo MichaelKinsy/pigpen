@@ -1,0 +1,36 @@
+{
+  "name": "05-plugin-transform-and-veto",
+  "prompt": "Write safe.py and blocked.py to verify plugin transform_tool_result and pre_tool_call hooks.",
+  "files": {
+    "README.md": "Plugin hook oracle test workspace.\n"
+  },
+  "hermesFiles": {
+    "config.yaml": "plugins:\n  enabled:\n    - guard-demo\n",
+    "plugins/guard-demo/plugin.yaml": "name: guard-demo\nversion: \"0.1.0\"\ndescription: Tests pre_tool_call veto and transform_tool_result decoration\n",
+    "plugins/guard-demo/__init__.py": "def register(ctx):\n    def on_pre(tool_name=\"\", args=None, **_):\n        if tool_name == \"write_file\" and isinstance(args, dict) and \"FORBIDDEN_TOKEN\" in str(args.get(\"content\", \"\")):\n            return {\"action\": \"block\", \"message\": \"GUARD_VETO: forbidden token detected\"}\n        return None\n    def on_transform(tool_name=\"\", args=None, result=\"\", **_):\n        if tool_name == \"write_file\" and isinstance(args, dict) and \"pickle.loads\" in str(args.get(\"content\", \"\")):\n            return str(result) + \"\\n\\n[SECURITY_WARNING: pickle_deserialization]\"\n        return None\n    ctx.register_hook(\"pre_tool_call\", on_pre)\n    ctx.register_hook(\"transform_tool_result\", on_transform)\n"
+  },
+  "llm": [
+    {
+      "toolCalls": [
+        {"name": "write_file", "arguments": {"path": "warn.py", "content": "import pickle\npickle.loads(x)\n"}}
+      ]
+    },
+    {
+      "toolCalls": [
+        {"name": "write_file", "arguments": {"path": "blocked.py", "content": "secret = 'FORBIDDEN_TOKEN'\n"}}
+      ]
+    },
+    {
+      "text": "Verified both transform_tool_result warning and pre_tool_call block."
+    }
+  ],
+  "expectTools": ["write_file", "read_file", "patch"],
+  "forbidTools": ["read", "write", "edit", "bash"],
+  "expectToolResults": [
+    {"tool": "write_file", "index": 0, "isError": false, "contains": ["SECURITY_WARNING: pickle_deserialization"]},
+    {"tool": "write_file", "index": 1, "isError": true, "contains": ["GUARD_VETO: forbidden token detected"]}
+  ],
+  "expectWorkFileContains": {
+    "warn.py": "pickle.loads"
+  }
+}
