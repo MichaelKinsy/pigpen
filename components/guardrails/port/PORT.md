@@ -81,17 +81,39 @@ pigeq check --scenarios components/guardrails/port/scenarios-other/permission-ga
   --go components/guardrails/extensions/permission-gate --pig $PIG_BIN
 ```
 
+`PIG_BIN=... PI_BIN=... node --test --test-name-pattern="equivalence: guardrails"
+scripts/port-equivalence.test.mjs` passes: SDK gaps, port gaps, the trace check, and every mutant. Its
+fifth case, which re-runs the original live under Pi, skips because `port/oracle/node_modules` is
+gitignored (`npm install --ignore-scripts` in `port/oracle` turns it on); the same traces were
+recorded and host-checked from that install, so the skip is about a clean checkout, not a doubt.
+
 Each scenario declares the only command the original may start, `fd` (glob expansion in
 `src/shared/glob.ts`); `exec-coverage` passes. Both gate dialogs are `select`, answered `"Deny"` in
 the scenario's `steps[].ui`.
 
 ## Mutation testing
 
-`pigeq mutate --unit-only --go library --mutations port/mutations.json --sdk-dir $PIG_SDK_DIR
---jobs 4` -> **18 mutations, 0 not killed**. The mutants cover the policy/gate decision branches,
-the config merge and migrations, path matching, and the prompt option order. Each is a `find`/`replace`
-pair verified unique against `library/*.go`; a mutant that fails to build counts as invalid, not
-killed, so `exact-pattern-escapes` mutates the escaping itself rather than deleting the escaper.
+Two lists, because the two invocations differ.
+
+**Scenario layer** (the repository gate's form, `--go extensions/<name>`): every mutant is caught.
+
+| List | Extension | Result |
+|---|---|---|
+| `port/mutations.json` | `guardrails` | 3/3 killed |
+| `port/mutations-permission-gate.json` | `permission-gate` | 3/3 killed |
+| `port/mutations-path-access.json` | `path-access` | 2/2 killed |
+
+**Unit layer** (`--unit-only --go library`, judged by the port's own tests):
+`port/library-mutations.json` -> **18 mutations, 0 not killed**. The mutants cover the policy/gate
+decision branches, the config merge and migrations, path matching, and the prompt option order.
+
+A mutant whose `file` does not resolve under the `--go` directory cannot be judged at all, which is
+why the library set is separate: the gate points `--go` at the extension. A mutant that fails to
+build is `INVALID`, not killed, so `exact-pattern-escapes` mutates the escaping itself rather than
+deleting the escaper. Two candidates were dropped rather than reported as survivors: removing the
+`!result.Block` guard and removing the extension's bash/powershell filter are equivalent mutants,
+because `HandleToolCall` already returns nil for a non-blocking result and already ignores a
+non-shell tool.
 
 ## Config location decision (Q6, owner 2026-11-18)
 
