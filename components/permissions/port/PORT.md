@@ -62,10 +62,12 @@ against the original without a person: the rules and the tool gate for what they
   `parseQualifiedMcpToolName`, `createMcpPermissionTargets`, `createPiMcpToolTargets`) and `normalizeMcpTargets` from
   `input-normalizer.ts` (the surface, the candidates with the surface-wide `mcp` appended, the first candidate as the target):
   the last rule matching any candidate wins and the reported target is the first candidate it matches
-  (`permission-manager.ts` buildCheckResult), the configured server names come from the agent's and the project's `mcp.json`
-  (`policy-loader.ts` getConfiguredMcpServerNames, longest name first, so `mcp-dap_start_session` and `mcp_dap_start_session`
-  are one call), the ask's session option is the exact Pi tool name or the proxy target's server pattern
-  (`pattern-suggest.ts`), the denial is the original's on the `mcp` surface, a fully denied Pi MCP tool is withheld from the
+  (`permission-manager.ts` buildCheckResult), the configured server names come from the agent's `mcp.json` and, for a
+  trusted project only, the project's in the host's own project configuration directory (`sdk.ConfigDirName`, `.pig` for
+  PiG; `policy-loader.ts` getConfiguredMcpServerNames, longest name first, so `mcp-dap_start_session` and `mcp_dap_start_session`
+  are one call), the ask's session option is the exact Pi tool name or the proxy target's server pattern when that grants
+  one server — never the `*` or `mcp_*` a bare or meta target suggests, which would match every tool of every server
+  (`pattern-suggest.ts`, diverged for that case), the denial is the original's on the `mcp` surface, a fully denied Pi MCP tool is withheld from the
   model (`resolvePiMcpTool`), and no path or external-directory gate touches an MCP call's arguments;
 - withholding tools the policy denies outright from the model at `before_agent_start`, and restoring them (the tool-surface
   baseline), the `yolo` status, and the permissive-`*` warning at session start.

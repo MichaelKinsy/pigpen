@@ -59,15 +59,38 @@ func skillAsk(skill, tool string) Ask {
 // mcpAsk builds the ask on the MCP surface: the decision value is the candidate the deciding rule matched, and
 // the session option is the exact Pi tool name for a built-in `mcp__server__tool` call (never the wider server
 // prefix) or, for a proxy call, the server pattern its target suggests (pattern-suggest.ts
-// suggestExactSessionPattern and suggestSessionPattern).
+// suggestExactSessionPattern and suggestSessionPattern) — and only when that pattern grants one server: a bare
+// or meta target would suggest `*` or `mcp_*`, which matches every tool of every server, and the port offers no
+// session option wider than one server (divergence from the original, which offers them; session rules here
+// carry none of the original's baseline rules to keep such a grant narrow).
 func mcpAsk(tool string, found Found) Ask {
 	pattern := suggestMcpPattern(found.Value)
-	if isPiMcpToolName(tool) {
+	switch {
+	case isPiMcpToolName(tool):
 		pattern = tool // the exact tool, never the wider server prefix
+	case !mcpServerScopedPattern(pattern):
+		pattern = "" // no session option wider than one server
 	}
-	return Ask{Surface: "mcp", Pattern: patternOf(found.Rule), Value: found.Value, Tool: tool,
-		Session: AskSession{Surface: "mcp", Pattern: pattern,
-			Label: `Yes, allow mcp tool "` + pattern + `" for this session`}}
+	session := AskSession{}
+	if pattern != "" {
+		session = AskSession{Surface: "mcp", Pattern: pattern, Label: `Yes, allow mcp tool "` + pattern + `" for this session`}
+	}
+	return Ask{Surface: "mcp", Pattern: patternOf(found.Rule), Value: found.Value, Tool: tool, Session: session}
+}
+
+// mcpServerScopedPattern reports whether a suggested session pattern grants exactly one server: `server:*` for
+// a qualified target and `server_*` for a munged one. The suggestions a bare target produces (`*`) and a meta
+// target produces (`mcp_*`, from `mcp_call`, `mcp_list`, `mcp_status` and the rest) match every server's tools,
+// so the dialog offers no session grant for those asks.
+func mcpServerScopedPattern(pattern string) bool {
+	if len(pattern) <= 2 {
+		return false
+	}
+	if sep := pattern[len(pattern)-2]; sep != ':' && sep != '_' {
+		return false
+	}
+	prefix := pattern[:len(pattern)-2]
+	return prefix != "" && prefix != "mcp"
 }
 
 // suggestMcpPattern is pattern-suggest.ts suggestMcpPattern: a qualified target (`server:tool`) suggests

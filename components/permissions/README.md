@@ -61,10 +61,11 @@ gates (a listed skill's files, a `/skill:<name>` input) ask without the session 
 **MCP.** A `mcp` proxy call and a built-in `mcp__<server>__<tool>` call are decided on the `mcp` surface by the
 candidates their input and name derive — `mcp-dap_start_session`, `mcp-dap:start_session`, `mcp-dap`,
 `mcp_dap_start_session`, `start_session`, the full Pi name and `mcp_call` for `mcp__mcp_dap__start_session` when `mcp-dap`
-is a server in `mcp.json` (the agent's or the project's) — and the last rule matching any candidate wins, so a rule
+is a server in `mcp.json` (the agent's, and the trusted project's) — and the last rule matching any candidate wins, so a rule
 can be written either way: `"mcp": {"mcp_dap*": "allow"}` and the top-level `"mcp__mcp_dap__*": "allow"` (relocated
 onto the `mcp` surface) allow the same call. An ask shows the candidate the deciding rule matched and offers the exact
-tool name for the session (the proxy offers the target's server pattern); a deny names the `mcp` surface and withholds
+tool name for the session (the proxy offers the target's server pattern when that grants one server, and no session
+option when it would be wider — `*` or `mcp_*` matches every tool of every server); a deny names the `mcp` surface and withholds
 the tool from the model, as in the original.
 
 **Paths.** A call's `path` input and the words of a simple `bash` command are judged against the working directory: a path

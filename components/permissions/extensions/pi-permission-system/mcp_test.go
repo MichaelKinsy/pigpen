@@ -1,6 +1,7 @@
 package pi_permission_system
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -354,7 +355,7 @@ func TestDecideMcp(t *testing.T) {
 	// With no rule of its own the universal default asks, on the mcp surface, showing the first candidate and
 	// offering the exact tool name as the session option (suggestExactSessionPattern).
 	p := policyOf(t, `{"permission":{"*":"ask"}}`)
-	v := p.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd)
+	v := p.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd, true)
 	eq(t, v.Ask != nil, true, "asks")
 	eq(t, v.Ask.Surface, "mcp", "surface")
 	eq(t, v.Ask.Value, "mcp_dap_start_session", "the first candidate is the decision value")
@@ -368,45 +369,63 @@ func TestDecideMcp(t *testing.T) {
 	grant := v.Ask.sessionGrants()
 	eq(t, len(grant), 1, "one grant, on the mcp surface")
 	eq(t, grant[0], Rule{Surface: "mcp", Pattern: "mcp__mcp_dap__start_session", Action: "allow", Layer: "session", Origin: "session"}, "the grant")
-	eq(t, p.DecideIn("mcp__mcp_dap__start_session", nil, grant, cwd), Verdict{}, "the session grant allows")
+	eq(t, p.DecideIn("mcp__mcp_dap__start_session", nil, grant, cwd, true), Verdict{}, "the session grant allows")
 
 	// A top-level `mcp__…` key is relocated onto the mcp surface (RelocateMcpToolKeyRules) and names the call.
 	r := policyOf(t, `{"permission":{"mcp__mcp_dap__*":"allow"}}`)
-	eq(t, r.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd), Verdict{}, "a relocated allow allows")
+	eq(t, r.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd, true), Verdict{}, "a relocated allow allows")
 
 	// A rule written on the mcp surface matches the derived candidates.
 	s := policyOf(t, `{"permission":{"mcp":{"mcp_dap*":"allow"}}}`)
-	eq(t, s.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd), Verdict{}, "an mcp-surface allow allows")
-	eq(t, s.DecideIn("mcp__other__tool", nil, nil, cwd).Ask != nil, true, "another server still asks")
+	eq(t, s.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd, true), Verdict{}, "an mcp-surface allow allows")
+	eq(t, s.DecideIn("mcp__other__tool", nil, nil, cwd, true).Ask != nil, true, "another server still asks")
 
 	// A deny denies, with the original's denial text on the mcp surface.
 	d := policyOf(t, `{"permission":{"mcp":{"mcp_dap*":{"action":"deny","reason":"no dap"}}}}`)
-	dv := d.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd)
+	dv := d.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd, true)
 	eq(t, dv.Block, true, "deny blocks")
 	eq(t, dv.Reason, "[pi-permission-system] Denied by policy: 'mcp' (rule 'mcp_dap*'). Reason: no dap.", "reason")
 
 	// yoloMode grants the ask, as it grants every ask.
 	y := policyOf(t, `{"yoloMode":true,"permission":{"*":"ask"}}`)
-	eq(t, y.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd), Verdict{}, "yolo grants the ask")
+	eq(t, y.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd, true), Verdict{}, "yolo grants the ask")
 
 	// The mcp proxy: its input names the call, its candidates decide on the same surface, and its session
 	// option is the pattern the target suggests (suggestMcpPattern).
 	x := policyOf(t, `{"permission":{"mcp":{"mcp_status":"allow"}}}`)
-	eq(t, x.DecideIn("mcp", nil, nil, cwd), Verdict{}, "the status probe allows")
-	toolCall := x.DecideIn("mcp", map[string]any{"tool": "exa:search"}, nil, cwd)
+	eq(t, x.DecideIn("mcp", nil, nil, cwd, true), Verdict{}, "the status probe allows")
+	toolCall := x.DecideIn("mcp", map[string]any{"tool": "exa:search"}, nil, cwd, true)
 	eq(t, toolCall.Ask != nil, true, "a tool call asks")
 	eq(t, toolCall.Ask.Surface, "mcp", "surface")
 	eq(t, toolCall.Ask.Value, "exa_search", "the first candidate")
 	eq(t, toolCall.Ask.Session.Pattern, "exa_*", "the proxy suggests the server pattern")
 	eq(t, toolCall.Ask.Tool, "mcp", "the proxy is its own surface")
 
+	// The session option is never wider than one server: a bare target suggests `*` and a meta target `mcp_*`,
+	// which match every tool of every server, so those asks offer no session grant at all (the port's
+	// divergence from suggestSessionPattern, which offers them).
+	bareCall := p.DecideIn("mcp", map[string]any{"tool": "search"}, nil, cwd, true)
+	eq(t, bareCall.Ask != nil, true, "a bare target asks")
+	eq(t, bareCall.Ask.Session.Surface, "", "no session option for a bare target")
+	eq(t, len(bareCall.Ask.sessionGrants()), 0, "no grant for a bare target")
+	metaCall := p.DecideIn("mcp", nil, nil, cwd, true)
+	eq(t, metaCall.Ask != nil, true, "the status probe asks")
+	eq(t, metaCall.Ask.Session.Surface, "", "no session option for a meta target")
+
 	// An MCP call's input is the MCP arguments, never a path: no path gate applies to it.
 	paths := policyOf(t, `{"permission":{"path":{"*":"deny"},"mcp":"allow","external_directory":"deny"}}`)
-	eq(t, paths.DecideIn("mcp__srv__tool", map[string]any{"path": "/etc/passwd"}, nil, cwd), Verdict{}, "no path gate on an MCP call")
+	eq(t, paths.DecideIn("mcp__srv__tool", map[string]any{"path": "/etc/passwd"}, nil, cwd, true), Verdict{}, "no path gate on an MCP call")
 }
 
 func TestConfiguredMcpServerNames(t *testing.T) {
 	agent := mcpTestAgentDir(t)
+	// The project file's directory is the host's own answer (sdk.ConfigDirName), so the test host names `.pig`;
+	// its agentDir is the same directory mcpTestAgentDir pointed the environment at.
+	info, err := json.Marshal(map[string]string{"agentDir": agent, "configDirName": ".pig", "version": "0.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PIG_EXT_HOST_INFO", string(info))
 	cwd := t.TempDir()
 	write := func(path, text string) {
 		t.Helper()
@@ -420,19 +439,23 @@ func TestConfiguredMcpServerNames(t *testing.T) {
 	write(filepath.Join(agent, "mcp.json"), `{"mcpServers":{"mcp-dap":{"command":"mcp-dap"},"zeta":{"command":"z"}}}`)
 
 	p := policyOf(t, `{"permission":{"*":"ask"}}`)
-	eq(t, p.mcpServerNames(""), []string{"mcp-dap", "zeta"}, "the agent's servers, longest name first")
+	eq(t, p.mcpServerNames("", true), []string{"mcp-dap", "zeta"}, "the agent's servers, longest name first")
 
 	// The configured spelling is a candidate, so a rule written for the name in mcp.json fires.
 	r := policyOf(t, `{"permission":{"mcp":{"mcp-dap*":"allow"}}}`)
-	eq(t, r.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd), Verdict{}, "the configured spelling matches")
+	eq(t, r.DecideIn("mcp__mcp_dap__start_session", nil, nil, cwd, true), Verdict{}, "the configured spelling matches")
 
-	// The project's mcp.json names its servers too (`.pig/mcp.json`, and `.pi/mcp.json` for compatibility);
+	// The trusted project's mcp.json names its servers too, in the host's own project configuration directory;
 	// `mcpServers` wins over the `mcp-servers` spelling of one file, as `root.mcpServers ?? root["mcp-servers"]` does.
-	write(filepath.Join(cwd, ".pig", "mcp.json"), `{"mcpServers":{"proj":{"command":"p"}}}`)
-	write(filepath.Join(cwd, ".pi", "mcp.json"), `{"mcpServers":{"piProj":{"command":"p"}},"mcp-servers":{"legacy":{"command":"l"}}}`)
-	eq(t, p.mcpServerNames(cwd), []string{"mcp-dap", "piProj", "proj", "zeta"}, "the project's servers join, longest first")
+	write(filepath.Join(cwd, ".pig", "mcp.json"), `{"mcpServers":{"proj":{"command":"p"}},"mcp-servers":{"legacy":{"command":"l"}}}`)
+	// A `.pi/mcp.json` the host's CONFIG_DIR_NAME does not name is not read.
+	write(filepath.Join(cwd, ".pi", "mcp.json"), `{"mcpServers":{"piProj":{"command":"p"}}}`)
+	eq(t, p.mcpServerNames(cwd, true), []string{"mcp-dap", "proj", "zeta"}, "the trusted project's servers join, longest first")
+
+	// An untrusted project's file never joins: it could change the server/tool split.
+	eq(t, p.mcpServerNames(cwd, false), []string{"mcp-dap", "zeta"}, "an untrusted project's mcp.json is not read")
 
 	// A file that cannot be read or parsed names nothing.
 	write(filepath.Join(agent, "mcp.json"), `{"mcpServers":`)
-	eq(t, len(p.mcpServerNames("")), 0, "an unparsable file names nothing")
+	eq(t, len(p.mcpServerNames("", true)), 0, "an unparsable file names nothing")
 }

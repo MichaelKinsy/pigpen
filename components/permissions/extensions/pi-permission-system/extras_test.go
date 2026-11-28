@@ -99,13 +99,13 @@ func TestBashSessionApprovalDefeatsWrapperFloor(t *testing.T) {
 	p := policyOf(t, `{"permission":{"bash":"allow","external_directory":"ask"}}`)
 	shell := "/c/Users/dev/workspace/cygwin/tools/msys2/root/usr/bin/bash"
 	cmd := shell + ` -lc "export PATH=/opt/bin:\$PATH; cd /c/Users/dev/workspace/cygwin && git status"`
-	v := p.DecideIn("bash", map[string]any{"command": cmd}, nil, `C:\Users\dev\workspace\pigpen`)
+	v := p.DecideIn("bash", map[string]any{"command": cmd}, nil, `C:\Users\dev\workspace\pigpen`, true)
 	if v.Block || v.Ask == nil {
 		t.Fatalf("without a grant: block=%v ask=%v, want the wrapper floor to ask", v.Block, v.Ask)
 	}
 	session := Ruleset{{Surface: "bash", Pattern: shell + " *", Action: "allow", Layer: "session", Origin: "session"}}
 	for _, later := range []string{cmd, shell + ` -lc "git log --oneline"`} {
-		v = p.DecideIn("bash", map[string]any{"command": later}, session, `C:\Users\dev\workspace\pigpen`)
+		v = p.DecideIn("bash", map[string]any{"command": later}, session, `C:\Users\dev\workspace\pigpen`, true)
 		if v.Block || v.Ask != nil {
 			t.Fatalf("with the session grant (%s): block=%v reason=%q ask=%v, want allow", later, v.Block, v.Reason, v.Ask)
 		}
@@ -153,29 +153,29 @@ func TestDecideGuards(t *testing.T) {
 	// external_directory surface (describePathGate, describeExternalDirectoryGate).
 	cwd := t.TempDir()
 	n := policyOf(t, `{"permission":{"read":"allow","bash":"allow"}}`)
-	eq(t, n.DecideIn("read", map[string]any{"path": "a"}, nil, cwd), Verdict{}, "no path rules: the universal default alone does not prompt")
+	eq(t, n.DecideIn("read", map[string]any{"path": "a"}, nil, cwd, true), Verdict{}, "no path rules: the universal default alone does not prompt")
 	o := policyOf(t, `{"permission":{"path":{"*":"allow","*.env":"deny"},"external_directory":"allow","read":"allow"}}`)
-	eq(t, o.DecideIn("read", map[string]any{"path": "a.md"}, nil, cwd), Verdict{}, "an allowed path")
-	env := o.DecideIn("read", map[string]any{"path": ".env"}, nil, cwd)
+	eq(t, o.DecideIn("read", map[string]any{"path": "a.md"}, nil, cwd, true), Verdict{}, "an allowed path")
+	env := o.DecideIn("read", map[string]any{"path": ".env"}, nil, cwd, true)
 	eq(t, env.Block && strings.Contains(env.Reason, "Denied by policy: 'path_read' (rule '*.env')."), true, "a denied path names the directional surface")
 	e := policyOf(t, `{"permission":{"path":"allow","external_directory":"ask","read":"allow","write":"allow"}}`)
-	eq(t, e.DecideIn("read", map[string]any{"path": "a"}, nil, cwd), Verdict{}, "inside the working directory: no boundary gate")
+	eq(t, e.DecideIn("read", map[string]any{"path": "a"}, nil, cwd, true), Verdict{}, "inside the working directory: no boundary gate")
 	external := filepath.Join(cwd, "..", "outside.txt")
-	ev := e.DecideIn("read", map[string]any{"path": external}, nil, cwd)
+	ev := e.DecideIn("read", map[string]any{"path": external}, nil, cwd, true)
 	eq(t, ev.Ask != nil && ev.Ask.Surface == "external_directory_read", true, "an external read asks on the read member")
 	w := policyOf(t, `{"permission":{"path":"allow","external_directory":{"*":"allow"},"external_directory_write":"ask","read":"allow","write":"allow"}}`)
-	eq(t, w.DecideIn("read", map[string]any{"path": external}, nil, cwd), Verdict{}, "external reads allow")
-	wv := w.DecideIn("write", map[string]any{"path": external}, nil, cwd)
+	eq(t, w.DecideIn("read", map[string]any{"path": external}, nil, cwd, true), Verdict{}, "external reads allow")
+	wv := w.DecideIn("write", map[string]any{"path": external}, nil, cwd, true)
 	eq(t, wv.Ask != nil && wv.Ask.Surface == "external_directory_write", true, "external writes ask")
 	// `edit` proves no direction, so its external path folds both members: the ask is on the bare family, whose
 	// session grant expands onto both members.
 	fold := policyOf(t, `{"permission":{"path":"allow","external_directory_read":"allow","external_directory_write":"ask","edit":"allow"}}`)
-	fv := fold.DecideIn("edit", map[string]any{"path": external}, nil, cwd)
+	fv := fold.DecideIn("edit", map[string]any{"path": external}, nil, cwd, true)
 	eq(t, fv.Ask != nil && fv.Ask.Surface == "external_directory", true, "the folded ask is on the bare family")
 	eq(t, len(fv.Ask.sessionGrants()), 2, "the grant expands to both members")
 	// A deny on the external surface denies even when the tool allows.
 	dd := policyOf(t, `{"permission":{"path":"allow","external_directory":{"*":"deny"},"read":"allow"}}`)
-	dv := dd.DecideIn("read", map[string]any{"path": external}, nil, cwd)
+	dv := dd.DecideIn("read", map[string]any{"path": external}, nil, cwd, true)
 	eq(t, has(dv, "Denied by policy: 'external_directory_read' (rule '*')."), true, "external deny")
 	// The skill surface is not ported: a `skill` tool call is refused, while an extension tool of a similar
 	// name is decided by the default rule.
@@ -204,14 +204,14 @@ func TestIsToolFullyDenied(t *testing.T) {
 	mcpTestAgentDir(t) // the mcp candidates read mcp.json: decide against no configured servers
 	p := policyOf(t, `{"permission":{"*":"ask","read":{"*":"deny","a":"allow"},"write":"deny","edit":{"a":"deny"},"bash":{"*":"deny","echo":"allow"}}}`)
 	for tool, want := range map[string]bool{"read": false, "write": true, " write ": true, "edit": false, "bash": false, "grep": false, "mcp__a__b": false} {
-		eq(t, p.IsToolFullyDenied(tool, ""), want, tool)
+		eq(t, p.IsToolFullyDenied(tool, "", true), want, tool)
 	}
-	eq(t, policyOf(t, `{"permission":{"*":"deny"}}`).IsToolFullyDenied("anything", ""), true, "universal deny")
+	eq(t, policyOf(t, `{"permission":{"*":"deny"}}`).IsToolFullyDenied("anything", "", true), true, "universal deny")
 	// A Pi MCP tool's identity is its name: its candidates give the tool one answer, so a rule naming the
 	// server denies the whole tool (resolvePiMcpTool), while the universal default withholds nothing.
-	eq(t, policyOf(t, `{"permission":{"*":"deny"}}`).IsToolFullyDenied("mcp__srv__tool", ""), true, "a denied MCP tool is withheld")
-	eq(t, policyOf(t, `{"permission":{"*":"ask","mcp":{"mcp_dap*":"deny"}}}`).IsToolFullyDenied("mcp__mcp_dap__start_session", ""), true, "a deny rule on the mcp surface withholds it")
-	eq(t, policyOf(t, `{"permission":{"*":"ask","mcp":{"other*":"deny"}}}`).IsToolFullyDenied("mcp__mcp_dap__start_session", ""), false, "a deny that matches no candidate does not withhold it")
+	eq(t, policyOf(t, `{"permission":{"*":"deny"}}`).IsToolFullyDenied("mcp__srv__tool", "", true), true, "a denied MCP tool is withheld")
+	eq(t, policyOf(t, `{"permission":{"*":"ask","mcp":{"mcp_dap*":"deny"}}}`).IsToolFullyDenied("mcp__mcp_dap__start_session", "", true), true, "a deny rule on the mcp surface withholds it")
+	eq(t, policyOf(t, `{"permission":{"*":"ask","mcp":{"other*":"deny"}}}`).IsToolFullyDenied("mcp__mcp_dap__start_session", "", true), false, "a deny that matches no candidate does not withhold it")
 }
 
 func TestDetectPermissiveBashFallback(t *testing.T) {
@@ -342,7 +342,7 @@ func TestBashUnchecked(t *testing.T) {
 		t.Helper()
 		c := parseConfig([]byte(config), "/cfg.json")
 		eq(t, c.Issue, "", "the config is used")
-		return NewPolicy(c).DecideIn("bash", map[string]any{"command": command}, nil, cwd)
+		return NewPolicy(c).DecideIn("bash", map[string]any{"command": command}, nil, cwd, true)
 	}
 	perm := `"path":"allow","bash":"allow",` +
 		`"external_directory":"deny","external_directory_read":"deny","external_directory_write":"deny"`

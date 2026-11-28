@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 // The MCP surface (original: access-intent/mcp-targets.ts, access-intent/input-normalizer.ts's
@@ -272,12 +274,18 @@ func normalizeMcpTargets(targets []string) (surface, target string, values []str
 
 // mcpServerNames is loader.getConfiguredMcpServerNames: the server names of the agent's mcp.json and the
 // project's, longest name first so the longest prefix decides whatever order they arrive in, deduplicated and
-// cached on the files' stamps the way the original caches them. PiG names the project file `.pig/mcp.json`
-// (and reads `.pi/mcp.json` for compatibility); the agent directory is the host's own answer (agentDir).
-func (p *Policy) mcpServerNames(cwd string) []string {
+// cached on the files' stamps the way the original caches them. The agent directory is the host's own answer
+// (agentDir); the project file sits in the host's own project configuration directory (sdk.ConfigDirName,
+// `.pig` for PiG, `.pi` when it shares Pi's tree) and is read only for a trusted project — the original reads
+// the trusted project's `.pi/mcp.json` too, and an untrusted repository must not be able to change the
+// server/tool split (a `prod--db` entry would make a bare `"prod": "deny"` miss `mcp__prod__db__drop`).
+// With no host to name the directory (tests, a standalone run), no project file is read.
+func (p *Policy) mcpServerNames(cwd string, trusted bool) []string {
 	paths := []string{filepath.Join(agentDir(), "mcp.json")}
-	if cwd != "" {
-		paths = append(paths, filepath.Join(cwd, ".pig", "mcp.json"), filepath.Join(cwd, ".pi", "mcp.json"))
+	if trusted && cwd != "" {
+		if dir, err := sdk.ConfigDirName(); err == nil && jsTrim(dir) != "" {
+			paths = append(paths, filepath.Join(cwd, dir, "mcp.json"))
+		}
 	}
 	var stamp strings.Builder
 	for _, path := range paths {

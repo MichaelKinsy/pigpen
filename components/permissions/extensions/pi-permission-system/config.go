@@ -302,13 +302,14 @@ func worstVerdict(verdicts ...Verdict) Verdict {
 // Decide gates one tool call, with no session approvals and no path boundary (the session-free entry point the
 // probes and unit tests use; the extension calls DecideIn).
 func (p *Policy) Decide(tool string, input map[string]any) Verdict {
-	return p.DecideIn(tool, input, nil, "")
+	return p.DecideIn(tool, input, nil, "", true)
 }
 
 // DecideIn gates one tool call: session approvals are appended after the config's rules (last match wins, as the
 // original composes them at check time), and cwd is the working directory the path and external_directory gates
-// judge paths against ("" leaves the boundary unevaluated).
-func (p *Policy) DecideIn(tool string, input map[string]any, session Ruleset, cwd string) Verdict {
+// judge paths against ("" leaves the boundary unevaluated). trusted is whether cwd's project is trusted
+// (ctx.IsProjectTrusted): only a trusted project's mcp.json joins the configured server names (mcp.go).
+func (p *Policy) DecideIn(tool string, input map[string]any, session Ruleset, cwd string, trusted bool) Verdict {
 	name := jsTrim(tool)
 	switch {
 	case name == "bash":
@@ -317,9 +318,9 @@ func (p *Policy) DecideIn(tool string, input map[string]any, session Ruleset, cw
 	case p.shellTools[name]:
 		return unsupported("the 'shellTools' option (the '" + name + "' tool routed through the bash surface)")
 	case name == "mcp":
-		return p.decideMcp(name, createMcpPermissionTargets(input, p.mcpServerNames(cwd)), session)
+		return p.decideMcp(name, createMcpPermissionTargets(input, p.mcpServerNames(cwd, trusted)), session)
 	case isPiMcpToolName(name):
-		return p.decideMcp(name, createPiMcpToolTargets(name, p.mcpServerNames(cwd)), session)
+		return p.decideMcp(name, createPiMcpToolTargets(name, p.mcpServerNames(cwd, trusted)), session)
 	case name == "skill":
 		return unsupported("permissions for the '" + name + "' tool (the skill surface)")
 	case pathBearingTools[name]:
@@ -350,11 +351,11 @@ func (p *Policy) decidePathTool(name string, input map[string]any, session Rules
 
 // IsToolFullyDenied reports whether every value of the tool's surface is denied, so the tool is withheld from the model.
 // A Pi MCP tool's identity is its name, so its candidates decide (resolvePiMcpTool); every other surface is the
-// surface's own deny-all probe.
-func (p *Policy) IsToolFullyDenied(tool, cwd string) bool {
+// surface's own deny-all probe. trusted gates the project's mcp.json as DecideIn does.
+func (p *Policy) IsToolFullyDenied(tool, cwd string, trusted bool) bool {
 	name := jsTrim(tool)
 	if isPiMcpToolName(name) {
-		_, _, values := mcpToolCandidates(name, p.mcpServerNames(cwd))
+		_, _, values := mcpToolCandidates(name, p.mcpServerNames(cwd, trusted))
 		return EvaluateAnyValue("mcp", values, p.rules, PosixPathFlavor).Rule.Action == "deny"
 	}
 	return IsSurfaceFullyDenied(name, p.rules, PosixPathFlavor)

@@ -58,7 +58,12 @@ func (s *state) decide(ctx sdk.Context, name string, input map[string]any) Verdi
 	session := append(Ruleset(nil), s.sessionRules...)
 	skills, cwd := s.skills, s.cwd
 	s.mu.Unlock()
-	v := p.DecideIn(name, input, session, ctx.Cwd())
+	// The project's mcp.json joins the configured servers only for a trusted project, as PiG loads it.
+	trusted, err := ctx.IsProjectTrusted()
+	if err != nil {
+		trusted = true
+	}
+	v := p.DecideIn(name, input, session, ctx.Cwd(), trusted)
 	if !v.Block && v.Ask == nil {
 		s.mu.Lock()
 		v = skillRead(name, input, skills, cwd)
@@ -135,6 +140,10 @@ func Extension() *sdk.Extension {
 		st.skills, st.cwd = skills, ctx.Cwd()
 		st.mu.Unlock()
 		// Withhold the tools the policy denies outright, and restore ones it no longer denies.
+		trusted, terr := ctx.IsProjectTrusted()
+		if terr != nil {
+			trusted = true
+		}
 		active, err := ctx.GetActiveTools()
 		if err != nil {
 			return nil, nil
@@ -146,7 +155,7 @@ func Extension() *sdk.Extension {
 			}
 		}
 		st.mu.Lock()
-		res := st.baseline.resolveExposed(active, registered, func(n string) bool { return !p.IsToolFullyDenied(n, ctx.Cwd()) })
+		res := st.baseline.resolveExposed(active, registered, func(n string) bool { return !p.IsToolFullyDenied(n, ctx.Cwd(), trusted) })
 		st.mu.Unlock()
 		ctx.SetActiveTools(res.exposed)
 		return nil, nil
