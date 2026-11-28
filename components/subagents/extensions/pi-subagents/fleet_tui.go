@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+	tui "github.com/MichaelKinsy/pigpen/components/pitui"
 )
 
 // The original's layout and key constants (fleet.ts).
@@ -186,7 +187,8 @@ func fleetItemKeyOf(items []fleetItem, i int) string {
 
 // HandleInput is the component's key router (DEFAULT_FLEET_KEYBINDINGS).
 func (c *fleetInspector) HandleInput(data string) (sdk.RemoteComponentResult, error) {
-	if isFleetKeyRelease(data) {
+	// A Kitty key release is dropped, as pi-tui does for a component that did not ask for releases (tui.js handleInput).
+	if tui.IsKeyRelease(data) {
 		return sdk.RemoteComponentResult{}, nil
 	}
 	c.mu.Lock()
@@ -271,9 +273,9 @@ func (c *fleetInspector) controlNotice(action string) string {
 // the draft sends with the default delivery mode — the steer action takes `mode`).
 func (c *fleetInspector) handleSteerDraft(data string) {
 	switch {
-	case data == "\x1b":
+	case tui.MatchesKey(data, "escape"):
 		c.steerDraft = nil
-	case data == "\r" || data == "\n":
+	case tui.MatchesKey(data, "enter"), data == "\n":
 		message := jsTrim(*c.steerDraft)
 		c.steerDraft = nil
 		if message != "" {
@@ -285,7 +287,7 @@ func (c *fleetInspector) handleSteerDraft(data string) {
 				c.notice = firstLine(ok.Content)
 			}
 		}
-	case data == "\x7f" || data == "\b":
+	case tui.MatchesKey(data, "backspace"), data == "\x7f", data == "\b":
 		runes := []rune(*c.steerDraft)
 		if len(runes) > 0 {
 			*c.steerDraft = string(runes[:len(runes)-1])
@@ -706,52 +708,22 @@ func bindingLabel(action string) string {
 	return labels[action]
 }
 
-// fleetMatches is matchesFleetAction for one key (the defaults above; a capital letter is shift+lowercase).
+// fleetMatches is matchesFleetAction for one key (the defaults above; a capital letter is shift+lowercase): the
+// protocol- and mode-aware matcher, so Esc, Enter and Ctrl+C match whether the terminal sends the legacy bytes or a
+// Kitty keyboard-mode CSI-u press — as goal's task list overlay and ask-user-question's questionnaire do.
 func fleetMatches(data, key string) bool {
 	want := key
 	if len(want) == 1 && want[0] >= 'A' && want[0] <= 'Z' {
 		want = "shift+" + strings.ToLower(want)
 	}
-	switch want {
-	case "escape":
-		return data == "\x1b"
-	case "ctrl+c":
-		return data == "\x03"
-	case "ctrl+o":
-		return data == "\x0f"
-	case "return":
-		return data == "\r" || data == "\n"
-	case "up":
-		return data == "\x1b[A"
-	case "down":
-		return data == "\x1b[B"
-	case "home":
-		return data == "\x1b[H" || data == "\x1b[1~" || data == "\x1b[7~"
-	case "end":
-		return data == "\x1b[F" || data == "\x1b[4~" || data == "\x1b[8~"
-	case "pageUp":
-		return data == "\x1b[5~"
-	case "pageDown":
-		return data == "\x1b[6~"
-	case "shift+k":
-		return data == "K"
-	case "shift+j":
-		return data == "J"
-	case "shift+r":
-		return data == "R"
-	case "shift+x":
-		return data == "X"
-	case "shift+h":
-		return data == "H"
-	case "shift+d":
-		return data == "D"
+	if want == "return" { // the router's name for Enter; the key vocabulary calls it enter
+		want = "enter"
 	}
-	return data == want
-}
-
-// isFleetKeyRelease drops a Kitty key release, as pi-tui does for a component that did not ask for releases.
-func isFleetKeyRelease(data string) bool {
-	return strings.HasSuffix(data, ":1u") || strings.HasSuffix(data, ":3u")
+	if tui.MatchesKey(data, want) {
+		return true
+	}
+	// a legacy terminal sends a shifted letter as its bare capital byte
+	return len(key) == 1 && key[0] >= 'A' && key[0] <= 'Z' && data == key
 }
 
 // ---- ANSI-aware layout helpers (pi-tui's visibleWidth/truncateToWidth; fleet.ts fit/rightAligned) ----

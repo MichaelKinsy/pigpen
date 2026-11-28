@@ -141,7 +141,7 @@ func TestFleetInspectorKeys(t *testing.T) {
 	eq(t, res.Done, true, "q closes")
 	res, _ = c.HandleInput("\x03")
 	eq(t, res.Done, true, "ctrl+c closes")
-	res, _ = c.HandleInput("\x1b[A:1u")
+	res, _ = c.HandleInput("\x1b[1:3A") // arrow-up key release (Kitty keyboard mode)
 	eq(t, res.Done, false, "a key release is dropped")
 }
 
@@ -246,5 +246,56 @@ func TestFleetInspectorRenderedLinesCarryNoBareControlBytes(t *testing.T) {
 	// The CRLF join is content the reader should still see, minus the control bytes.
 	if !strings.Contains(strings.Join(c.detailLines(200), "\n"), "Success: no issues found in 39 source files") {
 		t.Errorf("the tool result text is missing:\n%s", strings.Join(c.detailLines(200), "\n"))
+	}
+}
+
+// Kitty keyboard mode: Esc and Ctrl+C arrive as CSI-u presses and releases are their own events. The old byte
+// equality matched neither encoding, and the old "release" check swallowed the press itself (:1u), so the overlay
+// never closed and the steer draft never cancelled (PR #79 item 5).
+func TestFleetInspectorKeysInKittyKeyboardMode(t *testing.T) {
+	fleet.reset()
+	t.Cleanup(fleet.reset)
+	r := fleet.beginRun("single", "scout", "t", "/work")
+	s := r.addStep("scout", "t", "")
+	s.state = stateRunning
+	c := inspectorFor(t, 10)
+	c.refreshSnapshotLocked()
+
+	// a release is dropped before anything sees it
+	res, err := c.HandleInput("\x1b[27:3u")
+	eq(t, err, nil, "escape release err")
+	eq(t, res.Done, false, "a key release is dropped")
+	// the presses close the overlay
+	res, _ = c.HandleInput("\x1b[27:1u")
+	eq(t, res.Done, true, "a CSI-u escape press closes")
+	res, _ = c.HandleInput("\x1b[99;5u")
+	eq(t, res.Done, true, "a CSI-u ctrl+c press closes")
+
+	// the steer draft cancels on a CSI-u escape press...
+	_, _ = c.HandleInput("s")
+	if c.steerDraft == nil {
+		t.Fatal("s opens the steer compose line")
+	}
+	for _, k := range strings.Split("hold", "") {
+		_, _ = c.HandleInput(k)
+	}
+	eq(t, *c.steerDraft, "hold", "typing composes the message")
+	res, _ = c.HandleInput("\x1b[27:1u")
+	eq(t, res.Done, false, "cancelling the draft keeps the overlay open")
+	if c.steerDraft != nil {
+		t.Error("a CSI-u escape press cancels the draft")
+	}
+
+	// ...and sends it on a CSI-u enter press
+	_, _ = c.HandleInput("s")
+	for _, k := range strings.Split("go", "") {
+		_, _ = c.HandleInput(k)
+	}
+	_, _ = c.HandleInput("\x1b[13:1u")
+	if c.steerDraft != nil {
+		t.Error("a CSI-u enter press sends the draft")
+	}
+	if !strings.Contains(c.notice, "Steering queued") {
+		t.Errorf("steer notice: %q", c.notice)
 	}
 }
