@@ -159,9 +159,15 @@ func singleOutputPath(output, runID, sessionDir string) string {
 	return filepath.Join(singleOutputBase(runID, sessionDir), filepath.FromSlash(output))
 }
 
-// singleOutputBase is `<artifacts>/outputs/<run id>` (the original's sanitizeRunPathSegment keeps the id one segment).
+// singleOutputBase is `<artifacts>/outputs/<session id>/<run id>`: the session id keeps run ids apart across sessions
+// that share a session directory (run-N repeats per registry; the original's sanitizeRunPathSegment keeps each id
+// one segment).
 func singleOutputBase(runID, sessionDir string) string {
-	return filepath.Join(artifactsDirFor(sessionDir), "outputs", sanitizeRunPathSegment(runID))
+	base := filepath.Join(artifactsDirFor(sessionDir), "outputs")
+	if sid := parentSessionIDFor(); sid != "" {
+		base = filepath.Join(base, sanitizeRunPathSegment(sid))
+	}
+	return filepath.Join(base, sanitizeRunPathSegment(runID))
 }
 
 // artifactsDirFor is the original's getArtifactsDir for the "session" preference: the session's subagent-artifacts

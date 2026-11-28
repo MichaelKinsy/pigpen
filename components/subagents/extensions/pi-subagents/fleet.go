@@ -1067,7 +1067,8 @@ func statusRunText(r *runRecord) string {
 		if len(r.steps) == 1 {
 			lines = append(lines, fmt.Sprintf(`Revive: subagent({ action: "resume", id: "%s", message: "..." })`, r.id))
 		} else {
-			lines = append(lines, fmt.Sprintf(`Revive child: subagent({ action: "resume", id: "%s", index: %d, message: "..." })`, r.id, len(r.steps)-1))
+			// resume takes no index (its params are id, runId, message): suggest only what the action accepts
+			lines = append(lines, fmt.Sprintf(`Revive child: subagent({ action: "resume", id: "%s", message: "..." })`, r.id))
 		}
 	} else {
 		lines = append(lines, "Resume: unavailable; no child session file was persisted.")

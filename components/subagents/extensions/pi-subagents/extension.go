@@ -142,7 +142,7 @@ func Extension() *sdk.Extension {
 	})
 
 	e.Command("run-chain", "Run a .chain.md chain: /run-chain <chain> <task> (Go port addition)", runChainCommand)
-	e.Command("subagents-fleet", "Show the subagent fleet inspector (Go port: the original's text view): /subagents-fleet", fleetCommand)
+	e.Command("subagents-fleet", "Show the subagent fleet inspector (Go port: the original's SubagentFleetComponent; its text view without a UI): /subagents-fleet", fleetCommand)
 
 	e.OnEvent(sdk.EventSessionStart, func(ctx sdk.Context, _ map[string]any) (any, error) {
 		// the subagent tool stays out of the model's tools until subagents_enable is called

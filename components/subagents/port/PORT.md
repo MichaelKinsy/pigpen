@@ -73,7 +73,7 @@ takes what can be checked against the original by running it, and one execution 
   deadline kill still applying); and the output file (its instruction in the task — the read-only wording for a child
   that cannot write — a file the child wrote itself read back instead of overwritten, its
   `Output saved to: <path> (<size>, <n> lines). Read this file if needed.` reference, a relative path under
-  `<artifacts>/outputs/<run id>`, an agent's own `output` frontmatter as the default and `get` showing it).
+  `<artifacts>/outputs/<session id>/<run id>`, an agent's own `output` frontmatter as the default and `get` showing it).
   Adaptations: the file holds the bounded answer the port keeps (its 200 KB / 5000-line truncation) rather than the
   child's whole output, and a child with no pinned session (a session without a directory) is not steered the
   checkpoint — the port skips it rather than queue a turn the deadline would end. The

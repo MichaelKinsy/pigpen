@@ -34,7 +34,7 @@ original); then:
   (alias `maxRuntimeMs`, same value or one alone) is the run's deadline: the child is stopped at it with the original's
   `Subagent timed out after <n>ms.`, and a run without one gets the original's 30-minute single-agent default. `output`
   binds the answer to a file — the child is told the authoritative path in its task, a relative path lands under the
-  session's `subagent-artifacts/outputs/<run id>/`, `false` turns the file off, and an agent's own `output` frontmatter
+  session's `subagent-artifacts/outputs/<session id>/<run id>/`, `false` turns the file off, and an agent's own `output` frontmatter
   (`get` shows it) is the default — and the result ends with the original's
   `Output saved to: <path> (<size>, <n> lines). Read this file if needed.` line; a file the child wrote itself is read
   back, not overwritten. `checkpointBeforeDeadlineMs` (async single runs) steers the child to checkpoint and stop that

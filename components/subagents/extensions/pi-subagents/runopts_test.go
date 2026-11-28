@@ -91,6 +91,8 @@ func TestOutputParamNormalizesLikeTheOriginal(t *testing.T) {
 }
 
 func TestSingleOutputPathLandsUnderTheRunsArtifacts(t *testing.T) {
+	setParentSessionID("") // exact paths: a host test's session id must not leak into this one
+	t.Cleanup(func() { setParentSessionID("") })
 	session := filepath.Join("home", "sessions", "s1")
 	// the original's resolveSingleRunOutputBaseDir: <artifacts>/outputs/<run id>, session-scoped when the session has
 	// a directory, the temp artifacts root otherwise
@@ -106,6 +108,16 @@ func TestSingleOutputPathLandsUnderTheRunsArtifacts(t *testing.T) {
 	// one path segment, whatever the id looks like
 	eq(t, singleOutputPath("r.md", "odd id", session),
 		filepath.Join(session, "subagent-artifacts", "outputs", "odd_id", "r.md"), "the run id is sanitized")
+
+	// with a session id (a session always has one): run-1 repeats across sessions that share a session directory, so
+	// the id is a segment of its own (PR #79 item 7)
+	setParentSessionID("sess 1")
+	eq(t, singleOutputPath("notes/report.md", "run-7", session),
+		filepath.Join(session, "subagent-artifacts", "outputs", "sess_1", "run-7", "notes", "report.md"),
+		"the session id keeps run ids apart")
+	eq(t, singleOutputPath("report.md", "run-7", ""),
+		filepath.Join(os.TempDir(), "pi-subagents", "artifacts", "outputs", "sess_1", "run-7", "report.md"),
+		"the temp root is session-scoped too")
 }
 
 func TestSanitizeRunPathSegment(t *testing.T) {

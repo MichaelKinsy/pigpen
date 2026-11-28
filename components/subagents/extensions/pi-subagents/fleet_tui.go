@@ -6,8 +6,9 @@ package pi_subagents
 // frame, rows, footer and keys over Context.Custom. The detail pane shows the original's live transcript events (the
 // child's session entries, parsed in transcript.go) and its live progress rows; a child that keeps no transcript shows
 // what the port remembers for it (its status and result transcript tail). Actions the port does not run
-// (Prompt Audit, Inspect, steer, stop, tool details) show the port's refusal text where the original shows an action
-// notice. Without a UI the command falls back to the original's textual fleet view.
+// (Prompt Audit, Inspect, tool details) show the port's refusal text where the original shows an action notice;
+// steer and stop run the control actions and report their message. Without a UI the command falls back to the
+// original's textual fleet view.
 
 import (
 	"fmt"
