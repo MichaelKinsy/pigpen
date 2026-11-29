@@ -111,3 +111,81 @@ func TestStockTUIFallbackEnvVar(t *testing.T) {
 		t.Fatalf("expected nil session fallback when PIG_HERMES_STOCK_TUI=1, got sess=%v err=%v", sess, err)
 	}
 }
+
+func TestTallTranscriptAndResizeViewportSafety(t *testing.T) {
+	var buf bytes.Buffer
+	sess, err := Frontend().Open(fe.Env{Out: &buf, Columns: 80})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+	s := sess.(*session)
+	s.mu.Lock()
+	s.rows = 20 // small viewport to exercise tall transcript clamping
+	s.mu.Unlock()
+
+	// Insert 45 transcript lines (> 20 rows).
+	lines := make([]string, 45)
+	for i := range lines {
+		lines[i] = "transcript line"
+	}
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "m1", Index: 0, Node: fe.Lines{Lines: lines}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "", Cursor: 0, Sendable: true}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply initial tall frame: %v", err)
+	}
+
+	// Update line 0 (45+ rows above cursor): must emit \x1b[2J\x1b[H viewport redraw rather than clamping CSI 46A.
+	buf.Reset()
+	lines2 := append([]string(nil), lines...)
+	lines2[0] = "changed top line"
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Update, Region: fe.RegionMain, ID: "m1", Index: 0, Node: fe.Lines{Lines: lines2}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply tall top edit: %v", err)
+	}
+	if !strings.Contains(buf.String(), "\x1b[2J\x1b[H") {
+		t.Fatalf("expected viewport redraw on off-screen diff, got %q", buf.String())
+	}
+
+	// Simulate terminal width change: must repaint cleanly at new width.
+	buf.Reset()
+	s.mu.Lock()
+	s.cols = 100
+	err = s.paintLocked()
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatalf("paintLocked after resize: %v", err)
+	}
+	if !strings.Contains(buf.String(), "\x1b[2J\x1b[H") {
+		t.Fatalf("expected clean redraw on width change, got %q", buf.String())
+	}
+
+	// Open autocomplete FloatBox, then close it: shrink must use \x1b[J (no extra blank newlines).
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock.below", Index: 1, Node: fe.Lines{Lines: []string{
+				"  → model  Select model",
+				"    memory Bounded memory",
+			}}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply open autocomplete: %v", err)
+	}
+	buf.Reset()
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Update, Region: fe.RegionDock, ID: "dock.below", Index: 1, Node: fe.Lines{Lines: nil}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply close autocomplete: %v", err)
+	}
+	if !strings.Contains(buf.String(), "\x1b[J") {
+		t.Fatalf("expected \\x1b[J clear-to-end-of-screen when FloatBox closes, got %q", buf.String())
+	}
+}

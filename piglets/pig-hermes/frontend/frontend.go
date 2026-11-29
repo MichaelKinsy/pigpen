@@ -38,18 +38,43 @@ func (f *hermesFrontend) Open(env fe.Env) (fe.Session, error) {
 		return nil, nil
 	}
 	cols := env.Columns
+	rows := 24
+	if c, r, ok := queryTerminalSize(); ok {
+		if c > 0 {
+			cols = c
+		}
+		if r > 0 {
+			rows = r
+		}
+	}
 	if cols <= 0 {
 		cols = 80
 	}
 	s := &session{
 		env:        env,
 		cols:       cols,
+		rows:       rows,
 		theme:      defaultPalette(),
 		mainNodes:  make([]treeNode, 0, 16),
 		dockNodes:  make([]treeNode, 0, 6),
 		overlays:   make([]treeNode, 0, 2),
 		spinStopCh: make(chan struct{}),
 	}
+	s.stopResize = watchResize(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.closed || s.suspended {
+			return
+		}
+		if c, r, ok := queryTerminalSize(); ok {
+			changed := c != s.cols || r != s.rows
+			s.cols = c
+			s.rows = r
+			if changed && len(s.prevLines) > 0 {
+				_ = s.paintLocked()
+			}
+		}
+	})
 	return s, nil
 }
 
@@ -63,6 +88,7 @@ type session struct {
 
 	env   fe.Env
 	cols  int
+	rows  int
 	theme palette
 
 	mainNodes []treeNode
@@ -72,9 +98,11 @@ type session struct {
 	// Terminal differential renderer state (inline scrolling renderer, matching
 	// PiG's main-screen ANSI renderer so native terminal scrollback works).
 	prevLines   []string
+	prevWidth   int
 	prevCursorR int // row index within prevLines where terminal cursor sits
 	suspended   bool
 	closed      bool
+	stopResize  func()
 
 	// Busy working indicator ticker.
 	spinFrame   int
@@ -86,11 +114,8 @@ type session struct {
 func (s *session) InputReady() {}
 
 func (s *session) Columns() (main, dock int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cols > 0 {
-		return s.cols, s.cols
-	}
+	// Returning (0, 0) tells PiG's TuiSurface to use the live terminal width on
+	// every frame so resize events automatically reflow main and dock regions.
 	return 0, 0
 }
 
@@ -137,6 +162,10 @@ func (s *session) Close() error {
 		return nil
 	}
 	s.closed = true
+	if s.stopResize != nil {
+		s.stopResize()
+		s.stopResize = nil
+	}
 	s.stopSpinnerLocked()
 	if len(s.prevLines) > 0 {
 		moveDown := len(s.prevLines) - 1 - s.prevCursorR

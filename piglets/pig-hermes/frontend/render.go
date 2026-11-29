@@ -738,9 +738,27 @@ func renderMergedExtStatusRule(extLine string, working *fe.Working, spinFrame in
 
 // paintLocked writes the differential ANSI update to Env.Out using synchronized
 // output (DEC 2026) so frames never flicker.
+//
+// Tall-transcript & resize safety:
+//   - When width changed since the last frame, or when firstDiff falls above the
+//     visible terminal viewport (prevCursorR - firstDiff >= rows), moving up with
+//     CSI A would clamp at row 1 and corrupt the screen. In that case we emit a
+//     clean viewport redraw (\x1b[2J\x1b[H) of the full frame (for width changes)
+//     or of the visible tail, keeping native scrollback intact on normal updates.
+//   - When len(next) shrinks below len(prevLines), we use \x1b[J (clear to end of
+//     screen) instead of writing blank newlines that could push scrollback up.
 func (s *session) paintLocked() error {
 	next := s.buildScreenLines()
-	if slicesEqual(next, s.prevLines) {
+	width := s.cols
+	if width <= 0 {
+		width = 80
+	}
+	rows := s.rows
+	if rows <= 0 {
+		rows = 24
+	}
+	widthChanged := s.prevWidth != 0 && s.prevWidth != width
+	if !widthChanged && slicesEqual(next, s.prevLines) {
 		return nil
 	}
 
@@ -755,6 +773,20 @@ func (s *session) paintLocked() error {
 			b.WriteString(line)
 			b.WriteString("\x1b[K")
 		}
+	} else if widthChanged {
+		// Terminal width changed: clear screen and repaint cleanly at new width.
+		b.WriteString("\x1b[2J\x1b[H")
+		start := 0
+		if len(next) > rows {
+			start = len(next) - rows
+		}
+		for i := start; i < len(next); i++ {
+			if i > start {
+				b.WriteString("\r\n")
+			}
+			b.WriteString(next[i])
+			b.WriteString("\x1b[K")
+		}
 	} else {
 		// Find first differing line.
 		firstDiff := 0
@@ -765,31 +797,45 @@ func (s *session) paintLocked() error {
 		for firstDiff < minLen && s.prevLines[firstDiff] == next[firstDiff] {
 			firstDiff++
 		}
-		// Move cursor from prevCursorR to firstDiff.
-		if delta := s.prevCursorR - firstDiff; delta > 0 {
-			fmt.Fprintf(&b, "\x1b[%dA", delta)
-		} else if delta < 0 {
-			fmt.Fprintf(&b, "\x1b[%dB", -delta)
-		}
-		b.WriteString("\r")
 
-		// Write from firstDiff through end of next.
-		for i := firstDiff; i < len(next); i++ {
-			if i > firstDiff {
-				b.WriteString("\r\n")
+		delta := s.prevCursorR - firstDiff
+		if delta >= rows {
+			// The change is above the current visible viewport (scrolled off top).
+			// Repaint the visible viewport cleanly instead of clamping CSI A at row 1.
+			b.WriteString("\x1b[2J\x1b[H")
+			start := 0
+			if len(next) > rows {
+				start = len(next) - rows
 			}
-			b.WriteString(next[i])
-			b.WriteString("\x1b[K")
-		}
+			for i := start; i < len(next); i++ {
+				if i > start {
+					b.WriteString("\r\n")
+				}
+				b.WriteString(next[i])
+				b.WriteString("\x1b[K")
+			}
+		} else {
+			if delta > 0 {
+				fmt.Fprintf(&b, "\x1b[%dA", delta)
+			} else if delta < 0 {
+				fmt.Fprintf(&b, "\x1b[%dB", -delta)
+			}
+			b.WriteString("\r")
 
-		// Clear any extra trailing lines from the previous frame.
-		if len(s.prevLines) > len(next) {
-			extra := len(s.prevLines) - len(next)
-			for i := 0; i < extra; i++ {
-				b.WriteString("\r\n\x1b[2K")
+			// Write from firstDiff through end of next.
+			for i := firstDiff; i < len(next); i++ {
+				if i > firstDiff {
+					b.WriteString("\r\n")
+				}
+				b.WriteString(next[i])
+				b.WriteString("\x1b[K")
 			}
-			// Move back up to last line of next.
-			fmt.Fprintf(&b, "\x1b[%dA", extra)
+
+			// Clear any leftover lines below when the frame shrank (e.g. FloatBox closed)
+			// without scrolling the viewport.
+			if len(s.prevLines) > len(next) {
+				b.WriteString("\x1b[J")
+			}
 		}
 	}
 
@@ -799,6 +845,7 @@ func (s *session) paintLocked() error {
 		return err
 	}
 	s.prevLines = next
+	s.prevWidth = width
 	if len(next) > 0 {
 		s.prevCursorR = len(next) - 1
 	} else {
