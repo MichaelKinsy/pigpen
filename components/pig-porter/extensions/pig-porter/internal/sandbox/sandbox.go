@@ -266,7 +266,7 @@ func (s *Sandbox) WriteModelsAndConfig(llmURL, protocol string, model spec.Model
 		"providers": map[string]any{
 			m.Provider: map[string]any{
 				"baseUrl": llmURL,
-				"apiKey":  m.APIKey,
+				"apiKey":  m.MockHeader,
 				"api":     apiName,
 				"models": []map[string]any{
 					{

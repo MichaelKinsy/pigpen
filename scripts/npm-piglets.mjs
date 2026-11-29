@@ -32,6 +32,18 @@ export function npmPigletSource(name, { directory = root } = {}) {
     if (!base) throw new Error(`${name}: cannot flatten extends ${data.extends.source}`);
     const { extends: _extends, ...own } = data;
     data = { ...base, ...own };
+    if (base.packages || own.packages) {
+      data.packages = { ...(base.packages ?? {}), ...(own.packages ?? {}) };
+    }
+    for (const kind of ['extensions', 'skills', 'prompts']) {
+      if (base[kind] || own[kind]) {
+        const merged = [...(base[kind] ?? [])];
+        for (const item of own[kind] ?? []) {
+          if (!merged.some((existing) => existing.name === item.name)) merged.push(item);
+        }
+        data[kind] = merged;
+      }
+    }
     notes.push(`extends ${baseName} is flattened into this manifest`);
   }
   data = structuredClone(data);

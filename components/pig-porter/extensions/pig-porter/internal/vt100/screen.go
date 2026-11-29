@@ -654,7 +654,7 @@ func (s *Screen) applySGR(params []int) {
 			if i+1 < len(params) {
 				mode := params[i+1]
 				if mode == 5 && i+2 < len(params) {
-					c := Color{Kind: Color256, Index: uint8(clamp(params[i+2], 0, 255))}
+					c := Color{Kind: Color256, Index: clampByte(params[i+2])}
 					if isFG {
 						s.style.FG = c
 					} else {
@@ -664,9 +664,9 @@ func (s *Screen) applySGR(params []int) {
 				} else if mode == 2 && i+4 < len(params) {
 					c := Color{
 						Kind: ColorRGB,
-						R:    uint8(clamp(params[i+2], 0, 255)),
-						G:    uint8(clamp(params[i+3], 0, 255)),
-						B:    uint8(clamp(params[i+4], 0, 255)),
+						R:    clampByte(params[i+2]),
+						G:    clampByte(params[i+3]),
+						B:    clampByte(params[i+4]),
 					}
 					if isFG {
 						s.style.FG = c
@@ -959,6 +959,16 @@ func clamp(v, lo, hi int) int {
 		return hi
 	}
 	return v
+}
+
+func clampByte(v int) uint8 {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 255 {
+		return 255
+	}
+	return uint8(v)
 }
 
 // runeWidth returns the terminal cell width (0, 1, or 2) for rune r.

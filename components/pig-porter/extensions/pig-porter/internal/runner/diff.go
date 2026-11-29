@@ -159,7 +159,7 @@ func runUpstreamDiffLane(
 		s = strings.ReplaceAll(s, "{{LLM_URL}}", llmURL)
 		s = strings.ReplaceAll(s, "{{PROMPT}}", ds.Prompt)
 		s = strings.ReplaceAll(s, "{{MODEL_ID}}", model.ID)
-		s = strings.ReplaceAll(s, "{{API_KEY}}", model.APIKey)
+		s = strings.ReplaceAll(s, "{{API_KEY}}", model.MockHeader)
 		return s
 	}
 

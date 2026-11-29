@@ -56,7 +56,7 @@ type ModelSpec struct {
 	Provider      string `json:"provider,omitempty"`      // default "porter"
 	ID            string `json:"id,omitempty"`            // default "porter-1"
 	Name          string `json:"name,omitempty"`          // default "Porter 1"
-	APIKey        string `json:"apiKey,omitempty"`        // default "porter-test-key"
+	MockHeader    string `json:"apiKey,omitempty"`        // default "porter-test-key"
 	Reasoning     bool   `json:"reasoning,omitempty"`     // default true
 	ContextWindow int    `json:"contextWindow,omitempty"` // default 128000
 	MaxTokens     int    `json:"maxTokens,omitempty"`     // default 4096
@@ -73,8 +73,8 @@ func (m ModelSpec) Defaults() ModelSpec {
 	if m.Name == "" {
 		m.Name = "Porter 1"
 	}
-	if m.APIKey == "" {
-		m.APIKey = "porter-test-key"
+	if m.MockHeader == "" {
+		m.MockHeader = "porter-test-key"
 	}
 	if m.ContextWindow <= 0 {
 		m.ContextWindow = 128000
