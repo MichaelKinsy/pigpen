@@ -13,64 +13,78 @@ const (
 )
 
 // hermesArtPalette maps single-character ASCII pixel symbols to #RRGGBB colors
-// for the Hermes Winged-Helmet PiG mascot, caduceus hero, and PIG-HERMES brand.
+// for the Hermes Winged-Helmet PiG mascot, ornate twin-serpent caduceus hero,
+// and 5-stop metallic gold PIG-HERMES brand wordmark (19 colors, <= 32 limit).
+// All greens match PiG's official pig-default emerald palette verbatim.
 var hermesArtPalette = map[string]string{
-	"O": "#18151D", // classic PiG dark outline, eyes, nostrils, hooves
-	"G": "#FFD700", // bright Hermes gold
-	"A": "#FFBF00", // warm amber gold
-	"B": "#CD7F32", // bronze rim & shading
-	"W": "#FEFEFE", // crisp white wings & eye gleam
-	"C": "#E6D5A7", // wing feather shadow
-	"P": "#48A381", // classic PiG emerald green body (pig-default)
-	"p": "#64BE9E", // classic PiG green highlight
-	"s": "#32775E", // classic PiG deep teal snout
-	"b": "#82DBBA", // classic PiG mint cheek blush
+	// Wordmark & metallic gold 5-stop ramp
+	"S": "#FFF3B0", // bright gold specular highlight
+	"G": "#FFD700", // pure Hermes gold
+	"A": "#F5A623", // warm amber midtone
+	"B": "#C87528", // burnished bronze
+	"D": "#7A4414", // deep bronze shadow
+	// Feathered wings 3-stop ramp
+	"W": "#FEFEFE", // crisp white feather highlight & official PiG eye white
+	"w": "#E2E8F0", // cool feather midtone
+	"C": "#B8C4D4", // wing feather shadow
+	// Official PiG pig-default emerald palette verbatim (shared with emerald serpent)
+	"O": "#18151D", // crisp dark outline
+	"K": "#18151D", // pupils & nostrils
+	"P": "#48A381", // official pig-default emerald body
+	"p": "#64BE9E", // official pig-default emerald highlight
+	"s": "#32775E", // official pig-default deep emerald snout & shade
+	"b": "#82DBBA", // official pig-default mint cheek blush
+	// Second caduceus serpent (solar copper) & subtle gold aura
+	"R": "#F97316", // solar amber serpent highlight
+	"r": "#B45309", // deep copper serpent shade
+	"L": "#4E4322", // subtle warm gold aura sparkle
 }
 
-// hermesBrandGrid is the 41x5 gold-to-bronze block wordmark: "PIG-HERMES".
+// hermesBrandGrid is the 41x5 5-stop metallic gold wordmark: "PIG-HERMES".
 var hermesBrandGrid = []string{
-	"GGG.GGG.GGG.....G.G.GGG.GGG.G...G.GGG.GGG",
+	"SSS.SSS.SSS.....S.S.SSS.SSS.S...S.SSS.SSS",
 	"G.G..G..G.......G.G.G...G.G.GG.GG.G...G..",
-	"AAA..A..A.A.AAA.AAA.AAA.AA..A.A.A.AAA.AAA",
-	"A....A..A.A.....A.A.A...A.A.A...A.A.....A",
-	"B...BBB.BBB.....B.B.BBB.B.B.B...B.BBB.BBB",
+	"AAA..A..A.G.GGG.AAA.AAA.AA..A.A.A.AAA.AAA",
+	"B....B..B.B.....B.B.B...B.B.B...B.B.....B",
+	"D...DDD.DDD.....D.D.DDD.D.D.D...D.DDD.DDD",
 }
 
-// hermesMascotGrid is the 16x14 Hermes Winged-Helmet PiG pixel mascot.
+// hermesMascotGrid is the 16x14 official PiG logo face (coding/piglogin/art.go)
+// crowned with Hermes's winged golden petasos helmet.
 var hermesMascotGrid = []string{
-	"WW....GGGG....WW",
-	"WWC..GAAAAG..CWW",
-	".WWCGAAAAAAGCWW.",
+	"WW....SSSS....WW",
+	"Www..SGGGGS..wwW",
+	".WwCSGAAAAGSCwW.",
 	"..WOBBBBBBBBOW..",
-	"...OPppppppPO...",
-	"..OPpPPPPPPpPO..",
-	"..OPOWPPPPWOPO..",
-	"..OPOOPPPPOOPO..",
-	"..OPbPssssPbPO..",
-	"..OPPsOsOsPsPO..",
-	"..OPPPssssPPPO..",
-	"...OPPPPPPPPO...",
-	"....OBGppGBO....",
-	"....OO....OO....",
+	".OPPPpPPPPpPPPO.",
+	".OPPWWPPPPWWPPO.",
+	".OPPWKPPPPKWPPO.",
+	".OPbbPssssPbbPO.",
+	".OPPPsKssKsPPPO.",
+	".OPPPPssssPPPPO.",
+	".OPPPPPPPPPPPPO.",
+	"..OPPPPPPPPPPO..",
+	"...OOOOOOOOOO...",
+	"................",
 }
 
-// hermesHeroGrid is the 32x14 hero scene: the Hermes Winged-Helmet PiG
-// standing beside a golden winged caduceus staff.
+// hermesHeroGrid is the 32x14 hero scene: an ornate winged golden caduceus
+// with intertwined PiG-emerald and solar-copper serpents.
 var hermesHeroGrid = []string{
-	"WW....GGGG....WW..WW....GG....WW",
-	"WWC..GAAAAG..CWW..WWC..GAAG..CWW",
-	".WWCGAAAAAAGCWW....WWC.GBBG.CWW.",
-	"..WOBBBBBBBBOW......W..GGBG..W..",
-	"...OPppppppPO.........A.GB.A....",
-	"..OPpPPPPPPpPO.......A..GB..A...",
-	"..OPOWPPPPWOPO........AAABAA....",
-	"..OPOOPPPPOOPO.........AGGA.....",
-	"..OPbPssssPbPO........A.GB.A....",
-	"..OPPsOsOsPsPO.......A..GB..A...",
-	"..OPPPssssPPPO........AAABAA....",
-	"...OPPPPPPPPO..........AGGA.....",
-	"....OBGppGBO............GB......",
-	"....OO....OO...........BGGB.....",
+	"....L.......WW....WW.......L....",
+	"..WWw......WwwSGGSwwW......wWW..",
+	".WWwwW....WWwCGSSGCwWW....WwwWW.",
+	"WWwwCCW..WWwCCGSGCwWW....WCCwwWW",
+	".WwwCCCWWwCCC.BGB..CCCwWWCCCwwW.",
+	"..WWCCCCwCC..pPGBrr..CCwCCCCWW..",
+	"....WCCCC...PssGBrrR...CCCCW....",
+	"......L.....s.PGB.rR.....L......",
+	".............pPGBrr.............",
+	"............r.RGB.Ps............",
+	"............rr.GB.pP............",
+	".............rrGBpP.............",
+	"...............GB...............",
+	"..............BSSB..............",
 }
 
 // HermesSpriteDefinition returns the PiG v0.8.0 /sprite registration for the
