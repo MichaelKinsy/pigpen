@@ -1,0 +1,449 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/tern"
+)
+
+// RunOptions controls suite filtering, artifact retention, and runtime overrides.
+type RunOptions struct {
+	// Binary overrides Suite.Binary (and PORTER_BIN).
+	Binary string
+	// Only filters cases to run (matches case ID, "kind/id", or substring; comma-separated allowed).
+	Only []string
+	// SkipTern skips all TernSuites (recording them as skipped).
+	SkipTern bool
+	// Keep preserves sandbox directories on disk after the run for debugging.
+	Keep bool
+	// WorkRoot optionally overrides the root directory under which per-case sandboxes are created.
+	WorkRoot string
+	// RepoRoot is used when verifying Suite.AllowlistFile references (defaults to Suite.BaseDir).
+	RepoRoot string
+}
+
+// RunSuite executes all selected DropIn contracts, E2E scenarios, Tern visual suites,
+// and optional allowlist reference verification, returning a complete SuiteReport.
+func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps RunnerDeps) (*SuiteReport, error) {
+	if suite == nil {
+		return nil, errors.New("runner: suite is nil")
+	}
+
+	binary := resolveBinary(suite, opts)
+	start := time.Now()
+	report := &SuiteReport{
+		Suite:  suite.Name,
+		Agent:  suite.Agent,
+		Binary: binary,
+		Cases:  make([]CaseResult, 0, len(suite.DropIn)+len(suite.Scenarios)+len(suite.TernSuites)),
+	}
+
+	rootDir := opts.WorkRoot
+	ownsRoot := false
+	if rootDir == "" {
+		var err error
+		rootDir, err = os.MkdirTemp("", "porter-suite-*")
+		if err != nil {
+			return nil, fmt.Errorf("create suite work root: %w", err)
+		}
+		ownsRoot = true
+	}
+	defer func() {
+		if ownsRoot && !opts.Keep {
+			_ = os.RemoveAll(rootDir)
+		}
+	}()
+
+	filters := normalizeFilters(opts.Only)
+
+	// Optional allowlist reference verification.
+	if strings.TrimSpace(suite.AllowlistFile) != "" && deps.VerifyAllowlist != nil {
+		alStart := time.Now()
+		alPath := suite.AllowlistFile
+		if !filepath.IsAbs(alPath) && suite.BaseDir != "" {
+			alPath = filepath.Join(suite.BaseDir, alPath)
+		}
+		repoRoot := opts.RepoRoot
+		if repoRoot == "" {
+			repoRoot = suite.BaseDir
+		}
+		violations, err := deps.VerifyAllowlist(alPath, repoRoot)
+		alCase := CaseResult{
+			ID:         "allowlist-refs",
+			Kind:       "allowlist",
+			Status:     StatusPass,
+			DurationMs: time.Since(alStart).Milliseconds(),
+		}
+		if err != nil {
+			alCase.Status = StatusFail
+			alCase.Failures = append(alCase.Failures, err.Error())
+			report.AllowlistErrors = append(report.AllowlistErrors, err.Error())
+		}
+		if len(violations) > 0 {
+			alCase.Status = StatusFail
+			alCase.Failures = append(alCase.Failures, violations...)
+			report.AllowlistErrors = append(report.AllowlistErrors, violations...)
+		}
+		recordCase(report, alCase)
+	}
+
+	// 1. Drop-in coexistence contracts.
+	for _, c := range suite.DropIn {
+		if !matchesFilter("dropin", c.ID, filters) {
+			continue
+		}
+		res := runDropInWithBaseDir(ctx, rootDir, opts.Keep, binary, suite, c, deps)
+		recordCase(report, res)
+	}
+
+	// 2. Headless real-binary E2E scenarios.
+	for _, sc := range suite.Scenarios {
+		if !matchesFilter("e2e", sc.ID, filters) {
+			continue
+		}
+		res := runScenarioWithBaseDir(ctx, rootDir, opts.Keep, binary, suite, sc, deps)
+		recordCase(report, res)
+	}
+
+	// 3. Interactive Tern visual/DOM scenarios.
+	for _, ts := range suite.TernSuites {
+		if !matchesFilter("tern", ts.ID, filters) {
+			continue
+		}
+		if opts.SkipTern {
+			recordCase(report, CaseResult{
+				ID:          ts.ID,
+				Kind:        "tern",
+				Description: ts.Description,
+				Status:      StatusSkip,
+				SkipReason:  "skipped via --skip-tern",
+			})
+			continue
+		}
+		res := runTernScenario(ctx, rootDir, opts.Keep, binary, suite, ts, deps)
+		recordCase(report, res)
+	}
+
+	report.DurationMs = time.Since(start).Milliseconds()
+	return report, nil
+}
+
+func runTernScenario(ctx context.Context, rootDir string, keep bool, binary string, suite *spec.Suite, ts spec.TernScenario, deps RunnerDeps) CaseResult {
+	start := time.Now()
+	res := CaseResult{
+		ID:          ts.ID,
+		Kind:        "tern",
+		Description: ts.Description,
+		Status:      StatusPass,
+	}
+
+	fail := func(msg string) CaseResult {
+		res.Status = StatusFail
+		res.Failures = append(res.Failures, msg)
+		res.DurationMs = time.Since(start).Milliseconds()
+		return res
+	}
+
+	if deps.NewSandbox == nil || deps.NewMockLLM == nil {
+		return fail("runner deps incomplete: NewSandbox and NewMockLLM are required")
+	}
+
+	sb, err := deps.NewSandbox(rootDir, "tern-"+ts.ID)
+	if err != nil {
+		return fail(fmt.Sprintf("create sandbox: %v", err))
+	}
+	res.SandboxDir = sb.WorkDir()
+	defer func() {
+		_ = sb.Close()
+		if !keep {
+			_ = os.RemoveAll(filepath.Join(rootDir, "tern-"+ts.ID))
+		}
+	}()
+
+	protocol := suite.Protocol
+	if protocol == "" {
+		protocol = "openai"
+	}
+	model := suite.Model.Defaults()
+
+	llm, err := deps.NewMockLLM(MockLLMConfig{
+		Protocol:        protocol,
+		Model:           model,
+		Turns:           ts.Turns,
+		ChildTurns:      ts.ChildTurns,
+		PredictionReply: ts.PredictionReply,
+	})
+	if err != nil {
+		return fail(fmt.Sprintf("start mock LLM: %v", err))
+	}
+	defer func() { _ = llm.Close() }()
+
+	if err := sb.WriteModelsAndConfig(llm.BaseURL(protocol), protocol, model, true); err != nil {
+		return fail(fmt.Sprintf("write models/config: %v", err))
+	}
+	if len(ts.HomeFiles) > 0 {
+		if err := sb.SeedFiles(sb.HomeDir(), expandTemplateMap(ts.HomeFiles, sb)); err != nil {
+			return fail(fmt.Sprintf("seed homeFiles: %v", err))
+		}
+	}
+	if len(ts.AgentFiles) > 0 {
+		if err := sb.SeedFiles(sb.AgentDir(), expandTemplateMap(ts.AgentFiles, sb)); err != nil {
+			return fail(fmt.Sprintf("seed agentFiles: %v", err))
+		}
+	}
+	if len(ts.WorkspaceFiles) > 0 {
+		if err := sb.SeedFiles(sb.WorkDir(), expandTemplateMap(ts.WorkspaceFiles, sb)); err != nil {
+			return fail(fmt.Sprintf("seed workspaceFiles: %v", err))
+		}
+	}
+
+	ternRoot := filepath.Join(sb.TmpDir(), "tern-runtime")
+	outDir := filepath.Join(ternRoot, "out")
+	tspPath := filepath.Join(outDir, "tsp.jsonl")
+
+	drvCfg := tern.DriverConfig{
+		TernBin: deps.TernBin,
+		RootDir: ternRoot,
+		OutDir:  outDir,
+		TSPPath: tspPath,
+		Theme:   ts.Theme,
+		Width:   ts.Width,
+		Height:  ts.Height,
+		WaitTurnsFn: func(_ context.Context, target int, timeout time.Duration) error {
+			return llm.WaitForTurns(target, timeout)
+		},
+	}
+
+	newDriver := deps.NewTernDriver
+	if newDriver == nil {
+		newDriver = tern.NewDriver
+	}
+	drv, err := newDriver(drvCfg)
+	if err != nil {
+		if errors.Is(err, tern.ErrTernNotFound) {
+			res.Status = StatusSkip
+			res.SkipReason = err.Error()
+			res.DurationMs = time.Since(start).Milliseconds()
+			return res
+		}
+		return fail(fmt.Sprintf("init tern driver: %v", err))
+	}
+
+	runCtx := ctx
+	var cancel context.CancelFunc
+	if ts.TimeoutSec > 0 {
+		runCtx, cancel = context.WithTimeout(ctx, time.Duration(ts.TimeoutSec)*time.Second)
+		defer cancel()
+	}
+
+	if err := drv.Start(runCtx); err != nil {
+		return fail(fmt.Sprintf("start tern serve: %v", err))
+	}
+	defer func() { _ = drv.Close() }()
+
+	launchPath, err := writeTernLaunchScript(ternRoot, binary, model, ts.ExtraArgs, ts.Env, tspPath, sb)
+	if err != nil {
+		return fail(fmt.Sprintf("write launch script: %v", err))
+	}
+
+	if err := drv.LaunchScript(runCtx, launchPath, ts.WaitReadyNeedle); err != nil {
+		res.NetAttempts = append([]NetAttempt(nil), sb.NetAttempts()...)
+		return fail(fmt.Sprintf("launch in tern: %v", err))
+	}
+
+	stepRun := drv.ExecuteSteps(runCtx, ts.Steps)
+	for _, s := range stepRun.Shots {
+		res.Shots = append(res.Shots, s.PNGPath)
+	}
+	res.NetAttempts = append([]NetAttempt(nil), sb.NetAttempts()...)
+	if len(res.NetAttempts) > 0 {
+		res.Failures = append(res.Failures, fmt.Sprintf("expected 0 external network attempts, observed %d", len(res.NetAttempts)))
+	}
+	if !stepRun.Passed {
+		res.Failures = append(res.Failures, stepRun.Failures...)
+	}
+	if len(res.Failures) > 0 {
+		res.Status = StatusFail
+	}
+	res.DurationMs = time.Since(start).Milliseconds()
+	return res
+}
+
+func writeTernLaunchScript(
+	ternRoot string,
+	binary string,
+	model spec.ModelSpec,
+	extraArgs []string,
+	extraEnv map[string]string,
+	tspPath string,
+	sb SandboxEnv,
+) (string, error) {
+	if runtime.GOOS == "windows" {
+		return writeTernLaunchScriptWindows(ternRoot, binary, model, extraArgs, extraEnv, tspPath, sb)
+	}
+	var b strings.Builder
+	b.WriteString("#!/bin/sh\nset -eu\n")
+	merged := make(map[string]string, len(extraEnv)+1)
+	for k, v := range extraEnv {
+		merged[k] = v
+	}
+	merged["TERN_TSP_RECORD"] = tspPath
+	for _, kv := range sb.CleanEnv(merged) {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || !isValidShellIdent(k) {
+			continue
+		}
+		// Keep Tern's pane/terminal routing variables from the headless pane if present.
+		if strings.HasPrefix(k, "TERN_") && k != "TERN_TSP_RECORD" {
+			continue
+		}
+		fmt.Fprintf(&b, "export %s=%s\n", k, shellSingleQuote(v))
+	}
+	fmt.Fprintf(&b, "cd %s\n", shellSingleQuote(sb.WorkDir()))
+	args := []string{
+		binary,
+		"--model", fmt.Sprintf("%s/%s", model.Provider, model.ID),
+		"--no-session",
+		"--approve",
+	}
+	args = append(args, extraArgs...)
+	quotedArgs := make([]string, len(args))
+	for i, a := range args {
+		quotedArgs[i] = shellSingleQuote(a)
+	}
+	fmt.Fprintf(&b, "exec %s\n", strings.Join(quotedArgs, " "))
+
+	scriptPath := filepath.Join(ternRoot, "launch.sh")
+	if err := os.WriteFile(scriptPath, []byte(b.String()), 0o755); err != nil {
+		return "", err
+	}
+	return scriptPath, nil
+}
+
+func writeTernLaunchScriptWindows(
+	ternRoot string,
+	binary string,
+	model spec.ModelSpec,
+	extraArgs []string,
+	extraEnv map[string]string,
+	tspPath string,
+	sb SandboxEnv,
+) (string, error) {
+	var b strings.Builder
+	b.WriteString("@echo off\r\n")
+	merged := make(map[string]string, len(extraEnv)+1)
+	for k, v := range extraEnv {
+		merged[k] = v
+	}
+	merged["TERN_TSP_RECORD"] = tspPath
+	for _, kv := range sb.CleanEnv(merged) {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || !isValidShellIdent(k) {
+			continue
+		}
+		fmt.Fprintf(&b, "set \"%s=%s\"\r\n", k, strings.ReplaceAll(v, "\"", ""))
+	}
+	fmt.Fprintf(&b, "cd /d \"%s\"\r\n", sb.WorkDir())
+	args := []string{
+		fmt.Sprintf("\"%s\"", binary),
+		"--model", fmt.Sprintf("%s/%s", model.Provider, model.ID),
+		"--no-session",
+		"--approve",
+	}
+	for _, a := range extraArgs {
+		args = append(args, fmt.Sprintf("\"%s\"", a))
+	}
+	b.WriteString(strings.Join(args, " ") + "\r\n")
+
+	scriptPath := filepath.Join(ternRoot, "launch.cmd")
+	if err := os.WriteFile(scriptPath, []byte(b.String()), 0o755); err != nil {
+		return "", err
+	}
+	return scriptPath, nil
+}
+
+func resolveBinary(suite *spec.Suite, opts RunOptions) string {
+	if strings.TrimSpace(opts.Binary) != "" {
+		return opts.Binary
+	}
+	if env := strings.TrimSpace(os.Getenv("PORTER_BIN")); env != "" {
+		return env
+	}
+	if suite != nil && strings.TrimSpace(suite.Binary) != "" {
+		if !filepath.IsAbs(suite.Binary) && suite.BaseDir != "" {
+			return filepath.Join(suite.BaseDir, suite.Binary)
+		}
+		return suite.Binary
+	}
+	return ""
+}
+
+func normalizeFilters(only []string) []string {
+	var out []string
+	for _, raw := range only {
+		for _, part := range strings.Split(raw, ",") {
+			p := strings.TrimSpace(part)
+			if p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+func matchesFilter(kind, id string, filters []string) bool {
+	if len(filters) == 0 {
+		return true
+	}
+	full := kind + "/" + id
+	for _, f := range filters {
+		if f == id || f == full || f == kind || strings.Contains(id, f) || strings.Contains(full, f) {
+			return true
+		}
+	}
+	return false
+}
+
+func recordCase(report *SuiteReport, c CaseResult) {
+	report.Cases = append(report.Cases, c)
+	switch c.Status {
+	case StatusPass:
+		report.Passed++
+	case StatusFail:
+		report.Failed++
+	case StatusSkip:
+		report.Skipped++
+	}
+	report.NetAttempts = append(report.NetAttempts, c.NetAttempts...)
+	report.LeakedPIDs = append(report.LeakedPIDs, c.LeakedPIDs...)
+}
+
+func shellSingleQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func isValidShellIdent(k string) bool {
+	if k == "" {
+		return false
+	}
+	for i := range len(k) {
+		c := k[i]
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 && !isLetter {
+			return false
+		}
+		if !isLetter && !isDigit {
+			return false
+		}
+	}
+	return true
+}

@@ -1,0 +1,252 @@
+package porter
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/allowlist"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/pin"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/runner"
+)
+
+// Extension registers pig-porter's verification and upstream-pinning tools
+// inside PiG (fused or standalone).
+func Extension() *sdk.Extension {
+	e := sdk.New("pig-porter")
+
+	e.Tool("porter_verify",
+		"Run a declarative pig-porter verification suite (read-only upstream drop-in coexistence contracts, real-binary E2E scenarios over deterministic OpenAI/Anthropic mock LLM + refusing proxy, interactive Tern visual/DOM/keystroke checks, and allowlist citation verification) against a compiled Piglet binary.",
+		sdk.Schema{
+			"type":     "object",
+			"required": []any{"suite"},
+			"properties": map[string]any{
+				"suite":    map[string]any{"type": "string", "description": "Path to the pig-porter JSON suite file (e.g. suites/oh-my-pig.json)"},
+				"bin":      map[string]any{"type": "string", "description": "Path to the compiled Piglet binary (defaults to PORTER_BIN or suite.binary)"},
+				"only":     map[string]any{"type": "string", "description": "Optional comma-separated filter matching case IDs or kind/id (e.g. dropin/,tern/)"},
+				"skipTern": map[string]any{"type": "boolean", "description": "Skip interactive Tern suites"},
+				"keep":     map[string]any{"type": "boolean", "description": "Keep temporary sandbox directories on disk after run"},
+				"repoRoot": map[string]any{"type": "string", "description": "Repository root for resolving allowlist refFile citations"},
+				"ternBin":  map[string]any{"type": "string", "description": "Optional path to tern executable"},
+				"format":   map[string]any{"type": "string", "enum": []any{"markdown", "json"}, "description": "Output format (default markdown)"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			suitePath := resolvePath(ctx, strParam(params, "suite"))
+			binPath := strParam(params, "bin")
+			if binPath != "" {
+				binPath = resolvePath(ctx, binPath)
+			}
+			repoRoot := strParam(params, "repoRoot")
+			if repoRoot != "" {
+				repoRoot = resolvePath(ctx, repoRoot)
+			} else {
+				repoRoot = ctx.Cwd()
+			}
+			var only []string
+			if raw := strings.TrimSpace(strParam(params, "only")); raw != "" {
+				for _, part := range strings.Split(raw, ",") {
+					if s := strings.TrimSpace(part); s != "" {
+						only = append(only, s)
+					}
+				}
+			}
+			opts := runner.RunOptions{
+				Binary:   binPath,
+				Only:     only,
+				SkipTern: boolParam(params, "skipTern"),
+				Keep:     boolParam(params, "keep"),
+				RepoRoot: repoRoot,
+			}
+			rep, err := VerifySuite(context.Background(), suitePath, opts, strParam(params, "ternBin"))
+			if err != nil {
+				return nil, err
+			}
+			if strParam(params, "format") == "json" {
+				raw, jerr := rep.FormatJSON()
+				if jerr != nil {
+					return nil, jerr
+				}
+				return string(raw), nil
+			}
+			return rep.FormatMarkdown(), nil
+		})
+
+	e.Tool("porter_allowlist",
+		"Validate a classified monotonic allowlist JSON file (strict ON_PURPOSE/HOST/LISTED/TIMING/PORT_EXTRA/UPSTREAM_ARTIFACT classes, RE2 regexes, and refFile + refTerms citations on disk).",
+		sdk.Schema{
+			"type":     "object",
+			"required": []any{"file"},
+			"properties": map[string]any{
+				"file":        map[string]any{"type": "string", "description": "Path to allowlist JSON file"},
+				"repoRoot":    map[string]any{"type": "string", "description": "Repository root for refFile citation checks (defaults to cwd)"},
+				"hostSrcRoot": map[string]any{"type": "string", "description": "Optional PiG host source checkout for 'PiG <path>' citations"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			alPath := resolvePath(ctx, strParam(params, "file"))
+			al, err := allowlist.Load(alPath)
+			if err != nil {
+				return nil, err
+			}
+			repoRoot := strParam(params, "repoRoot")
+			if repoRoot != "" {
+				repoRoot = resolvePath(ctx, repoRoot)
+			} else {
+				repoRoot = ctx.Cwd()
+			}
+			hostRoot := strParam(params, "hostSrcRoot")
+			if hostRoot != "" {
+				hostRoot = resolvePath(ctx, hostRoot)
+			}
+			var viols []allowlist.RefViolation
+			if hostRoot != "" {
+				viols = al.VerifyRefsWithRoots(repoRoot, hostRoot)
+			} else {
+				viols = al.VerifyRefs(repoRoot)
+			}
+			tr := allowlist.NewTracker(al)
+			tr.SetViolations(viols)
+			if len(viols) == 0 {
+				return fmt.Sprintf("PASS: %d allowlist entries valid, 0 citation violations (%s)", len(al.Entries), alPath), nil
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "FAIL: %d citation violation(s) in %s:\n", len(viols), alPath)
+			for _, v := range viols {
+				fmt.Fprintf(&b, "- %s\n", v.String())
+			}
+			return b.String(), nil
+		})
+
+	e.Tool("porter_pin",
+		"Manage pinned upstream reference binaries outside auto-updating caches (pin, resolve with SHA256 check, or list).",
+		sdk.Schema{
+			"type":     "object",
+			"required": []any{"action"},
+			"properties": map[string]any{
+				"action":     map[string]any{"type": "string", "enum": []any{"pin", "resolve", "list"}},
+				"name":       map[string]any{"type": "string", "description": "Upstream tool name (e.g. omp, hermes, codex, claude)"},
+				"version":    map[string]any{"type": "string", "description": "Pinned upstream version string"},
+				"src":        map[string]any{"type": "string", "description": "Source executable path (for action=pin)"},
+				"cacheDir":   map[string]any{"type": "string", "description": "Optional pin cache directory override (default $PORTER_REF_DIR or ~/.local/share/pig-porter/refs)"},
+				"versionCmd": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional args passed to binary to verify version output (e.g. [\"--version\"])"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			action := strParam(params, "action")
+			cacheDir := strParam(params, "cacheDir")
+			if cacheDir != "" {
+				cacheDir = resolvePath(ctx, cacheDir)
+			}
+			switch action {
+			case "pin":
+				src := resolvePath(ctx, strParam(params, "src"))
+				m, err := pin.Pin(pin.PinOptions{
+					CacheDir:   cacheDir,
+					Name:       strParam(params, "name"),
+					Version:    strParam(params, "version"),
+					SourcePath: src,
+					VersionCmd: strSliceParam(params, "versionCmd"),
+				})
+				if err != nil {
+					return nil, err
+				}
+				raw, _ := json.MarshalIndent(m, "", "  ")
+				return string(raw), nil
+			case "resolve":
+				m, err := pin.Resolve(cacheDir, strParam(params, "name"), strParam(params, "version"))
+				if err != nil {
+					return nil, err
+				}
+				raw, _ := json.MarshalIndent(m, "", "  ")
+				return string(raw), nil
+			case "list":
+				list, err := pin.List(cacheDir)
+				if err != nil {
+					return nil, err
+				}
+				raw, _ := json.MarshalIndent(list, "", "  ")
+				return string(raw), nil
+			default:
+				return nil, fmt.Errorf("unknown action %q (want pin, resolve, or list)", action)
+			}
+		})
+
+	e.Tool("porter_diff_upstream",
+		"Run deterministic CLI/help probes against two upstream binary versions and return unified line diffs.",
+		sdk.Schema{
+			"type":     "object",
+			"required": []any{"oldBin", "newBin"},
+			"properties": map[string]any{
+				"oldBin": map[string]any{"type": "string", "description": "Path to older upstream binary"},
+				"newBin": map[string]any{"type": "string", "description": "Path to newer upstream binary"},
+				"probes": map[string]any{"type": "array", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "description": "Optional probe argument lists (defaults to [[\"--version\"], [\"--help\"]])"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			oldBin := resolvePath(ctx, strParam(params, "oldBin"))
+			newBin := resolvePath(ctx, strParam(params, "newBin"))
+			var probes [][]string
+			if rawProbes, ok := params["probes"].([]any); ok && len(rawProbes) > 0 {
+				for _, p := range rawProbes {
+					if arr, ok := p.([]any); ok {
+						var args []string
+						for _, a := range arr {
+							if s, ok := a.(string); ok {
+								args = append(args, s)
+							}
+						}
+						probes = append(probes, args)
+					}
+				}
+			}
+			diff, err := pin.DiffVersions(oldBin, newBin, probes, 15*time.Second)
+			if err != nil {
+				return nil, err
+			}
+			return diff.Summary(), nil
+		})
+
+	return e
+}
+
+func resolvePath(ctx sdk.Context, p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" || filepath.IsAbs(p) {
+		return p
+	}
+	cwd := ctx.Cwd()
+	if cwd == "" {
+		return p
+	}
+	return filepath.Join(cwd, p)
+}
+
+func strParam(m map[string]any, key string) string {
+	v, _ := m[key].(string)
+	return strings.TrimSpace(v)
+}
+
+func boolParam(m map[string]any, key string) bool {
+	v, _ := m[key].(bool)
+	return v
+}
+
+func strSliceParam(m map[string]any, key string) []string {
+	raw, ok := m[key].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}

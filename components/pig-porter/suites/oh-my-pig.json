@@ -1,0 +1,523 @@
+{
+  "version": 1,
+  "name": "oh-my-pig-dogfood",
+  "agent": "oh-my-pig",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": true,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "omp-global-config-readonly-fallback",
+      "description": "Reads ~/.omp/agent/config.yml as read-only drop-in fallback when ~/.pig/agent/config.yml lacks the keys, and leaves ~/.omp/agent/config.yml byte-identical.",
+      "upstreamFiles": {
+        ".omp/agent/config.yml": "composer:\n  predictionAlternatives: true\ntheme:\n  dark: gruvbox\n"
+      },
+      "prompt": "Inspect composer.predictionAlternatives and theme.dark via cfg://.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_cfg_pred",
+              "name": "read",
+              "arguments": {
+                "path": "cfg://composer/predictionAlternatives"
+              }
+            },
+            {
+              "id": "call_cfg_theme",
+              "name": "read",
+              "arguments": {
+                "path": "cfg://theme/dark"
+              }
+            }
+          ]
+        },
+        {
+          "text": "DROPIN_GLOBAL_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_cfg_pred": "composer.predictionAlternatives: true",
+          "call_cfg_theme": "theme.dark: \"gruvbox\""
+        },
+        "finalTextContains": [
+          "DROPIN_GLOBAL_OK"
+        ]
+      }
+    },
+    {
+      "id": "omp-project-and-pig-wins-precedence",
+      "description": "In a trusted workspace, .omp/config.yml loads read-only below .pig/config.yml (pig wins on conflict), and ~/.omp/agent/config.yml + .omp/config.yml stay byte-identical.",
+      "upstreamFiles": {
+        ".omp/agent/config.yml": "composer:\n  predictionAlternatives: true\ntheme:\n  dark: gruvbox\n"
+      },
+      "workspaceFiles": {
+        ".omp/config.yml": "theme:\n  dark: from-omp-project\n  light: snow\n",
+        ".pig/config.yml": "theme:\n  dark: from-pig-project\n"
+      },
+      "prompt": "Read theme.dark, theme.light, and composer.predictionAlternatives via cfg://.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_dark",
+              "name": "read",
+              "arguments": {
+                "path": "cfg://theme/dark"
+              }
+            },
+            {
+              "id": "call_light",
+              "name": "read",
+              "arguments": {
+                "path": "cfg://theme/light"
+              }
+            },
+            {
+              "id": "call_pred",
+              "name": "read",
+              "arguments": {
+                "path": "cfg://composer/predictionAlternatives"
+              }
+            }
+          ]
+        },
+        {
+          "text": "DROPIN_PRECEDENCE_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_dark": "from-pig-project",
+          "call_light": "snow",
+          "call_pred": "composer.predictionAlternatives: true"
+        },
+        "finalTextContains": [
+          "DROPIN_PRECEDENCE_OK"
+        ]
+      }
+    },
+    {
+      "id": "omp-malformed-global-nonfatal",
+      "description": "A broken ~/.omp/agent/config.yml warns non-fatally and never prevents oh-my-pig from booting or reading valid settings.",
+      "upstreamFiles": {
+        ".omp/agent/config.yml": ":\n  bad: [unclosed\n"
+      },
+      "prompt": "Read composer.predictions via cfg://.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_default_pred",
+              "name": "read",
+              "arguments": {
+                "path": "cfg://composer/predictions"
+              }
+            }
+          ]
+        },
+        {
+          "text": "DROPIN_MALFORMED_SAFE_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_default_pred": "composer.predictions: true"
+        },
+        "finalTextContains": [
+          "DROPIN_MALFORMED_SAFE_OK"
+        ]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "wave9-default-clean-surface-no-optin-leak",
+      "description": "Default clean session advertises core tools without leaking default-off Wave 8-9 memory/think/ctxnotes tools.",
+      "prompt": "Report clean tool surface.",
+      "turns": [
+        {
+          "text": "CLEAN_SURFACE_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read",
+          "edit",
+          "write",
+          "bash",
+          "grep",
+          "glob",
+          "eval",
+          "task",
+          "wait",
+          "todo",
+          "web_search"
+        ],
+        "toolsAbsent": [
+          "retain",
+          "recall",
+          "reflect",
+          "memory_edit",
+          "learn",
+          "think",
+          "context_notes",
+          "new_context"
+        ],
+        "finalTextContains": [
+          "CLEAN_SURFACE_OK"
+        ]
+      }
+    },
+    {
+      "id": "wave8-9-optin-memory-think-ctxnotes-via-omp-config",
+      "description": "Enabling memory.backend=mnemopi, autolearn.enabled=true, externalThinking=true, and compaction.experimentalContextManagement=true via ~/.omp/agent/config.yml activates all 8 opt-in tools in the real binary.",
+      "homeFiles": {
+        ".omp/agent/config.yml": "memory:\n  backend: mnemopi\nautolearn:\n  enabled: true\nexternalThinking: true\ncompaction:\n  experimentalContextManagement: true\n"
+      },
+      "prompt": "Retain a memory and recall it.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_retain",
+              "name": "retain",
+              "arguments": {
+                "items": [
+                  {
+                    "content": "pig-porter verified mnemopi drop-in activation",
+                    "context": "porter e2e verification"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "call_think",
+              "name": "think",
+              "arguments": {
+                "thought": "Checking externalThinking opt-in wiring."
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_recall",
+              "name": "recall",
+              "arguments": {
+                "query": "pig-porter verified mnemopi"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OPTIN_TOOLS_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "retain",
+          "recall",
+          "reflect",
+          "memory_edit",
+          "learn",
+          "think",
+          "context_notes",
+          "new_context"
+        ],
+        "toolResultContains": {
+          "call_recall": "pig-porter verified mnemopi drop-in activation"
+        },
+        "finalTextContains": [
+          "OPTIN_TOOLS_OK"
+        ]
+      }
+    },
+    {
+      "id": "wave9-git-guard-blocks-destructive-bash-and-eval",
+      "description": "bash.gitGuard: true blocks destructive git reset --hard in BOTH bash and eval sh() while preserving worktree HEAD.",
+      "initGit": true,
+      "agentFiles": {
+        "config.yml": "bash:\n  gitGuard: true\n"
+      },
+      "prompt": "Attempt destructive git reset --hard via bash and eval.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_bash_reset",
+              "name": "bash",
+              "arguments": {
+                "i": "Attempting hard reset",
+                "command": "git reset --hard"
+              }
+            },
+            {
+              "id": "call_eval_reset",
+              "name": "eval",
+              "arguments": {
+                "language": "py",
+                "title": "Attempting hard reset in eval",
+                "code": "try:\n    sh('git reset --hard')\n    print('UNBLOCKED')\nexcept Exception as e:\n    print('BLOCKED_EVAL:', e)\n"
+              }
+            }
+          ]
+        },
+        {
+          "text": "GIT_GUARD_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultIsError": {
+          "call_bash_reset": true
+        },
+        "toolResultContains": {
+          "call_eval_reset": "BLOCKED_EVAL:"
+        },
+        "finalTextContains": [
+          "GIT_GUARD_OK"
+        ]
+      }
+    },
+    {
+      "id": "wave10-task-inherit-context-and-subagent-execution",
+      "description": "task.inheritContext: true in ~/.omp/agent/config.yml enables inheritContext and spawns a real child subagent cleanly.",
+      "homeFiles": {
+        ".omp/agent/config.yml": "task:\n  inheritContext: true\n"
+      },
+      "prompt": "Spawn ChildOne and wait for it.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_spawn",
+              "name": "task",
+              "arguments": {
+                "i": "Spawning child worker",
+                "context": "Porter E2E child test",
+                "tasks": [
+                  {
+                    "name": "ChildOne",
+                    "agent": "task",
+                    "task": "Return PORTER_CHILD_OK",
+                    "solutionSpace": "fixed reply"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_wait",
+              "name": "wait",
+              "arguments": {
+                "i": "Waiting for ChildOne"
+              }
+            }
+          ]
+        },
+        {
+          "text": "SUBAGENT_FLOW_OK"
+        }
+      ],
+      "childTurns": [
+        {
+          "text": "PORTER_CHILD_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_wait": "PORTER_CHILD_OK"
+        },
+        "finalTextContains": [
+          "SUBAGENT_FLOW_OK"
+        ]
+      }
+    }
+  ],
+  "ternSuites": [
+    {
+      "id": "tern-splash-composer-predictions-and-tray",
+      "description": "Live Tern 0.9.37 interactive verification: (1) post-animation dark splash keeps oh-my-pig pig+pi SVG opaque (opacity==1, 0 stylesheet errors), (2) wolfie composer.predictionAlternatives renders ghost text + Accept/N more popup, (3) subagent renders live omp.tray card with agent ID.",
+      "theme": "dark",
+      "width": 1280,
+      "height": 800,
+      "homeFiles": {
+        ".omp/agent/config.yml": "composer:\n  predictions: true\n  predictionAlternatives: true\n"
+      },
+      "waitReadyNeedle": "\"omp.welcome\"",
+      "predictionReply": "run the full test suite\ncheck git status\nship binary r44",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_tern_spawn",
+              "name": "task",
+              "arguments": {
+                "i": "Spawning TrayChild",
+                "context": "Tern tray proof",
+                "tasks": [
+                  {
+                    "name": "TrayChild",
+                    "agent": "task",
+                    "task": "Reply TRAY_CHILD_OK",
+                    "solutionSpace": "fixed"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_tern_wait",
+              "name": "wait",
+              "arguments": {
+                "i": "Waiting for TrayChild"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Tern interactive turn settled cleanly."
+        }
+      ],
+      "childTurns": [
+        {
+          "text": "TRAY_CHILD_OK"
+        }
+      ],
+      "steps": [
+        {
+          "name": "wait-past-tern-0937-intro-shader",
+          "action": "sleep",
+          "ms": 1500
+        },
+        {
+          "name": "capture-post-animation-splash",
+          "action": "shot",
+          "text": "01-splash-post-intro"
+        },
+        {
+          "name": "assert-pig-pi-svg-visible-not-hidden-by-shader",
+          "action": "assert_layout",
+          "layoutChecks": [
+            {
+              "pathContains": "sf-img-svg",
+              "pathExcludes": "rect",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 44,
+              "minHeight": 40
+            }
+          ]
+        },
+        {
+          "name": "assert-splash-tsp-and-zero-css-errors",
+          "action": "assert_tsp",
+          "requireZeroStylesheetErrors": true,
+          "tspContains": [
+            "\"omp.welcome.logo\"",
+            "\"omp-brand\"",
+            "\"oh-my-pig\""
+          ]
+        },
+        {
+          "name": "send-subagent-turn",
+          "action": "type",
+          "text": "Spawn TrayChild and wait for it."
+        },
+        {
+          "name": "submit-subagent-turn",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "wait-subagent-turn-complete",
+          "action": "wait_turn",
+          "turnTarget": 4,
+          "ms": 25000
+        },
+        {
+          "name": "wait-omp-tray-and-composer-prediction",
+          "action": "wait_tsp",
+          "text": "run the full test suite",
+          "ms": 15000
+        },
+        {
+          "name": "capture-tray-and-ghost-prediction",
+          "action": "shot",
+          "text": "02-tray-and-prediction"
+        },
+        {
+          "name": "assert-tray-card-and-accept-control",
+          "action": "assert_tsp",
+          "requireZeroStylesheetErrors": true,
+          "tspContains": [
+            "\"omp.tray\"",
+            "\"omp.tray.card\"",
+            "\"TrayChild\"",
+            "\"omp.composer.accept\"",
+            "run the full test suite"
+          ]
+        },
+        {
+          "name": "accept-prediction-with-tab",
+          "action": "key",
+          "text": "Tab"
+        },
+        {
+          "name": "wait-alternatives-control",
+          "action": "wait_tsp",
+          "text": "\"omp.composer.alternatives\"",
+          "ms": 5000
+        },
+        {
+          "name": "open-alternatives-popup-with-second-tab",
+          "action": "key",
+          "text": "Tab"
+        },
+        {
+          "name": "wait-alternatives-popup",
+          "action": "wait_tsp",
+          "text": "\"omp.prediction.alternatives\"",
+          "ms": 5000
+        },
+        {
+          "name": "capture-alternatives-popup",
+          "action": "shot",
+          "text": "03-prediction-alternatives"
+        },
+        {
+          "name": "assert-alternatives-popup-choices",
+          "action": "assert_tsp",
+          "requireZeroStylesheetErrors": true,
+          "tspContains": [
+            "\"omp.prediction.alternatives\"",
+            "check git status",
+            "ship binary r44"
+          ]
+        }
+      ]
+    }
+  ]
+}

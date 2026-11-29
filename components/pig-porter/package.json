@@ -1,0 +1,43 @@
+{
+  "name": "@pi-in-go/pigpen-pig-porter",
+  "version": "0.1.0",
+  "description": "Multi-agent porting & parity verification engine for PiG Piglets: hermetic sandbox, OpenAI/Anthropic mock LLM, drop-in config/session contract runner, interactive Tern visual/DOM gate, classified 0-stale allowlists, and pinned upstream reference cache",
+  "keywords": [
+    "pig-package",
+    "porting",
+    "parity",
+    "verification",
+    "pigpen",
+    "extension",
+    "skill"
+  ],
+  "license": "MIT",
+  "author": "Michael Kinsy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MichaelKinsy/pigpen.git",
+    "directory": "components/pig-porter"
+  },
+  "homepage": "https://github.com/MichaelKinsy/pigpen/tree/main/components/pig-porter#readme",
+  "bugs": {
+    "url": "https://github.com/MichaelKinsy/pigpen/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "extensions",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "provenance.json"
+  ],
+  "pi": {
+    "extensions": [
+      "extensions/pig-porter"
+    ],
+    "skills": [
+      "skills/pigpen-porter-verify"
+    ]
+  }
+}
