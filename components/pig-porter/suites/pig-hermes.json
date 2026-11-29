@@ -628,13 +628,6 @@
         "execute_code"
       ],
       "compareSchemas": true,
-      "ignoreSchemaTools": [
-        "browser_exec",
-        "skill_manage",
-        "tool_call",
-        "tool_search",
-        "vision_analyze"
-      ],
       "requireSameTurnCount": true,
       "portToolResultContains": {
         "read_file": "line one",
