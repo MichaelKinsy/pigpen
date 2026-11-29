@@ -144,45 +144,81 @@ func registerSkillsTools(ext *sdk.Extension, p paths.ProfilePaths, cfg *config.C
 			Parameters: sdk.Schema{
 				"type": "object",
 				"properties": map[string]any{
-					"action": map[string]any{
-						"type":        "string",
-						"enum":        []string{"create", "edit", "patch", "delete", "write_file", "remove_file"},
-						"description": "Action to perform on the skill.",
-					},
-					"name": map[string]any{
-						"type":        "string",
-						"description": "Skill name (lowercase letters, numbers, hyphens, dots, underscores; max 64 chars).",
-					},
-					"content": map[string]any{
-						"type":        "string",
-						"description": "Full SKILL.md content (for create/edit) or file content (for write_file).",
-					},
-					"file_content": map[string]any{
-						"type":        "string",
-						"description": "Supporting file content for write_file (alias for content).",
-					},
-					"old_string": map[string]any{
-						"type":        "string",
-						"description": "Text to find when action='patch'.",
-					},
-					"new_string": map[string]any{
-						"type":        "string",
-						"description": "Replacement text when action='patch'.",
-					},
-					"replace_all": map[string]any{
-						"type":        "boolean",
-						"description": "Replace all occurrences when action='patch' (default false).",
-					},
-					"category": map[string]any{
-						"type":        "string",
-						"description": "Optional single-segment category directory when action='create'.",
-					},
-					"file_path": map[string]any{
-						"type":        "string",
-						"description": "Relative supporting file path under references/, templates/, scripts/, or assets/.",
+					"operations": map[string]any{
+						"type":        "array",
+						"description": "Ordered ops (a single edit is a list of one); each names its target skill (lowercase, hyphens/underscores, max 64 chars).",
+						"items": map[string]any{
+							"anyOf": []map[string]any{
+								{
+									"type":                 "object",
+									"additionalProperties": false,
+									"properties": map[string]any{
+										"name":     map[string]any{"type": "string"},
+										"action":   map[string]any{"type": "string", "enum": []string{"create"}},
+										"content":  map[string]any{"type": "string", "description": "Full SKILL.md text (YAML frontmatter + markdown body)."},
+										"category": map[string]any{"type": "string", "description": "Optional category subdir (e.g. 'devops')."},
+									},
+									"required": []string{"name", "action", "content"},
+								},
+								{
+									"type":                 "object",
+									"additionalProperties": false,
+									"properties": map[string]any{
+										"name":        map[string]any{"type": "string"},
+										"action":      map[string]any{"type": "string", "enum": []string{"patch"}},
+										"old_string":  map[string]any{"type": "string"},
+										"new_string":  map[string]any{"type": "string"},
+										"replace_all": map[string]any{"type": "boolean", "description": "Replace all occurrences (default false)."},
+										"file_path":   map[string]any{"type": "string", "description": "Optional supporting file; default SKILL.md."},
+									},
+									"required": []string{"name", "action", "old_string", "new_string"},
+								},
+								{
+									"type":                 "object",
+									"additionalProperties": false,
+									"properties": map[string]any{
+										"name":    map[string]any{"type": "string"},
+										"action":  map[string]any{"type": "string", "enum": []string{"patch"}},
+										"content": map[string]any{"type": "string", "description": "Full SKILL.md rewrite."},
+									},
+									"required": []string{"name", "action", "content"},
+								},
+								{
+									"type":                 "object",
+									"additionalProperties": false,
+									"properties": map[string]any{
+										"name":         map[string]any{"type": "string"},
+										"action":       map[string]any{"type": "string", "enum": []string{"write_file"}},
+										"file_path":    map[string]any{"type": "string"},
+										"file_content": map[string]any{"type": "string", "description": "Full text of the supporting file."},
+									},
+									"required": []string{"name", "action", "file_path", "file_content"},
+								},
+								{
+									"type":                 "object",
+									"additionalProperties": false,
+									"properties": map[string]any{
+										"name":      map[string]any{"type": "string"},
+										"action":    map[string]any{"type": "string", "enum": []string{"remove_file"}},
+										"file_path": map[string]any{"type": "string"},
+									},
+									"required": []string{"name", "action", "file_path"},
+								},
+								{
+									"type":                 "object",
+									"additionalProperties": false,
+									"properties": map[string]any{
+										"name":          map[string]any{"type": "string"},
+										"action":        map[string]any{"type": "string", "enum": []string{"delete"}},
+										"absorbed_into": map[string]any{"type": "string"},
+									},
+									"required": []string{"name", "action"},
+								},
+							},
+						},
 					},
 				},
-				"required": []string{"action", "name"},
+				"required": []string{"operations"},
 			},
 			Execute: func(ctx sdk.Context, params map[string]any) (any, error) {
 				return handleSkillManage(ctx, p, cfg, params), nil
@@ -728,6 +764,64 @@ func handleSkillView(ctx sdk.Context, p paths.ProfilePaths, cfg *config.Config, 
 }
 
 func handleSkillManage(ctx sdk.Context, p paths.ProfilePaths, cfg *config.Config, params map[string]any) sdk.ToolResult {
+	// Upstream batch shape: {"operations": [{"action": "...", "name": "...", ...}, ...]}.
+	if rawOps, ok := params["operations"]; ok && rawOps != nil {
+		opsList, ok := rawOps.([]any)
+		if !ok || len(opsList) == 0 {
+			return jsonToolError("operations must be a non-empty array")
+		}
+		defaultName := strings.TrimSpace(stringParam(params, "name"))
+		if len(opsList) == 1 {
+			if m, ok := opsList[0].(map[string]any); ok {
+				if strings.TrimSpace(stringParam(m, "name")) == "" && defaultName != "" {
+					cp := make(map[string]any, len(m)+1)
+					for k, v := range m {
+						cp[k] = v
+					}
+					cp["name"] = defaultName
+					return handleSkillManageSingle(ctx, p, cfg, cp)
+				}
+				return handleSkillManageSingle(ctx, p, cfg, m)
+			}
+			return jsonToolError("operations[0] must be an object")
+		}
+		results := make([]map[string]any, 0, len(opsList))
+		for idx, rawOp := range opsList {
+			m, ok := rawOp.(map[string]any)
+			if !ok {
+				return jsonToolError(fmt.Sprintf("operations[%d] must be an object", idx))
+			}
+			if strings.TrimSpace(stringParam(m, "name")) == "" && defaultName != "" {
+				cp := make(map[string]any, len(m)+1)
+				for k, v := range m {
+					cp[k] = v
+				}
+				cp["name"] = defaultName
+				m = cp
+			}
+			r := handleSkillManageSingle(ctx, p, cfg, m)
+			if r.IsError {
+				return r
+			}
+			entry := map[string]any{"index": idx, "success": true}
+			if sc, ok := r.StructuredContent.(map[string]any); ok {
+				for k, v := range sc {
+					entry[k] = v
+				}
+			}
+			results = append(results, entry)
+		}
+		return jsonToolOK(map[string]any{
+			"success": true,
+			"count":   len(results),
+			"results": results,
+		})
+	}
+	// Backwards-compatible legacy flat single-op shape.
+	return handleSkillManageSingle(ctx, p, cfg, params)
+}
+
+func handleSkillManageSingle(ctx sdk.Context, p paths.ProfilePaths, cfg *config.Config, params map[string]any) sdk.ToolResult {
 	action := strings.ToLower(strings.TrimSpace(stringParam(params, "action")))
 	name := strings.TrimSpace(stringParam(params, "name"))
 	content := stringParam(params, "content")

@@ -43,26 +43,30 @@ func registerBrowserExecTool(ext *sdk.Extension, cfg *config.Config) {
 		Parameters: sdk.Schema{
 			"type": "object",
 			"properties": map[string]any{
-				"command": map[string]any{
+				"code": map[string]any{
 					"type":        "string",
-					"description": "Browser command to execute (e.g. 'open https://example.com', 'snapshot', 'click 3', 'type 4 hello', 'screenshot', 'close').",
+					"description": "Browser code or browser-use CLI command to execute (e.g. 'open https://example.com', 'snapshot', 'click 3', 'type 4 hello', 'screenshot', 'close').",
 				},
 				"session": map[string]any{
 					"type":        "string",
-					"description": "Optional named isolated browser session (alphanumeric, '-', '_').",
+					"description": "Named isolated browser session — its own daemon so concurrent tasks don't share tabs (alphanumeric, '-', '_').",
 				},
-				"timeout": map[string]any{
+				"timeout_s": map[string]any{
 					"type":        "integer",
-					"description": "Timeout in seconds (default 60, max 600).",
-					"minimum":     1,
-					"maximum":     maxBrowserTimeoutSec,
+					"description": "Max seconds to wait for execution to finish (default 60, max 600).",
 					"default":     defaultBrowserTimeoutSec,
 				},
 			},
-			"required": []string{"command"},
+			"required": []string{"code"},
 		},
 		Execute: func(sdkCtx sdk.Context, params map[string]any) (any, error) {
-			timeoutSec, err := intParam(params, "timeout", defaultBrowserTimeoutSec)
+			timeoutKey := "timeout_s"
+			if _, ok := params["timeout_s"]; !ok {
+				if _, hasLegacy := params["timeout"]; hasLegacy {
+					timeoutKey = "timeout"
+				}
+			}
+			timeoutSec, err := intParam(params, timeoutKey, defaultBrowserTimeoutSec)
 			if err != nil {
 				return toolErrorResult(fmt.Sprintf("browser_exec: %v", err)), nil
 			}
@@ -80,11 +84,14 @@ func registerBrowserExecTool(ext *sdk.Extension, cfg *config.Config) {
 }
 
 func handleBrowserExec(ctx context.Context, params map[string]any, cfg *config.Config, timeoutSec int) sdk.ToolResult {
-	rawCmd := strings.TrimSpace(stringParam(params, "command"))
+	rawCmd := strings.TrimSpace(stringParam(params, "code"))
 	if rawCmd == "" {
-		return toolErrorResult("browser_exec: command is required")
+		// Backwards-compatible fallback for legacy "command" parameter.
+		rawCmd = strings.TrimSpace(stringParam(params, "command"))
 	}
-
+	if rawCmd == "" {
+		return toolErrorResult("browser_exec: code is required")
+	}
 	session := strings.TrimSpace(stringParam(params, "session"))
 	if session != "" && !validBrowserSessionRe.MatchString(session) {
 		return toolErrorResult(fmt.Sprintf("browser_exec: invalid session name %q (must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$)", session))

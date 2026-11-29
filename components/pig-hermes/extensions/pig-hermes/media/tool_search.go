@@ -68,19 +68,17 @@ func registerToolSearchTools(ext *sdk.Extension) {
 		Parameters: sdk.Schema{
 			"type": "object",
 			"properties": map[string]any{
-				"query": map[string]any{
-					"type":        "string",
-					"description": "Search query matching tool names, descriptions, or parameters.",
+				"queries": map[string]any{
+					"type":        "array",
+					"items":       map[string]any{"type": "string"},
+					"description": "One query per capability: service + action + object keywords (e.g. ['gmail send email', 'github create issue']).",
 				},
 				"limit": map[string]any{
 					"type":        "integer",
-					"description": "Maximum number of ranked matches to return (default 10, max 50).",
-					"minimum":     1,
-					"maximum":     maxToolSearchLimit,
-					"default":     defaultToolSearchLimit,
+					"description": "Max matches per query (default 10, max 50).",
 				},
 			},
-			"required": []string{"query"},
+			"required": []string{"queries"},
 		},
 		Execute: func(ctx sdk.Context, params map[string]any) (any, error) {
 			return handleToolSearch(params, ctx.GetAllTools), nil
@@ -119,16 +117,26 @@ func registerToolSearchTools(ext *sdk.Extension) {
 		Parameters: sdk.Schema{
 			"type": "object",
 			"properties": map[string]any{
-				"name": map[string]any{
-					"type":        "string",
-					"description": "Exact name of the tool to invoke.",
-				},
-				"arguments": map[string]any{
-					"type":        "object",
-					"description": "JSON object of arguments to pass to the target tool.",
+				"calls": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"name": map[string]any{
+								"type":        "string",
+								"description": "Exact tool name to invoke.",
+							},
+							"arguments": map[string]any{
+								"type":        "object",
+								"description": "Arguments matching the tool schema.",
+							},
+						},
+						"required": []string{"name", "arguments"},
+					},
+					"description": "One or more independent tool invocations.",
 				},
 			},
-			"required": []string{"name"},
+			"required": []string{"calls"},
 		},
 		Execute: func(ctx sdk.Context, params map[string]any) (any, error) {
 			return handleToolCall(params, ctx.ExecuteTool), nil
@@ -137,17 +145,17 @@ func registerToolSearchTools(ext *sdk.Extension) {
 }
 
 func handleToolSearch(params map[string]any, fetch toolFetcher) sdk.ToolResult {
-	query := strings.TrimSpace(stringParam(params, "query"))
-	if query == "" {
-		// Accept upstream compat_arg "queries" (array of strings) if "query" was omitted.
-		if qs, err := stringSliceParam(params, "queries"); err == nil && len(qs) > 0 {
-			query = strings.Join(qs, " ")
-		}
+	var query string
+	if qs, err := stringSliceParam(params, "queries"); err == nil && len(qs) > 0 {
+		query = strings.TrimSpace(strings.Join(qs, " "))
 	}
 	if query == "" {
-		return toolErrorResult("tool_search: query is required")
+		// Backwards-compatible fallback for single "query" string.
+		query = strings.TrimSpace(stringParam(params, "query"))
 	}
-
+	if query == "" {
+		return toolErrorResult("tool_search: queries is required")
+	}
 	limit, err := intParam(params, "limit", defaultToolSearchLimit)
 	if err != nil {
 		return toolErrorResult(fmt.Sprintf("tool_search: %v", err))
@@ -271,6 +279,64 @@ func handleToolDescribe(params map[string]any, fetch toolFetcher) sdk.ToolResult
 }
 
 func handleToolCall(params map[string]any, execFn toolExecutor) sdk.ToolResult {
+	// Upstream batch shape: {"calls": [{"name": "...", "arguments": {...}}, ...]}.
+	if rawCalls, ok := params["calls"]; ok && rawCalls != nil {
+		callList, ok := rawCalls.([]any)
+		if !ok || len(callList) == 0 {
+			return toolErrorResult("tool_call: calls must be a non-empty array of {name, arguments}")
+		}
+		results := make([]ToolCallBridgeResult, 0, len(callList))
+		var images []sdk.ImageContent
+		anyErr := false
+		for idx, item := range callList {
+			m, ok := item.(map[string]any)
+			if !ok {
+				anyErr = true
+				results = append(results, ToolCallBridgeResult{
+					Name:    fmt.Sprintf("call[%d]", idx),
+					IsError: true,
+					Content: "tool_call: each call entry must be an object with name and arguments",
+				})
+				continue
+			}
+			res := executeSingleToolCall(m, execFn)
+			if sr, ok := res.StructuredContent.(ToolCallBridgeResult); ok {
+				results = append(results, sr)
+			} else {
+				results = append(results, ToolCallBridgeResult{
+					Name:    strings.TrimSpace(stringParam(m, "name")),
+					IsError: res.IsError,
+					Content: res.Content,
+				})
+			}
+			if res.IsError {
+				anyErr = true
+			}
+			images = append(images, res.Images...)
+		}
+		if len(results) == 1 {
+			return sdk.ToolResult{
+				Content:           results[0].Content,
+				Images:            images,
+				StructuredContent: results[0],
+				IsError:           results[0].IsError,
+			}
+		}
+		payload := map[string]any{"results": results}
+		b, _ := json.Marshal(payload)
+		return sdk.ToolResult{
+			Content:           string(b),
+			Images:            images,
+			StructuredContent: payload,
+			IsError:           anyErr,
+		}
+	}
+
+	// Backwards-compatible single-call flat shape: {"name": "...", "arguments": {...}}.
+	return executeSingleToolCall(params, execFn)
+}
+
+func executeSingleToolCall(params map[string]any, execFn toolExecutor) sdk.ToolResult {
 	name := strings.TrimSpace(stringParam(params, "name"))
 	if name == "" {
 		return toolErrorResult("tool_call: name is required")

@@ -92,6 +92,14 @@ func TestToolSearchRankingAndLimit(t *testing.T) {
 	if sr.Matches[1].Name != "vision_analyze" {
 		t.Fatalf("expected vision_analyze second, got %q", sr.Matches[1].Name)
 	}
+	// Upstream queries array shape
+	resBatch := handleToolSearch(map[string]any{
+		"queries": []any{"image"},
+		"limit":   2,
+	}, fetch)
+	if resBatch.IsError {
+		t.Fatalf("unexpected queries error: %s", resBatch.Content)
+	}
 	if len(sr.Matches[0].Required) != 1 || sr.Matches[0].Required[0] != "prompt" {
 		t.Fatalf("expected required=[prompt], got %v", sr.Matches[0].Required)
 	}

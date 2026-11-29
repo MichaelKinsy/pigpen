@@ -296,6 +296,41 @@ def run_visual_proof(bin_path, ansi_out=None):
         if not has_status_bar:
             errors.append("startup missing OMH / hermes status bar indicator")
 
+        # 1b. Inherited Hermes FloatBox above ❯ /mo composer (must list both /model and /omh-model)
+        os.write(master_fd, b"/mo")
+        ac_raw = read_until_settled(
+            master_fd,
+            max_wait=2.5,
+            settle_quiet=0.45,
+            min_wait=0.35,
+            stop_substrings=["/model", "/omh-model", "╚"],
+        )
+        ac_plain = strip_ansi(ac_raw)
+        transcript_sections.append(("/mo autocomplete", ac_raw, normalize_ws(ac_plain)))
+        if "╔" not in ac_plain or "╚" not in ac_plain:
+            errors.append(f"/mo did not render double-bordered FloatBox; got: {ac_plain[-300:]!r}")
+        if "/model" not in ac_plain or "/omh-model" not in ac_plain:
+            errors.append(f"/mo FloatBox missing /model or /omh-model; got: {ac_plain[-300:]!r}")
+        if "❯ /mo" not in ac_plain:
+            errors.append(f"/mo missing Hermes ❯ /mo composer; got: {ac_plain[-300:]!r}")
+        elif "╚" in ac_plain and ac_plain.rfind("╚") > ac_plain.rfind("❯ /mo"):
+            errors.append("FloatBox did not render ABOVE ❯ /mo composer")
+        os.write(master_fd, b"\x1b")
+        time.sleep(0.15)
+        os.write(master_fd, b"\x7f\x7f\x7f")
+        _ = read_until_settled(master_fd, max_wait=1.0, settle_quiet=0.25, min_wait=0.15)
+
+        # 1c. Live TIOCSWINSZ resize (120x36 -> 90x28 + SIGWINCH)
+        fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 28, 90, 0, 0))
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGWINCH)
+        except OSError:
+            pass
+        resize_raw = read_until_settled(master_fd, max_wait=1.2, settle_quiet=0.3, min_wait=0.2)
+        transcript_sections.append(("RESIZE 90x28", resize_raw, normalize_ws(strip_ansi(resize_raw))))
+        if proc.poll() is not None:
+            errors.append(f"process exited unexpectedly on SIGWINCH resize (rc={proc.returncode})")
+
         # 2. Send /status and verify inherited pig-hermes session status output.
         os.write(master_fd, b"/status\r")
         status_raw = read_until_settled(

@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "name": "oh-my-hermes-pig-vt100-pty",
+  "agent": "oh-my-hermes-pig",
+  "binary": "/Users/kinsy/.local/bin/oh-my-hermes-pig",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "ptySuites": [
+    {
+      "id": "omh-vt100-floatbox-overlays-and-resize",
+      "description": "Drives real oh-my-hermes-pig on a live 120x36 POSIX PTY + VT100 2D cell grid: verifies inherited Hermes FloatBox above ❯ /mo composer (incl. /omh-model), Esc dismiss, TIOCSWINSZ+SIGWINCH 90x28 resize, /dag, /bots, /omh-model, /omh-hud, /omh-theme kanagawa, and clean /quit exit.",
+      "rows": 36,
+      "cols": 120,
+      "extraArgs": [
+        "--offline"
+      ],
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-truecolor",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 550,
+          "minWaitMs": 800,
+          "caseInsensitive": true,
+          "containsAny": [
+            "hermes",
+            "omh",
+            "☤"
+          ],
+          "requireTrueColor": true,
+          "minSGRCount": 10,
+          "requireAlive": true
+        },
+        {
+          "name": "type-slash-mo",
+          "action": "type",
+          "text": "/mo"
+        },
+        {
+          "name": "assert-inherited-floatbox-with-omh-model",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "/model",
+            "/omh-model",
+            "╚"
+          ],
+          "contains": [
+            "╔",
+            "╚",
+            "/model",
+            "/omh-model",
+            "❯ /mo"
+          ],
+          "above": [
+            {
+              "upper": "╔",
+              "lower": "╚"
+            },
+            {
+              "upper": "╚",
+              "lower": "❯ /mo",
+              "useLastLower": true
+            }
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-floatbox",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "pause-after-esc",
+          "action": "sleep",
+          "ms": 150
+        },
+        {
+          "name": "clear-draft",
+          "action": "key",
+          "text": "Backspace",
+          "repeat": 3
+        },
+        {
+          "name": "resize-90x28-sigwinch",
+          "action": "resize",
+          "rows": 28,
+          "cols": 90
+        },
+        {
+          "name": "settle-after-resize",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "run-dag",
+          "action": "type",
+          "text": "/dag\r"
+        },
+        {
+          "name": "assert-dag",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 250,
+          "caseInsensitive": true,
+          "containsAny": [
+            "dag",
+            "no dag runs"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-bots",
+          "action": "type",
+          "text": "/bots\r"
+        },
+        {
+          "name": "assert-bots",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 250,
+          "caseInsensitive": true,
+          "containsAny": [
+            "bot",
+            "team",
+            "agent"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-bots-overlay",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "pause-after-bots-esc",
+          "action": "sleep",
+          "ms": 200
+        },
+        {
+          "name": "run-omh-model",
+          "action": "type",
+          "text": "/omh-model\r"
+        },
+        {
+          "name": "assert-omh-model",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 250,
+          "caseInsensitive": true,
+          "containsAny": [
+            "quick",
+            "deep",
+            "category"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-omh-hud",
+          "action": "type",
+          "text": "/omh-hud\r"
+        },
+        {
+          "name": "assert-omh-hud",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 250,
+          "caseInsensitive": true,
+          "containsAny": [
+            "omh hud",
+            "dags:"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "send-quit",
+          "action": "type",
+          "text": "/quit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    }
+  ]
+}

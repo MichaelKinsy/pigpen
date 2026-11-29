@@ -75,20 +75,23 @@ func registerVisionAnalyzeTool(ext *sdk.Extension, cfg *config.Config) {
 		Parameters: sdk.Schema{
 			"type": "object",
 			"properties": map[string]any{
-				"image_path": map[string]any{
+				"image_url": map[string]any{
 					"type":        "string",
-					"description": "Local file path or http(s) URL to the image to analyze.",
+					"description": "Image URL (http/https), local file path, or data: URL to load.",
 				},
 				"question": map[string]any{
 					"type":        "string",
-					"description": "Question or instruction describing what to analyze in the image.",
+					"description": "Your question or request about the image.",
 				},
-				"model": map[string]any{
-					"type":        "string",
-					"description": "Optional vision model override (defaults to HERMES_VISION_MODEL or gpt-4o-mini).",
+				"region": map[string]any{
+					"type":        "array",
+					"items":       map[string]any{"type": "integer"},
+					"minItems":    4,
+					"maxItems":    4,
+					"description": "Optional [x1, y1, x2, y2] crop in original-image pixel coordinates.",
 				},
 			},
-			"required": []string{"image_path", "question"},
+			"required": []string{"image_url", "question"},
 		},
 		Execute: func(sdkCtx sdk.Context, params map[string]any) (any, error) {
 			ctx, cancel := contextFromSDK(sdkCtx, defaultMediaTimeout)
@@ -219,15 +222,14 @@ func isHTTPURL(s string) bool {
 }
 
 func handleVisionAnalyze(ctx context.Context, params map[string]any, cfg *config.Config) sdk.ToolResult {
-	imageRef := strings.TrimSpace(stringParam(params, "image_path"))
+	imageRef := strings.TrimSpace(stringParam(params, "image_url"))
 	if imageRef == "" {
-		// Accept upstream compat_arg "image_url".
-		imageRef = strings.TrimSpace(stringParam(params, "image_url"))
+		// Backwards-compatible fallback for legacy "image_path".
+		imageRef = strings.TrimSpace(stringParam(params, "image_path"))
 	}
 	if imageRef == "" {
-		return toolErrorResult("vision_analyze: image_path is required")
+		return toolErrorResult("vision_analyze: image_url is required")
 	}
-
 	question := strings.TrimSpace(stringParam(params, "question"))
 	if question == "" {
 		return toolErrorResult("vision_analyze: question is required")

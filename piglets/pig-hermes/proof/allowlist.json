@@ -1,0 +1,59 @@
+{
+  "entries": [
+    {
+      "id": "tool-alias-process-manage",
+      "channel": "surface",
+      "case": "hermes-upstream-vs-pig-hermes-core-flow",
+      "subject": "process_manage",
+      "class": "ON_PURPOSE",
+      "exact": "process -> process_manage",
+      "refFile": "components/pig-hermes/extensions/pig-hermes/terminal/terminal.go",
+      "refTerms": ["process_manage"],
+      "why": "pig-hermes names the background process manager tool `process_manage` (matching Hermes's process-management capability) to avoid colliding with generic shell/process identifiers in fused multi-extension Piglets."
+    },
+    {
+      "id": "tool-alias-todo-list",
+      "channel": "surface",
+      "case": "hermes-upstream-vs-pig-hermes-core-flow",
+      "subject": "todo_list",
+      "class": "ON_PURPOSE",
+      "exact": "todo -> todo_list",
+      "refFile": "components/pig-hermes/extensions/pig-hermes/agents/todo.go",
+      "refTerms": ["todo_list"],
+      "why": "pig-hermes registers the shared task-tracking tool as `todo_list` backed by pig-hermes-core/todo so derived Piglets (oh-my-hermes-pig) share one unified todo store."
+    },
+    {
+      "id": "tool-alias-cronjob-manage",
+      "channel": "surface",
+      "case": "hermes-upstream-vs-pig-hermes-core-flow",
+      "subject": "cronjob_manage",
+      "class": "ON_PURPOSE",
+      "exact": "cronjob -> cronjob_manage",
+      "refFile": "components/pig-hermes/extensions/pig-hermes/agents/cron.go",
+      "refTerms": ["cronjob_manage"],
+      "why": "pig-hermes consolidates Hermes's schedule/list/remove cronjob actions into one action-dispatched `cronjob_manage` tool with identical YAML job persistence."
+    },
+    {
+      "id": "host-in-place-context-edit",
+      "channel": "tool",
+      "case": "context-edit",
+      "subject": "context_edit",
+      "class": "HOST",
+      "exact": "OnSessionBeforeCompact",
+      "refFile": "PiG extensions/sdk/context.go",
+      "refTerms": ["AppendEntry"],
+      "why": "PiG v0.8.0 SDK supports AppendEntry and OnSessionBeforeCompact but cannot append an in-place non-compaction message rewrite entry."
+    },
+    {
+      "id": "host-assistant-output-rewrite",
+      "channel": "surface",
+      "case": "transform-llm-output",
+      "subject": "transform_llm_output",
+      "class": "HOST",
+      "exact": "transform_llm_output",
+      "refFile": "piglets/pig-hermes/PARITY.md",
+      "refTerms": ["transform_llm_output"],
+      "why": "PiG v0.8.0 MarkdownTransformerFunc is display-only; no model-visible assistant text post-transform hook exists in the SDK."
+    }
+  ]
+}
