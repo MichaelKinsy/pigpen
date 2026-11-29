@@ -497,7 +497,7 @@ func TestChromeLifecycleAndIndicatorCommand(t *testing.T) {
 	calls := append([]struct{ method string; args map[string]any }(nil), host.calls...)
 	host.mu.Unlock()
 
-	var sawHeader, sawLogin, sawWorkingIndicator, sawWorkingSet, sawWorkingClear, sawIndicatorMsg, sawBannerMsg, sawBannerWidget bool
+	var sawHeader, sawLogin, sawEditorInstall, sawInputRuleWidget, sawWorkingIndicator, sawWorkingSet, sawWorkingClear, sawIndicatorMsg, sawBannerMsg, sawBannerWidget bool
 	footerCalls := 0
 	for _, c := range calls {
 		switch c.method {
@@ -505,11 +505,15 @@ func TestChromeLifecycleAndIndicatorCommand(t *testing.T) {
 			sawHeader = true
 		case "ui.setLogin":
 			sawLogin = true
+		case "ui.editor.install":
+			sawEditorInstall = true
 		case "ui.setFooter":
 			footerCalls++
 		case "ui.setWidget":
 			if key, _ := c.args["key"].(string); key == "hermes_banner" {
 				sawBannerWidget = true
+			} else if key == "hermes_input_rule" {
+				sawInputRuleWidget = true
 			}
 		case "ui.setWorkingIndicator":
 			if frames, ok := c.args["frames"].([]any); ok && len(frames) == 10 {
@@ -542,6 +546,12 @@ func TestChromeLifecycleAndIndicatorCommand(t *testing.T) {
 	}
 	if !sawLogin {
 		t.Errorf("expected OnSessionStart to preserve winged-pig login via ui.setLogin")
+	}
+	if sawEditorInstall {
+		t.Errorf("OnSessionStart must NOT install a delegated remote editor (PiG v0.8.0 FlushAutocomplete skips when e.forwards() is true)")
+	}
+	if !sawInputRuleWidget {
+		t.Errorf("expected OnSessionStart to install hermes_input_rule widget above editor")
 	}
 	// Expect footer pushed on session_start, /indicator, /skin, /yolo, agent_start, turn_end, agent_end (>= 6)
 	if footerCalls < 6 {

@@ -159,11 +159,16 @@ func renderNamedRule(label string, width int, ruleHex, labelHex string) string {
 	return rule
 }
 
-func (s *state) installEditorComponent(ctx sdk.Context) {
+func (s *state) installInputRuleWidget(ctx sdk.Context) {
 	if !ctx.HasUI() {
 		return
 	}
-	_ = ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
-		return newHermesEditorComponent(s, base)
-	})
+	_ = ctx.SetWidgetRenderer("hermes_input_rule", func(w int) []string {
+		return []string{s.renderInputRule(w)}
+	}, sdk.WidgetOptions{"placement": "aboveEditor"})
+}
+
+func (s *state) renderInputRule(width int) string {
+	e := &hermesEditorComponent{st: s}
+	return e.renderNamedRule(width)
 }

@@ -164,7 +164,7 @@ func Register(ext *sdk.Extension, p paths.ProfilePaths, cfg *config.Config, memS
 			_ = ctx.RegisterSprite(HermesSpriteDefinition())
 			_ = ctx.SetLogin(HermesLoginDefinition())
 			_, _ = ctx.SetTheme(HermesThemeName(st.currentSkin().Name))
-			st.installEditorComponent(ctx)
+			st.installInputRuleWidget(ctx)
 			st.installFooterRenderer(ctx)
 		}
 		st.updateStatusBar(ctx)
@@ -688,6 +688,7 @@ func (s *state) cmdSkin(ctx sdk.Context, args string) error {
 	_, _ = ctx.SetTheme(HermesThemeName(sk.Name))
 	_ = config.SetKey(s.paths.ConfigFile, "display.skin", sk.Name)
 	s.updateStatusBar(ctx)
+	s.installInputRuleWidget(ctx)
 	s.installFooterRenderer(ctx)
 	s.show(ctx, fmt.Sprintf("Switched skin to %s (%s)", sk.Name, sk.Description))
 	return nil
