@@ -287,34 +287,71 @@ func renderComposer(ed fe.Editor, width int, p palette) []string {
 		return []string{" " + promptGlyph + " \x1b[7m \x1b[27m"}
 	}
 
-	// Convert UTF-16 cursor offset to rune offset in text.
+	// Convert UTF-16 cursor offset to rune offset in text and soft-wrap each
+	// logical line to width-3 cells so long prompts wrap across rows with an
+	// accurate inverse-video cursor (matching real hermes textInput.tsx).
 	cursorRune := utf16OffsetToRuneOffset(text, ed.Cursor)
+	contentW := width - 3
+	if contentW < 4 {
+		contentW = 4
+	}
 	lines := strings.Split(text, "\n")
 	out := make([]string, 0, len(lines))
 	runePos := 0
-	for i, line := range lines {
-		prefix := " " + promptGlyph + " "
-		if i > 0 {
-			prefix = "   "
-		}
+	visualRow := 0
+	for _, line := range lines {
 		runes := []rune(line)
 		lineLen := len(runes)
-		var rendered string
-		if cursorRune >= runePos && cursorRune <= runePos+lineLen {
-			col := cursorRune - runePos
-			before := string(runes[:col])
-			var cur, after string
-			if col < lineLen {
-				cur = "\x1b[7m" + string(runes[col]) + "\x1b[27m"
-				after = string(runes[col+1:])
-			} else {
-				cur = "\x1b[7m \x1b[27m"
-			}
-			rendered = fg(p.text, before) + cur + fg(p.text, after)
-		} else {
-			rendered = fg(p.text, line)
+		hasCursor := cursorRune >= runePos && cursorRune <= runePos+lineLen
+		localCursor := cursorRune - runePos
+
+		type chunk struct {
+			start int
+			end   int
 		}
-		out = append(out, truncateANSI(prefix+rendered, width))
+		var chunks []chunk
+		if lineLen == 0 {
+			chunks = []chunk{{0, 0}}
+		} else {
+			start := 0
+			w := 0
+			for idx, r := range runes {
+				rw := runeWidth(r)
+				if w > 0 && w+rw > contentW {
+					chunks = append(chunks, chunk{start, idx})
+					start = idx
+					w = 0
+				}
+				w += rw
+			}
+			chunks = append(chunks, chunk{start, lineLen})
+		}
+
+		for ci, ch := range chunks {
+			prefix := "   "
+			if visualRow == 0 {
+				prefix = " " + promptGlyph + " "
+			}
+			seg := runes[ch.start:ch.end]
+			isLastChunk := ci == len(chunks)-1
+			var rendered string
+			if hasCursor && localCursor >= ch.start && (localCursor < ch.end || (isLastChunk && localCursor == ch.end)) {
+				col := localCursor - ch.start
+				before := string(seg[:col])
+				var cur, after string
+				if col < len(seg) {
+					cur = "\x1b[7m" + string(seg[col]) + "\x1b[27m"
+					after = string(seg[col+1:])
+				} else {
+					cur = "\x1b[7m \x1b[27m"
+				}
+				rendered = fg(p.text, before) + cur + fg(p.text, after)
+			} else {
+				rendered = fg(p.text, string(seg))
+			}
+			out = append(out, prefix+rendered)
+			visualRow++
+		}
 		runePos += lineLen + 1 // +1 for '\n'
 	}
 	return out
@@ -514,26 +551,41 @@ func renderMainNode(n fe.Node, width int, p palette) []string {
 }
 
 func renderMarkdownNode(m fe.MarkdownText, width int, p palette) []string {
-	rawLines := strings.Split(strings.TrimRight(m.Text, "\n"), "\n")
-	out := make([]string, 0, len(rawLines)+1)
+	contentW := width - 3
+	if contentW < 12 {
+		contentW = 12
+	}
 	if m.Role == fe.RoleUser {
-		for i, line := range rawLines {
-			prefix := " " + fgBold(p.accent, "❯") + " "
-			if i > 0 {
-				prefix = "   "
+		rawLines := strings.Split(strings.TrimRight(m.Text, "\n"), "\n")
+		out := make([]string, 0, len(rawLines)+1)
+		first := true
+		for _, line := range rawLines {
+			wrapped := wrapPlainWords(line, contentW)
+			for _, w := range wrapped {
+				prefix := "   "
+				if first {
+					prefix = " " + fgBold(p.accent, "❯") + " "
+					first = false
+				}
+				out = append(out, prefix+fg(p.text, w))
 			}
-			out = append(out, truncateANSI(prefix+fg(p.text, line), width))
 		}
 		out = append(out, "")
 		return out
 	}
-	// Assistant message: subtle left Hermes response indicator on first line.
-	for i, line := range rawLines {
-		prefix := " " + fg(p.primary, "☤") + " "
-		if i > 0 {
-			prefix = "   "
+
+	// Assistant message: full word-wrapped ANSI markdown with Hermes ☤ badge on row 0.
+	mdLines := renderMarkdownLines(m.Text, contentW, p)
+	if len(mdLines) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(mdLines)+1)
+	for i, line := range mdLines {
+		prefix := "   "
+		if i == 0 {
+			prefix = " " + fg(p.primary, "☤") + " "
 		}
-		out = append(out, truncateANSI(prefix+line, width))
+		out = append(out, prefix+line)
 	}
 	if !m.Streaming {
 		out = append(out, "")
@@ -545,10 +597,16 @@ func renderThinkingNode(th fe.Thinking, width int, p palette) []string {
 	if th.Hidden {
 		return []string{" " + fg(p.dim, "┊ thinking…")}
 	}
-	lines := strings.Split(strings.TrimSpace(th.Text), "\n")
-	out := make([]string, 0, len(lines))
-	for _, l := range lines {
-		out = append(out, truncateANSI(" "+fg(p.dim, "┊ "+l), width))
+	contentW := width - 3
+	if contentW < 12 {
+		contentW = 12
+	}
+	rawLines := strings.Split(strings.TrimSpace(th.Text), "\n")
+	out := make([]string, 0, len(rawLines))
+	for _, l := range rawLines {
+		for _, w := range wrapPlainWords(l, contentW) {
+			out = append(out, " "+fg(p.dim, "┊ "+w))
+		}
 	}
 	return out
 }
@@ -576,13 +634,26 @@ func renderToolCardNode(tc fe.ToolCard, width int, p palette) []string {
 		elapsed = " " + fg(p.dim, fmt.Sprintf("(%.1fs)", tc.Elapsed.Seconds()))
 	}
 	out := []string{truncateANSI(" "+fg(p.dim, "┊")+" "+icon+" "+fgBold(p.label, hdr)+elapsed, width)}
+
+	// Always render unified diffs (capped when collapsed, full when expanded).
+	if tc.Diff != nil && strings.TrimSpace(tc.Diff.Text) != "" {
+		out = append(out, renderDiffLines(tc.Diff.Path, tc.Diff.Text, width, p, tc.Expanded)...)
+		return out
+	}
+
 	if len(tc.Result) > 0 && tc.Expanded {
 		for _, r := range tc.Result {
 			out = append(out, truncateANSI(" "+fg(p.dim, "┊   ")+r, width))
 		}
 	} else if tc.Expanded && tc.Output != "" {
+		contentW := width - 5
+		if contentW < 12 {
+			contentW = 12
+		}
 		for _, l := range strings.Split(strings.TrimRight(tc.Output, "\n"), "\n") {
-			out = append(out, truncateANSI(" "+fg(p.dim, "┊   ")+fg(p.muted, l), width))
+			for _, w := range wrapPlainWords(l, contentW) {
+				out = append(out, " "+fg(p.dim, "┊   ")+fg(p.muted, w))
+			}
 		}
 	}
 	return out

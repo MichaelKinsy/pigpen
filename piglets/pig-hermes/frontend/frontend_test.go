@@ -189,3 +189,74 @@ func TestTallTranscriptAndResizeViewportSafety(t *testing.T) {
 		t.Fatalf("expected \\x1b[J clear-to-end-of-screen when FloatBox closes, got %q", buf.String())
 	}
 }
+
+func TestMarkdownWrappingFencesAndInlineStyling(t *testing.T) {
+	p := defaultPalette()
+	md := "# Heading One\n\nHere is a **bold** word, `inline_code`, *italic*, and a long sentence that must wrap cleanly across multiple lines without losing any trailing words.\n\n- bullet one\n- bullet two\n\n```go\nfmt.Println(\"hello\")\n```"
+	lines := renderMarkdownNode(fe.MarkdownText{Role: fe.RoleAssistant, Text: md}, 48, p)
+	if len(lines) < 9 {
+		t.Fatalf("expected wrapped markdown output (>=9 lines), got %d:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	joined := strings.Join(lines, "\n")
+	plain := stripANSI(joined)
+	if !strings.Contains(plain, "Heading One") || !strings.Contains(plain, "trailing words.") {
+		t.Fatalf("wrapped markdown lost content:\n%s", plain)
+	}
+	if strings.Contains(plain, "**bold**") || strings.Contains(plain, "`inline_code`") {
+		t.Fatalf("inline markdown delimiters were not rendered:\n%s", plain)
+	}
+	if !strings.Contains(plain, "── go ─") || !strings.Contains(plain, `fmt.Println("hello")`) {
+		t.Fatalf("fenced code block missing:\n%s", plain)
+	}
+	if !strings.Contains(plain, "• bullet one") {
+		t.Fatalf("bullet list marker missing:\n%s", plain)
+	}
+}
+
+func TestToolCardRendersColoredUnifiedDiff(t *testing.T) {
+	p := defaultPalette()
+	tc := fe.ToolCard{
+		Name:   "patch",
+		Header: "patch main.go",
+		Status: fe.ToolDone,
+		Diff: &fe.Diff{
+			Path: "main.go",
+			Text: "@@ -1,2 +1,2 @@\n-oldLine()\n+newLine()\n",
+		},
+	}
+	lines := renderToolCardNode(tc, 80, p)
+	joined := strings.Join(lines, "\n")
+	plain := stripANSI(joined)
+	if !strings.Contains(plain, "diff main.go") || !strings.Contains(plain, "-oldLine()") || !strings.Contains(plain, "+newLine()") {
+		t.Fatalf("expected unified diff in tool card, got:\n%s", plain)
+	}
+	// Green for + and red for - must be present in ANSI output.
+	if !strings.Contains(joined, "\x1b[38;2;76;175;80m") || !strings.Contains(joined, "\x1b[38;2;239;83;80m") {
+		t.Fatalf("expected truecolor green/red diff styling, got:\n%q", joined)
+	}
+}
+
+func TestSoftWrappingComposerCursorTracking(t *testing.T) {
+	p := defaultPalette()
+	longText := "abcdefghijklmnopqrstuvwxyz0123456789"
+	// Width 20 => contentW = 17 => wraps into 3 rows; place cursor at index 20 (second row).
+	lines := renderComposer(fe.Editor{Text: longText, Cursor: 20, Sendable: true}, 20, p)
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 wrapped composer rows, got %d: %q", len(lines), lines)
+	}
+	if !strings.Contains(stripANSI(lines[0]), "❯ ") {
+		t.Fatalf("row 0 missing ❯ prompt: %q", stripANSI(lines[0]))
+	}
+	if !strings.Contains(lines[1], "\x1b[7mu\x1b[27m") {
+		t.Fatalf("expected inverse cursor on 'u' (index 20) in row 1, got %q", lines[1])
+	}
+	// Full text must be preserved without truncation.
+	var combined strings.Builder
+	for _, l := range lines {
+		plain := stripANSI(l)
+		combined.WriteString(strings.TrimPrefix(strings.TrimPrefix(plain, " ❯ "), "   "))
+	}
+	if combined.String() != longText {
+		t.Fatalf("wrapped composer lost text: got %q, want %q", combined.String(), longText)
+	}
+}

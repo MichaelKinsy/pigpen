@@ -27,9 +27,13 @@
         {
           "name": "startup-truecolor",
           "action": "wait_settle",
-          "ms": 5000,
-          "settleQuietMs": 550,
-          "minWaitMs": 800,
+          "ms": 10000,
+          "settleQuietMs": 700,
+          "minWaitMs": 1000,
+          "waitFor": [
+            "OMH[",
+            "❯"
+          ],
           "caseInsensitive": true,
           "containsAny": [
             "hermes",
