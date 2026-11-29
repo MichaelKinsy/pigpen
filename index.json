@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-11-29",
   "entries": [
     {
       "id": "a2a",
@@ -510,6 +510,32 @@
         "No tools and no status/resume hooks are registered: PiG already ships OSC 7501 program status and OSC 7577 program resume for Rex.",
         "The pigpen-rex Skill directs the agent to run `rex skill show` rather than copying Rex's own guide, so instructions stay matched to the installed Rex version.",
         "The manifest lists five build targets, but only linux/amd64 has been built and validated; linux/arm64, darwin/arm64, darwin/amd64 and windows/amd64 are listed in the manifest only, so no platform is a support claim."
+      ]
+    },
+    {
+      "id": "pig-slate",
+      "kind": "piglet",
+      "name": "pig-slate",
+      "description": "PiG with pi-slate fused as a single Go binary: 63 themes, live split-pane session sidebar, transcript windowing, grouped tool cards, split/unified diff cards, GitHub callouts, and bordered composer with working animations.",
+      "maintainer": "MichaelKinsy",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/MichaelKinsy/pigpen",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
+        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-slate"
+      },
+      "manifestSha256": "7f235668afc7f3cb9c734306370287ffd2022a80fa92c4c538fda4c73940b285",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
+        "Fuses the Go pi-slate extension (components/pi-slate), all 63 Slate theme JSON files, and the native Slate split-sidebar frontend slot (piglets/pig-slate/frontend) into one standalone PiG 0.8.0 Binary.",
+        "The native frontend renders the right-hand session sidebar (CONTEXT 1/8-block bar, CACHE hit %, turns/cost, model/thinking) when viewport width >= 100 and rows >= 30 and not in focused mode, plus transcript message windowing, consecutive tool-card grouping, and UI-only turn completion receipts. Set PIG_SLATE_STOCK_TUI=1 to fall back to PiG's stock ANSI renderer while keeping the pi-slate extension active."
       ]
     },
     {

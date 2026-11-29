@@ -1,0 +1,45 @@
+{
+  "name": "@pi-in-go/pigpen-pi-slate",
+  "version": "0.1.0",
+  "description": "Go port of pi-slate: minimal TUI workbench with 63 themes, live theme preview, Claude Code tool cards, split/unified diffs, GitHub callouts, bordered composer with progress animations, prompt picker, and sidebar dashboard.",
+  "keywords": [
+    "pig-package",
+    "pigpen",
+    "extension",
+    "theme",
+    "slate",
+    "tui",
+    "catppuccin",
+    "tokyo-night"
+  ],
+  "license": "MIT",
+  "author": "Michael Kinsy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MichaelKinsy/pigpen.git",
+    "directory": "components/pi-slate"
+  },
+  "homepage": "https://github.com/MichaelKinsy/pigpen/tree/main/components/pi-slate#readme",
+  "bugs": {
+    "url": "https://github.com/MichaelKinsy/pigpen/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "extensions",
+    "themes",
+    "README.md",
+    "LICENSE",
+    "CREDITS.md",
+    "provenance.json"
+  ],
+  "pi": {
+    "extensions": [
+      "extensions/pi-slate"
+    ],
+    "themes": [
+      "themes/*.json"
+    ]
+  }
+}

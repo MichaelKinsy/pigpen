@@ -1,0 +1,21 @@
+# Pigpen composition input. Run npm run stage before selecting it in PiG.
+# Fuses the Go pi-slate extension + all 63 Slate themes + the native Slate split-sidebar frontend.
+name: pig-slate
+description: "PiG with pi-slate fused as a single Go binary: 63 themes, live split-pane session sidebar, transcript windowing, grouped tool cards, split/unified diff cards, GitHub callouts, and bordered composer with working animations."
+release:
+  version: 0.1.0
+build:
+  extensionRealization: fused
+  targets: [linux/amd64, linux/arm64, darwin/arm64, darwin/amd64, windows/amd64]
+packages:
+  pi-slate: local:../../components/pi-slate
+extensions:
+  - name: pi-slate
+    origins: [package:pi-slate]
+slots:
+  frontend:
+    member: ./frontend
+skills: []
+discovery:
+  extensions: [user, workspace]
+  skills: [user, workspace]

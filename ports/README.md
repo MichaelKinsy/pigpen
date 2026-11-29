@@ -6,7 +6,7 @@ The dispatch list for every Pigpen port: one row per port or move, the upstream 
 where it ships and who is doing it. Generated from [`ports.json`](ports.json) (schema:
 [`ports.schema.json`](ports.schema.json)); `npm run quality` validates it. Edit `ports.json`, then run `npm run generate`.
 
-Status: queued: 2 · porting: 2 · review: 11 · done: 19
+Status: queued: 2 · porting: 2 · review: 12 · done: 19
 
 | ID | Upstream | Pinned commit | License | Upstream author | Target Package | Lane | Status | Credit |
 |---|---|---|---|---|---|---|---|---|
@@ -44,6 +44,7 @@ Status: queued: 2 · porting: 2 · review: 11 · done: 19
 | `superpowers` | [superpowers](https://github.com/obra/superpowers) | [`bb92a7774141`](https://github.com/obra/superpowers/commit/bb92a77741419a4ab5f06e711a283343f1ada0c3) | MIT | Jesse Vincent | `components/superpowers` | `pig-essentials` | review | Skills from superpowers, https://github.com/obra/superpowers, by Jesse Vincent (MIT, Copyright (c) 2025 Jesse Vincent), release v7.0.0, commit bb92a77741419a4ab5f06e711a283343f1ada0c3. Renamed with the pigpen-superpowers- prefix; every change is in the Package's port/ADAPTATIONS.md. Adaptation by Michael Kinsy (MIT). |
 | `pig-model-tweaks` | [pi-tweaks](https://github.com/liyu1981/pi-tweaks) | [`65e6ccfbb779`](https://github.com/liyu1981/pi-tweaks/commit/65e6ccfbb77956aa15ce34e7ca9735e1d476c292) | MIT | Yu Li | `components/pig-model-tweaks` | `pig-model-tweaks` | porting | Go port of the three model extensions of pi-tweaks, https://github.com/liyu1981/pi-tweaks, by Yu Li (MIT, v0.1.1), at commit 65e6ccfbb77956aa15ce34e7ca9735e1d476c292. |
 | `pi-opencode-free` | [pi-opencode-free](https://github.com/pedrostarkealexis/pi-opencode-free) | [`0f4c16bade33`](https://github.com/pedrostarkealexis/pi-opencode-free/commit/0f4c16bade33106847ae4abd8d2be2d1b0058e36) | GPL-3.0-or-later | Pedro Alexis | `components/pi-opencode-free` | `pi-opencode-free` | porting | Go port of pi-opencode-free 0.2.0, https://github.com/pedrostarkealexis/pi-opencode-free, by Pedro Alexis (GPL-3.0-or-later), at commit 0f4c16bade33106847ae4abd8d2be2d1b0058e36. |
+| `pi-slate` | [pi-slate](https://github.com/GaganSD/coding-agent-toolkit) | [`358d243e18e0`](https://github.com/GaganSD/coding-agent-toolkit/commit/358d243e18e078334d561f71de2be03c30dc78a1) | MIT | Gagan Devagiri | `components/pi-slate`<br>`piglets/pig-slate` | `pi-slate` | review | Go port of pi-slate 0.4.2, https://github.com/GaganSD/coding-agent-toolkit, by Gagan Devagiri (MIT), at commit 358d243e18e078334d561f71de2be03c30dc78a1. |
 
 ## How to read it
 
@@ -247,3 +248,9 @@ Status: queued: 2 · porting: 2 · review: 11 · done: 19
 ### `pi-opencode-free`: pi-opencode-free
 
 - Kind: port. OpenCode Zen's free models as a keyless PiG provider: discovers them from the Zen endpoint, enriches them from models.dev, persists the catalog, and sends the OpenCode client headers on Chat Completions and Responses requests.
+
+### `pi-slate`: pi-slate
+
+- Kind: port. Minimal TUI workbench with 63 themes (Catppuccin, Tokyo Night, Black Metal), live theme picker, Claude Code tool cards, split/unified diffs, GitHub callouts, bordered composer with working animations, prompt picker, and native split-pane session sidebar.
+- Upstream path: `pi-slate` in pi-slate
+- Notes: Ships the Go extension (components/pi-slate/extensions/pi-slate), all 63 upstream theme JSON files (components/pi-slate/themes/*.json), and the fused pig-slate Piglet (piglets/pig-slate) with a native PiG D91 split-pane sidebar frontend.

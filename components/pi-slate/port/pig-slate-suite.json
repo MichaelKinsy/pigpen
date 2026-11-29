@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "name": "pig-slate-dogfood",
+  "agent": "pig-slate",
+  "binary": "/Users/kinsy/.local/bin/pig-slate",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "slate-config-readonly-and-malformed-nonfatal",
+      "description": "Reads ~/.pi/agent/pi-slate.json cleanly and stays non-fatal + byte-identical when pi-slate.json is malformed.",
+      "upstreamFiles": {
+        ".pi/agent/pi-slate.json": "{malformed json"
+      },
+      "workspaceFiles": {
+        "hello.txt": "slate drop-in ok\n"
+      },
+      "prompt": "Read hello.txt and reply with its contents.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_1",
+              "name": "read",
+              "arguments": {
+                "path": "hello.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "slate drop-in ok"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stdoutContains": [
+          "slate drop-in ok"
+        ],
+        "requireZeroExternalNet": true,
+        "requireZeroLeakedPIDs": true,
+        "preserveUpstreamFiles": true
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "slate-core-tools-and-callout-turn",
+      "description": "Verifies fused pig-slate executes read/edit cleanly with 0 network egress and 0 leaked PIDs.",
+      "workspaceFiles": {
+        "note.txt": "alpha\nbeta\n"
+      },
+      "prompt": "Edit note.txt replacing beta with gamma, then read it back.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_edit_1",
+              "name": "edit",
+              "arguments": {
+                "path": "note.txt",
+                "oldText": "beta",
+                "newText": "gamma"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_2",
+              "name": "read",
+              "arguments": {
+                "path": "note.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "> [!NOTE]\n> Updated note.txt to gamma."
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stdoutContains": [
+          "Updated note.txt to gamma"
+        ],
+        "fileContains": {
+          "note.txt": [
+            "alpha",
+            "gamma"
+          ]
+        },
+        "requireZeroExternalNet": true,
+        "requireZeroLeakedPIDs": true
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "slate-native-split-sidebar-and-resize-pty",
+      "description": "Launches fused pig-slate in a real 120x36 PTY, asserts the native split-pane CONTEXT/CACHE sidebar and bordered composer render in truecolor, resizes to 80x24 (auto-hides sidebar into focused layout), and exits cleanly via /exit with 0 leaks.",
+      "cols": 120,
+      "rows": 36,
+      "extraArgs": [
+        "--offline"
+      ],
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-split-sidebar-and-truecolor",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 450,
+          "minWaitMs": 600,
+          "waitFor": [
+            "CONTEXT",
+            "CACHE"
+          ],
+          "contains": [
+            "CONTEXT",
+            "CACHE",
+            "┌",
+            "└"
+          ],
+          "requireTrueColor": true,
+          "minSGRCount": 8,
+          "requireAlive": true
+        },
+        {
+          "name": "resize-to-focused-80x24",
+          "action": "resize",
+          "cols": 80,
+          "rows": 24
+        },
+        {
+          "name": "verify-focused-layout-after-resize",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "contains": [
+            "┌",
+            "└"
+          ],
+          "notContains": [
+            "CONTEXT"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "type-slate-exit",
+          "action": "type",
+          "text": "/exit"
+        },
+        {
+          "name": "submit-exit",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 5000
+        }
+      ]
+    }
+  ]
+}
