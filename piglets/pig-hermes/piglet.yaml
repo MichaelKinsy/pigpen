@@ -27,6 +27,9 @@ skills: []
 tools: []
 strip:
   extensions: [tool-search]
+slots:
+  frontend:
+    member: ./frontend
 # User and workspace extensions and skills remain available.
 discovery:
   extensions: [user, workspace]

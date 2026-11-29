@@ -418,7 +418,7 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-hermes"
       },
-      "manifestSha256": "4b8e4c1910090a2e9653945f87bda7ff614ae24718154893752b6d0bc17b0ea0",
+      "manifestSha256": "3c21a0a20669b9635928df55b21d7d6f9b22a3ec422864e4689b97bfc2f9684b",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
