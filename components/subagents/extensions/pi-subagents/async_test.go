@@ -135,9 +135,10 @@ func TestResumeRefusesARunWithoutASessionFile(t *testing.T) {
 	}
 }
 
-// The queued-steer half of the same hole: without a pinned session the follow-up turn would be a fresh contextless
-// child with none of the run's context, so the step fails with the reason instead of launching one.
-func TestQueuedSteerRefusesARunWithoutASessionFile(t *testing.T) {
+// The queued-steer half of the same hole: without a pinned session there is nothing to deliver to and no session to
+// continue, so steer refuses up front instead of queueing a turn that could only fail when it drained — overwriting
+// the completion notice on the way.
+func TestSteerRefusesARunWithoutASessionFile(t *testing.T) {
 	fleet.reset()
 	t.Cleanup(fleet.reset)
 	prev := childSessionDirFor()
@@ -160,18 +161,17 @@ func TestQueuedSteerRefusesARunWithoutASessionFile(t *testing.T) {
 	}
 	run := startAsyncRun("/work", &AgentConfig{Name: "scout"}, "t", "")
 	waitState(t, run, stateRunning)
-	out, err := actions["steer"].run(sdkContext(), map[string]any{"id": run.id, "message": "report please"})
-	eq(t, err, nil, "steer")
-	if !strings.Contains(out.(explicitOK).Content, "Steering queued") {
-		t.Fatalf("steer: %v", out)
+	_, err := actions["steer"].run(sdkContext(), map[string]any{"id": run.id, "message": "report please"})
+	if err == nil || !strings.Contains(err.Error(), "no child session file to steer") {
+		t.Fatalf("steer refuses up front: %v", err)
 	}
-	close(release) // the running turn ends; its queued message drains — and must not launch a fresh contextless child
-	waitStepState(t, run, 1, stateFailed)
-	if !strings.Contains(run.steps[1].err, "no child session file") {
-		t.Fatalf("the queued turn's failure: %q", run.steps[1].err)
+	close(release) // the running turn ends undisturbed: nothing was queued, so no phantom step fails over the notice
+	waitState(t, run, stateComplete)
+	if len(run.steps) != 1 {
+		t.Errorf("%d steps after a refused steer, want 1", len(run.steps))
 	}
 	if got := calls.Load(); got != 1 {
-		t.Fatalf("the queued message launched a child anyway (%d calls)", got)
+		t.Fatalf("the refused steer launched a child anyway (%d calls)", got)
 	}
 }
 

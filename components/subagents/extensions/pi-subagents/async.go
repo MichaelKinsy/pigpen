@@ -75,7 +75,10 @@ func startAsyncRunOn(run *runRecord, cwd string, a *AgentConfig, task, model str
 // notifyTurnEnd delivers the completion notification once the run has settled (every turn terminal): whichever turn's
 // goroutine returns last sees the settled run and delivers the last turn's outcome exactly once (run.noticeSent). A
 // turn that queued the next one stays quiet for it, and a steered turn's answer is delivered as its steer reply.
+// Every turn end also repaints the widget: the ticker idles when nothing is live, so a settle that only woke the
+// ticker would leave the finished run showing "active now".
 func notifyTurnEnd(run *runRecord) {
+	fleet.changed()
 	fleet.mu.Lock()
 	for _, s := range run.steps {
 		if s.state == stateRunning || s.state == stateQueued {
@@ -128,18 +131,27 @@ func notifyTurnEnd(run *runRecord) {
 // steerMessage delivers the model's message to a run's child (the original's steer action). A child reached over the
 // parent link (link.go) receives it in its running turn — the host queues it at the next safe point, so the turn is
 // never interrupted and nothing in flight is lost. mode "follow_up" always queues the message for the run's next turn
-// instead; so does a steer the link cannot deliver. The receipt states which happened, as the original's does.
-func steerMessage(run *runRecord, message, mode string) string {
+// instead; so does a steer the link cannot deliver. The receipt states which happened, as the original's does. A run
+// that can neither be reached now nor continued later (no pinned session — a pane child, an in-memory run) is refused
+// up front: a queued message there could only fail when it drained, overwriting the completion notice on the way.
+func steerMessage(run *runRecord, message, mode string) (string, error) {
 	var undelivered error
 	if mode != "follow_up" {
 		if sid := run.runningChildSession(); sid != "" {
 			if err := sendToChild(sid, map[string]any{"op": "steer", "message": message}); err == nil {
 				run.markSteerReply()
-				return steeringReceipt(message, fmt.Sprintf("Steering delivered for run %s: the message joins its running turn at the next safe point; the turn is not interrupted.", run.id))
+				return steeringReceipt(message, fmt.Sprintf("Steering delivered for run %s: the message joins its running turn at the next safe point; the turn is not interrupted.", run.id)), nil
 			} else {
 				undelivered = err // the queued receipt below says the link could not deliver it, and why
 			}
 		}
+	}
+	_, dir, id := run.getLaunch()
+	if dir == "" || id == "" {
+		if undelivered != nil {
+			return "", fmt.Errorf("Run '%s' has no child session file to steer: the link could not deliver it: %v", run.id, undelivered)
+		}
+		return "", fmt.Errorf("Run '%s' has no child session file to steer.", run.id)
 	}
 	if run.queueSteer(message) {
 		go drainSteers(run)
@@ -152,7 +164,7 @@ func steerMessage(run *runRecord, message, mode string) string {
 	if undelivered != nil {
 		body += fmt.Sprintf(" The link could not deliver it: %v.", undelivered)
 	}
-	return steeringReceipt(message, body)
+	return steeringReceipt(message, body), nil
 }
 
 // drainSteers runs steer messages queued behind the current turn as further turns (the original's follow-up turns) and
@@ -303,7 +315,11 @@ func init() {
 		if !run.isLive() {
 			return nil, sdk.NewToolError(fmt.Sprintf("Async run '%s' is not running or queued and cannot be steered.", run.id))
 		}
-		return controlOK(steerMessage(run, jsTrim(message), steerMode(params))), nil
+		receipt, err := steerMessage(run, jsTrim(message), steerMode(params))
+		if err != nil {
+			return nil, sdk.NewToolError(err.Error())
+		}
+		return controlOK(receipt), nil
 	})
 	registerAction("resume", []string{"id", "runId", "message", "task", "timeoutMs", "maxRuntimeMs", "checkpointBeforeDeadlineMs", "model"}, func(_ sdk.Context, params map[string]any) (any, error) {
 		// the original's order in resumeAsyncRun: the follow-up, then the deadline, then the model refusal, and only

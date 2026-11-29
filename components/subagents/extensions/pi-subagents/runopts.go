@@ -582,7 +582,7 @@ func (r *runRecord) deadlineCheckpoint(timeout, lead time.Duration, stop <-chan 
 	if r.runningChildSession() == "" {
 		return
 	}
-	steerMessage(r, checkpointMessage(seconds), "steer")
+	_, _ = steerMessage(r, checkpointMessage(seconds), "steer") // a run that cannot continue never queues one (steerMessage refuses)
 }
 
 // checkpointDelay is how long after launch the checkpoint steer is scheduled: the lead before the deadline, and never

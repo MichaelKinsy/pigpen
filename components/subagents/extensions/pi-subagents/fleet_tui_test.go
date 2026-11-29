@@ -87,8 +87,10 @@ func TestFleetInspectorNarrowTerminal(t *testing.T) {
 func TestFleetInspectorKeys(t *testing.T) {
 	fleet.reset()
 	t.Cleanup(fleet.reset)
+	answerRunner(t, "ok") // a queued steer drains into a follow-up turn (steerMessage refuses nothing here: the runs are pinned)
 	mk := func(agent string) *stepRecord {
-		r := fleet.beginRun("single", agent, "t", "/work")
+		r := fleet.beginRun("single", agent, "t", "/w")
+		r.setLaunch(childRequest{}, "dir", "session-"+r.id) // a launched child is pinned, as runAgent pins it
 		s := r.addStep(agent, "t", "")
 		s.state = stateRunning
 		return s
@@ -255,7 +257,9 @@ func TestFleetInspectorRenderedLinesCarryNoBareControlBytes(t *testing.T) {
 func TestFleetInspectorKeysInKittyKeyboardMode(t *testing.T) {
 	fleet.reset()
 	t.Cleanup(fleet.reset)
+	answerRunner(t, "ok") // the sent draft drains into a follow-up turn on the pinned session
 	r := fleet.beginRun("single", "scout", "t", "/work")
+	r.setLaunch(childRequest{}, "dir", "session-"+r.id)
 	s := r.addStep("scout", "t", "")
 	s.state = stateRunning
 	c := inspectorFor(t, 10)

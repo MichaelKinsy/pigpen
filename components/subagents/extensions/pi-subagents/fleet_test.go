@@ -195,6 +195,7 @@ func TestStatusAndTranscriptBlocksLookLikeTheOriginal(t *testing.T) {
 	s.exit = 0
 	s.output = "All good\nsecond line\n"
 	s.session = "C:/sessions/child.jsonl"
+	r.setLaunch(childRequest{}, "dir", "run-1-session") // resume continues the launch's pinned session
 	eq(t, statusRunText(r), strings.Join([]string{
 		"Run: run-1",
 		"State: complete",
@@ -221,6 +222,14 @@ func TestStatusAndTranscriptBlocksLookLikeTheOriginal(t *testing.T) {
 	noSession.addStep("scout", "t", "").state = stateRunning
 	if !strings.HasSuffix(statusRunText(noSession), "Resume: unavailable; no child session file was persisted.") {
 		t.Errorf("no session:\n%s", statusRunText(noSession))
+	}
+	// a pane child's session lives on the step and the launch pins nothing: resume refuses it, so no Revive hint
+	pane := &runRecord{id: "run-3", mode: "single", name: "scout", task: "t", cwd: "/work", startedAt: fleetT}
+	paneStep := pane.addStep("scout", "t", "")
+	paneStep.state = stateComplete
+	paneStep.session = "C:/sessions/pane.jsonl"
+	if !strings.HasSuffix(statusRunText(pane), "Resume: unavailable; no child session file was persisted.") {
+		t.Errorf("pane child:\n%s", statusRunText(pane))
 	}
 }
 
@@ -329,6 +338,36 @@ func TestWidgetSinkRendersAndClears(t *testing.T) {
 	got = []string{"sentinel"}
 	fleet.pushWidget()
 	eq(t, got, []string{"sentinel"}, "no sink: nothing pushed")
+}
+
+// A settle repaints the widget even once the ticker has idled (notifyTurnEnd wakes the sink): a finished multi-step
+// run must not keep showing "active now".
+func TestSettleRepaintsTheIdleWidget(t *testing.T) {
+	fleet.reset()
+	t.Cleanup(func() { fleet.setSink(nil); fleet.reset() })
+	pushed := make(chan string, 8)
+	fleet.setSink(func(rows []string) {
+		select {
+		case pushed <- strings.Join(rows, "\n"):
+		default:
+		}
+	})
+	r := fleet.beginRun("single", "scout", "t", "/work")
+	s := r.addStep("scout", "t", "")
+	s.state = stateRunning
+	fleet.pushWidget()
+	<-pushed // the live rows
+	s.state = stateComplete
+	s.endedAt = fleetNow()
+	notifyTurnEnd(r)
+	select {
+	case rows := <-pushed:
+		if strings.Contains(rows, "active now") {
+			t.Errorf("the finished run still shows active now:\n%s", rows)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the settle never repainted the idle widget")
+	}
 }
 
 // `subagent({ action: "status", id, view: "transcript" })` on a live child is the original's live view
