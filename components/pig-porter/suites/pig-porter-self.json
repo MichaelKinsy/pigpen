@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "name": "pig-porter-self-bootstrap",
+  "agent": "pig-porter",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "scenarios": [
+    {
+      "id": "porter-fused-tools-end-to-end",
+      "description": "Self-bootstraps the compiled fused pig-porter Piglet binary via porter itself: invokes porter_allowlist, porter_pin (pin + list), porter_diff_upstream, and porter_verify inside a real PiG session with 0 network egress and 0 leaked PIDs.",
+      "workspaceFiles": {
+        "UPSTREAM.md": "# Upstream Reference\n\n`omp.tray` renders active subagents.\n",
+        "allowlist-ok.json": "{\n  \"entries\": [\n    {\n      \"id\": \"brand-ok\",\n      \"class\": \"ON_PURPOSE\",\n      \"channel\": \"tern\",\n      \"pattern\": \"oh-my-pig\",\n      \"why\": \"Own product name\",\n      \"refFile\": \"UPSTREAM.md\",\n      \"refTerms\": [\"omp.tray\"]\n    }\n  ]\n}\n",
+        "old-ref.sh": "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'demo/1.0.0'; else echo 'usage: demo --alpha'; fi\n",
+        "new-ref.sh": "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'demo/1.1.0'; else echo 'usage: demo --alpha --beta'; fi\n",
+        "mini-suite.json": "{\n  \"version\": 1,\n  \"name\": \"nested-mini\",\n  \"agent\": \"mini\",\n  \"binary\": \"/bin/sh\",\n  \"allowlistFile\": \"allowlist-ok.json\",\n  \"ptySuites\": [\n    {\n      \"id\": \"nested-pty-ok\",\n      \"rows\": 12,\n      \"cols\": 40,\n      \"extraArgs\": [],\n      \"steps\": []\n    }\n  ]\n}\n"
+      },
+      "prompt": "Exercise porter_allowlist, porter_pin, porter_diff_upstream, and porter_verify.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_chmod",
+              "name": "bash",
+              "arguments": {
+                "command": "chmod +x old-ref.sh new-ref.sh"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_allowlist",
+              "name": "porter_allowlist",
+              "arguments": {
+                "file": "allowlist-ok.json",
+                "repoRoot": "."
+              }
+            },
+            {
+              "id": "call_pin",
+              "name": "porter_pin",
+              "arguments": {
+                "action": "pin",
+                "name": "demo-upstream",
+                "version": "1.0.0",
+                "src": "old-ref.sh",
+                "cacheDir": "pin-cache"
+              }
+            },
+            {
+              "id": "call_diff_up",
+              "name": "porter_diff_upstream",
+              "arguments": {
+                "oldBin": "old-ref.sh",
+                "newBin": "new-ref.sh"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_pin_list",
+              "name": "porter_pin",
+              "arguments": {
+                "action": "list",
+                "cacheDir": "pin-cache"
+              }
+            },
+            {
+              "id": "call_nested_verify",
+              "name": "porter_verify",
+              "arguments": {
+                "suite": "mini-suite.json",
+                "skipPty": true,
+                "repoRoot": "."
+              }
+            }
+          ]
+        },
+        {
+          "text": "PORTER_SELF_BOOTSTRAP_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "porter_verify",
+          "porter_allowlist",
+          "porter_pin",
+          "porter_diff_upstream"
+        ],
+        "toolResultContains": {
+          "call_allowlist": "PASS: 1 allowlist entries valid",
+          "call_pin": "demo-upstream",
+          "call_diff_up": "--beta",
+          "call_pin_list": "demo-upstream",
+          "call_nested_verify": "**PASS**"
+        },
+        "toolResultIsError": {
+          "call_allowlist": false,
+          "call_pin": false,
+          "call_diff_up": false,
+          "call_pin_list": false,
+          "call_nested_verify": false
+        },
+        "finalTextContains": [
+          "PORTER_SELF_BOOTSTRAP_OK"
+        ]
+      }
+    }
+  ]
+}

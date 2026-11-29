@@ -174,15 +174,16 @@ func allProcessParents() map[int]int {
 	return parents
 }
 
-// ReapTagged sends SIGTERM then SIGKILL to every live process carrying
-// PORTER_RUN_TAG=<tag> (and their descendants), returning any PIDs still alive.
+// ReapTagged finds every live process carrying PORTER_RUN_TAG=<tag> (and their
+// descendants), terminates them (SIGTERM -> SIGKILL), and returns the PIDs that
+// were initially leaked so callers can both clean up and fail leak assertions.
 func ReapTagged(tag string) []int {
-	pids := FindTaggedPIDs(tag)
-	if len(pids) == 0 {
+	initial := FindTaggedPIDs(tag)
+	if len(initial) == 0 {
 		return nil
 	}
 
-	for _, pid := range pids {
+	for _, pid := range initial {
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}
 
@@ -190,7 +191,7 @@ func ReapTagged(tag string) []int {
 	for time.Now().Before(termDeadline) {
 		remaining := FindTaggedPIDs(tag)
 		if len(remaining) == 0 {
-			return nil
+			return initial
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -204,9 +205,9 @@ func ReapTagged(tag string) []int {
 	for time.Now().Before(killDeadline) {
 		still := FindTaggedPIDs(tag)
 		if len(still) == 0 {
-			return nil
+			return initial
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return FindTaggedPIDs(tag)
+	return initial
 }

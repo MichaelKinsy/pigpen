@@ -594,6 +594,77 @@
       ]
     }
   ],
+  "ptySuites": [
+    {
+      "id": "omp-tui-startup-resize-and-quit",
+      "description": "Drives real oh-my-pig inside a live 120x36 POSIX PTY + 2D VT100 cell grid: verifies welcome branding and SGR rendering, live TIOCSWINSZ+SIGWINCH 90x28 resize without crash, /tools output, and clean /quit exit.",
+      "rows": 36,
+      "cols": 120,
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-branding-and-sgr",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 550,
+          "minWaitMs": 800,
+          "caseInsensitive": true,
+          "containsAny": [
+            "oh-my-pig",
+            "porter-1",
+            "pi"
+          ],
+          "minSGRCount": 10,
+          "requireAlive": true
+        },
+        {
+          "name": "resize-90x28-sigwinch",
+          "action": "resize",
+          "rows": 28,
+          "cols": 90
+        },
+        {
+          "name": "settle-after-resize",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "send-tools-command",
+          "action": "type",
+          "text": "/tools\r"
+        },
+        {
+          "name": "assert-tools-rendered",
+          "action": "wait_settle",
+          "ms": 3000,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "`todo`"
+          ],
+          "caseInsensitive": true,
+          "contains": [
+            "`todo`",
+            "porter 1"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "send-quit",
+          "action": "type",
+          "text": "/quit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    }
+  ],
   "diffSuites": [
     {
       "id": "omp-upstream-vs-oh-my-pig-core-flow",
