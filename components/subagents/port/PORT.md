@@ -38,14 +38,20 @@ takes what can be checked against the original by running it, and one execution 
   footer and keys) as a `sdk.RemoteComponent` over `Context.Custom`, the same `ui.custom()` overlay the original mounts
   (`anchor: center, width: 95%, minWidth: 60, maxHeight: 85%, margin: 1`).
   Adaptations: Prompt Audit and tool details are refused with the port's message where the original runs them;
-  Enter/H (the original's Inspect) opens the selected child's session in a new Windows Terminal tab when pig runs
-  inside Windows Terminal (`wt -w 0 new-tab` runs `pig --session <copy>` in the run's cwd): the transcript is
-  snapshotted to a named temp `.jsonl` — the original is only read, and a torn tail a live child may have left is
-  trimmed — and the copy is held open so the tab can read it but never write it, keeping the inspection read-only;
-  `wt.exe` is located by the extension itself (PATH, then the WindowsApps execution alias, then the installed
-  package through the AppX registry) and launched by full path, and `wt -w 0 new-tab` runs `pig --session <copy>`
-  in the run's cwd; the copies are removed when the session shuts down, and outside Windows Terminal (or without a
-  persisted child session) Enter keeps the original's refusal text; the detail pane shows the original's live transcript events (read from the child's session entries) and its
+  Enter/H and the model's `inspector.open` / `inspector.command` / `inspector.status` / `inspector.close` go through
+  the original's dispatcher (inspectors.go: resolve the target, build the default launch — `pig --session <child
+  session>` — hand it to the first available plugin, and answer status/close from the plugin that owns the run,
+  with the original's texts at every miss). The one built-in plugin is the Windows Terminal tab: it opens when pig
+  runs inside Windows Terminal, snapshotting the transcript to a named temp `.jsonl` (the original is only read, and
+  a torn tail a live child may have left is trimmed) and holding the copy open so the tab can read it but never write
+  it, keeping the inspection read-only; `wt.exe` is located by the extension itself (PATH, then the WindowsApps
+  execution alias, then the installed package through the AppX registry) and launched by full path, and
+  `wt -w 0 new-tab` runs `pig --session <copy>` in the run's cwd. The copies are removed when the session shuts down.
+  Divergences: outside Windows Terminal the dispatcher answers with the original's no-plugin text (the original's
+  Herdr and Ghostty built-ins and its external inspector-registration event are not ported — a future plugin joins
+  through `registerInspectorPlugin`); the port has no authority policy, so a launch always allows steer and stop; a
+  `dir` parameter answers with the original's no-status text, since the port keeps no async-dir lifecycle status;
+  the detail pane shows the original's live transcript events (read from the child's session entries) and its
   live progress rows (current tool, turns, tools, tokens) over them, with the original's collapsed tool form — without its
   markdown renderer or the expand key — and a child that keeps no transcript shows the port's remembered status and result
   transcript tail instead; rows the port cannot fill (token accounting a message never reports) are omitted, never
@@ -214,9 +220,10 @@ document features that are not ported); the original's session-resume memory of 
 
 **Refusals (`refuse.go`; the port's own, the original has none).** Everything above that is not ported is refused, never
 accepted and ignored: a call to `subagent` that sets a parameter the port does not honor (anything but `agent`, `task`,
-`agentScope`, `cwd`, `model`, `async`, `includeProgress`, `timeoutMs`, `maxRuntimeMs`, `checkpointBeforeDeadlineMs` and
-`output`; for `list` and `get`, `action`, `agent` and `agentScope`, plus `capabilities` for `list`, which gives the original's capability rows as text without its `agentCapabilities` details), `workflow`, `workflowScript`, `workflowScriptPath`, `tasks`, `chain`, `parallel`, `concurrency`, `chainDir`, `chainName`, an action
-other than `list` and `get`, a run without `task`, and the tools `bg_wait` and `subagent_supervisor` (declared, as the
+`agentScope`, `cwd`, `model`, `async`, `includeProgress`, `context`, `outputMode`, `timeoutMs`, `maxRuntimeMs`,
+`checkpointBeforeDeadlineMs` and `output`; for `list` and `get`, `action`, `agent` and `agentScope`, plus `capabilities` for `list`, which gives the original's capability rows as text without its `agentCapabilities` details), `workflow`, `workflowScript`, `workflowScriptPath`, `tasks`, `chain`, `parallel`, `concurrency`, `chainDir`, `chainName`, an action
+other than `list`, `get`, `status`, `stop`, `interrupt`, `resume`, `steer`, `reply`, `inspector.open`,
+`inspector.command`, `inspector.status` and `inspector.close`, a run without `task`, and the tools `bg_wait` and `subagent_supervisor` (declared, as the
 original's request shows them). The original's 19 other slash commands are not registered: a command the port lacks is not offered. The text is always `@pi-in-go/pigpen-subagents (Go port) does not support
 <feature> yet. Install the original extension, npm:pi-subagents@0.73.1, which runs unchanged in PiG.`; a tool refuses with an error. The
 original's own errors for an empty call, a blank agent, a non-string task and a blank action are kept verbatim. Checked by

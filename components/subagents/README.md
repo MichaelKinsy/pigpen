@@ -158,7 +158,8 @@ in the original's rows and text:
   keys: `↑/k` `↓/j` select, `K`/`J` scroll, `r` refresh, `Esc` close, `D` stops the selected run, `s` composes a steer
   message (Enter sends, Esc cancels); `p` and `x` show the port's refusal text where the original runs Prompt
   Audit and tool details, and `Enter` opens the child's session in a new Windows Terminal tab when pig runs inside
-  one — a read-only snapshot copy (inspect_tab.go) — keeping the refusal otherwise) and, without a UI, the
+  one — a read-only snapshot copy through the original's inspector dispatcher (inspectors.go) — with the
+  dispatcher's original no-plugin message otherwise) and, without a UI, the
   original's text: `Subagent fleet: N tracked`, `Foreground runs:`, `Recent runs:` with the session paths the port keeps
   (a port addition: the port runs children in the foreground), and the `Commands:` block.
 
@@ -189,12 +190,16 @@ the run's full progress record (the original's AgentProgress) in the result.
 `workflowScriptPath`) and the legacy `tasks`/`chain` inputs, council mode, worktree isolation, the fleet inspector's
 Prompt Audit and tool details, the supervisor channel, the watchdog, missions, profiles,
 `agentOverrides` other than `model` and `thinking`, `.chain.json` chains, `bg_wait`, the management actions other than
-`list`, `get`, `status`, `stop`, `interrupt`, `resume` and `steer`. The tool honors `agent`, `task`, `agentScope`, `cwd`, `model`,
+`list`, `get`, `status`, `stop`, `interrupt`, `resume`, `steer`, `reply` and the four `inspector.*` actions. The tool honors `agent`, `task`, `agentScope`, `cwd`, `model`,
 `timeoutMs`, `maxRuntimeMs`, `checkpointBeforeDeadlineMs` and `output` (the run's deadline, its pre-deadline checkpoint
 steer and its output file),
 `async` (true detaches the child), for `list` and `get`, `action`, `agent` and `agentScope` (and `capabilities` for `list`),
 for `status`, `id`, `view`, `index` and `lines`, for `stop` and `interrupt`, `id`, for `steer`, `id` and `message`, for
-`reply`, `id` and `message` (a supervisor's answer to a parked child question), and
+`reply`, `id` and `message` (a supervisor's answer to a parked child question), for the four `inspector.*` actions
+(`open`, `command`, `status`, `close`) `id` (or `runId`), `index`, `dir` and `focus` — the original's inspector
+dispatcher (inspectors.go: `command` prints the standalone `pig --session <file>` command, `open` goes to the first
+available plugin — the port's built-in one is the Windows Terminal tab — and `status`/`close` answer from the plugin
+that owns the run), and
 for `resume`, `id`, `message` (or `task`), `timeoutMs`, `maxRuntimeMs` and `checkpointBeforeDeadlineMs` — the revived
 run's deadline and checkpoint steer, with no default deadline when none is given, as the original's resume applies
 none; `model` on a resume is answered with the original's own error (it reuses the persisted child model). Any other

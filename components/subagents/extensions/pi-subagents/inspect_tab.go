@@ -1,15 +1,17 @@
 package pi_subagents
 
-// Enter/H (the original's Inspect) opens the selected child's session in a NEW WINDOWS TERMINAL TAB when pig runs
-// inside Windows Terminal: the child's transcript is copied to a named temp file (the original is never written),
-// the copy is held open against writes (inspect_windows.go: the tab can read the history but every append it makes
-// is refused, so an inspection can never persist anything), and `wt` starts `pig --session <copy>` in the run's
-// cwd. The copies are removed when the session shuts down (extension.go). Outside Windows Terminal, or without a
-// persisted child session, Enter keeps the original's refusal text — the original's Inspect plugin is not ported.
+// The built-in inspector plugin: Enter/H (the original's Inspect) opens the selected child's session in a NEW
+// WINDOWS TERMINAL TAB when pig runs inside Windows Terminal. The transcript is copied to a named temp file (the
+// original is never written), the copy is held open against writes (inspect_windows.go: the tab can read the
+// history but every append it makes is refused, so an inspection can never persist anything), and `wt` starts
+// `pig --session <copy>` in the run's cwd. The copies are removed when the session shuts down (extension.go).
+// The plugin answers only `available` and `open` — a tab cannot be statused or closed through the port — and the
+// dispatcher (inspectors.go) carries the original's texts when no plugin applies.
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,49 +30,42 @@ var (
 	inspectSpawn    = spawnWindowsTerminalTab
 )
 
-// inspectHeld is every snapshot copy and its blocking handle, closed and removed at session shutdown.
-var (
-	inspectMu   sync.Mutex
-	inspectHeld = map[string]*os.File{}
-)
+// terminalInspector is the built-in plugin (the original's roster holds Herdr and Ghostty; this is the port's).
+type terminalInspector struct{}
 
-// inspectNotice is what Enter does for the selected item: the notice to show and whether the overlay should close
-// (it closes once the tab is open — the user has moved there).
-func inspectNotice(item fleetItem) (string, bool) {
-	if inspectEnv("WT_SESSION") == "" {
-		return refusal("the Inspect plugin (`Enter`/`H`)"), false // not Windows Terminal: unchanged behavior
-	}
+func (terminalInspector) Name() string { return "windows-terminal" }
+
+// Available reads the environment only: pig runs inside Windows Terminal. The wt.exe discovery happens in Open so
+// a missing wt keeps its specific diagnostic instead of the generic no-plugin text.
+func (terminalInspector) Available(InspectorContext) bool { return inspectEnv("WT_SESSION") != "" }
+
+// Owns is false: the port does not track open tabs, so status and close answer with the original's
+// no-owner text (a Herdr plugin would answer from its pane).
+func (terminalInspector) Owns(InspectorContext) bool { return false }
+
+// Open snapshots the child's transcript and starts the tab on the copy.
+func (terminalInspector) Open(ctx InspectorContext, launch InspectorLaunch, _ map[string]any) (string, error) {
+	target := ctx.Target
 	wt, err := inspectFindWT()
 	if err != nil {
-		return "Windows Terminal (wt.exe) was not found; the tab cannot open.", false
+		return "", err
 	}
-	session := item.session
-	run := runByID(item.runID)
-	if session == "" && run != nil {
-		if _, dir, id := run.getLaunch(); dir != "" && id != "" {
-			session = sessionFile(dir, id)
-		}
+	if target.Session == "" {
+		return "", fmt.Errorf("%s has no child session to open.", target.RunID)
 	}
-	if session == "" {
-		return fmt.Sprintf("%s has no child session to open.", item.runID), false
+	if _, err := os.Stat(target.Session); err != nil {
+		return "", fmt.Errorf("%s has no child session to open.", target.RunID)
 	}
-	if _, err := os.Stat(session); err != nil {
-		return fmt.Sprintf("%s has no child session to open.", item.runID), false
-	}
-	cwd := ""
-	if run != nil {
-		cwd = run.cwd
-	}
-	copyPath, err := snapshotSessionForInspect(session)
+	copyPath, err := snapshotSessionForInspect(target.Session)
 	if err != nil {
-		return "The session could not be copied: " + err.Error(), false
+		return "", errors.New("The session could not be copied: " + err.Error())
 	}
-	title := fmt.Sprintf("subagent %s · %s", item.runID, item.agent)
-	if err := inspectSpawn(wtTabArgs(wt, copyPath, cwd, title, pigBinary())); err != nil {
+	title := fmt.Sprintf("subagent %s · %s", target.RunID, target.Agent)
+	if err := inspectSpawn(wtTabArgs(wt, copyPath, target.Cwd, title, launch.Executable)); err != nil {
 		discardInspectCopy(copyPath)
-		return "The Windows Terminal tab could not open: " + err.Error(), false
+		return "", errors.New("The Windows Terminal tab could not open: " + err.Error())
 	}
-	return fmt.Sprintf("Opened %s (%s) in a new Windows Terminal tab.", item.runID, item.agent), true
+	return fmt.Sprintf("Opened %s (%s) in a new Windows Terminal tab.", target.RunID, target.Agent), nil
 }
 
 // wtTabArgs is the wt command: a new tab in this window (-w 0), starting in the run's cwd, titled after the run,
@@ -182,3 +177,9 @@ func closeInspectTempFiles() {
 		_ = os.Remove(path)
 	}
 }
+
+// inspectMu guards inspectHeld.
+var inspectMu sync.Mutex
+
+// inspectHeld is every snapshot copy and its blocking handle, closed and removed at session shutdown.
+var inspectHeld = map[string]*os.File{}

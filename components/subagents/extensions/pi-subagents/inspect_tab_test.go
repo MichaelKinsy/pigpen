@@ -1,7 +1,7 @@
 package pi_subagents
 
-// Enter/H's Windows Terminal tab: the argv, the snapshot copy (torn tail, naming), the read-only hold's lifecycle,
-// and the precondition matrix through inspectNotice and the inspector's Enter key.
+// The Windows Terminal inspector plugin end to end: the argv, the snapshot copy (torn tail, naming), the
+// read-only hold's lifecycle, the precondition texts through the dispatcher, and the inspector's Enter key.
 
 import (
 	"errors"
@@ -37,6 +37,30 @@ func writeSessionFile(t *testing.T, body string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// openInspector runs the inspector.open action and unwraps its text or error.
+func openInspector(params map[string]any) (string, error) {
+	out, err := handleInspectorAction("inspector.open", params)
+	if err != nil {
+		return "", err
+	}
+	if ok, isOK := out.(explicitOK); isOK {
+		return ok.Content, nil
+	}
+	return "", errors.New("unexpected inspector result")
+}
+
+// inspectRun puts a run whose selected child has the given session into the registry.
+func inspectRun(t *testing.T, session string, state runState) *runRecord {
+	t.Helper()
+	fleet.reset()
+	t.Cleanup(fleet.reset)
+	run := fleet.beginRun("single", "scout", "t", "/work")
+	s := run.addStep("scout", "t", "")
+	s.state = state
+	s.session = session
+	return run
 }
 
 func TestWtTabArgs(t *testing.T) {
@@ -127,53 +151,54 @@ func TestCloseInspectTempFilesRemovesTheCopies(t *testing.T) {
 	closeInspectTempFiles() // idempotent
 }
 
-func TestInspectNoticePreconditions(t *testing.T) {
-	t.Run("outside Windows Terminal the refusal stands", func(t *testing.T) {
+func TestInspectOpenPreconditions(t *testing.T) {
+	noPlugin := "No inspector plugin is available. Start a supported inspector host, or use inspector.command for a standalone command."
+
+	t.Run("outside Windows Terminal no plugin is available", func(t *testing.T) {
 		stubInspect(t, "")
-		note, done := inspectNotice(fleetItem{runID: "run-1", agent: "scout"})
-		if note != refusal("the Inspect plugin (`Enter`/`H`)") {
-			t.Errorf("notice: %q", note)
-		}
-		if done {
-			t.Error("the overlay stays open")
+		run := inspectRun(t, writeSessionFile(t, "{\"type\":\"session\"}\n"), stateComplete)
+		_, err := openInspector(map[string]any{"id": run.id, "index": 0})
+		if err == nil || err.Error() != noPlugin {
+			t.Errorf("the dispatcher's text: %v", err)
 		}
 	})
 	t.Run("without wt.exe anywhere", func(t *testing.T) {
 		stubInspect(t, "wt-session")
-		inspectFindWT = func() (string, error) { return "", errors.New("wt.exe was not found") }
-		note, _ := inspectNotice(fleetItem{runID: "run-1", agent: "scout"})
-		if !strings.Contains(note, "was not found") {
-			t.Errorf("notice: %q", note)
+		inspectFindWT = func() (string, error) {
+			return "", errors.New("wt.exe was not found (PATH, the WindowsApps alias and the installed package)")
+		}
+		run := inspectRun(t, writeSessionFile(t, "{\"type\":\"session\"}\n"), stateComplete)
+		_, err := openInspector(map[string]any{"id": run.id, "index": 0})
+		if err == nil || !strings.Contains(err.Error(), "was not found") {
+			t.Errorf("the discovery text: %v", err)
 		}
 	})
 	t.Run("without a child session", func(t *testing.T) {
 		stubInspect(t, "wt-session")
-		note, _ := inspectNotice(fleetItem{runID: "run-9", agent: "scout"})
-		if note != "run-9 has no child session to open." {
-			t.Errorf("notice: %q", note)
+		run := inspectRun(t, "", stateComplete)
+		_, err := openInspector(map[string]any{"id": run.id, "index": 0})
+		if err == nil || err.Error() != run.id+" has no child session to open." {
+			t.Errorf("text: %v", err)
 		}
 	})
 	t.Run("with a session file that is gone", func(t *testing.T) {
 		stubInspect(t, "wt-session")
-		note, _ := inspectNotice(fleetItem{runID: "run-9", agent: "scout", session: filepath.Join(t.TempDir(), "gone.jsonl")})
-		if note != "run-9 has no child session to open." {
-			t.Errorf("notice: %q", note)
+		run := inspectRun(t, filepath.Join(t.TempDir(), "gone.jsonl"), stateComplete)
+		_, err := openInspector(map[string]any{"id": run.id, "index": 0})
+		if err == nil || err.Error() != run.id+" has no child session to open." {
+			t.Errorf("text: %v", err)
 		}
 	})
 }
 
-func TestInspectNoticeOpensATabOnTheCopy(t *testing.T) {
+func TestInspectOpensATabOnTheCopy(t *testing.T) {
 	spawned := stubInspect(t, "wt-session")
-	fleet.reset()
-	t.Cleanup(fleet.reset)
-	run := fleet.beginRun("single", "scout", "t", "/work")
-	run.setLaunch(childRequest{}, "dir", "child-1")
 	body := "{\"type\":\"session\",\"id\":\"child-1\"}\n{\"type\":\"message\",\"id\":\"m1\"}\n"
-	src := writeSessionFile(t, body)
+	run := inspectRun(t, writeSessionFile(t, body), stateComplete)
 
-	note, done := inspectNotice(fleetItem{runID: run.id, agent: "scout", session: src, state: stateComplete})
-	if !done {
-		t.Fatalf("notice: %q", note)
+	note, err := openInspector(map[string]any{"id": run.id, "index": 0})
+	if err != nil {
+		t.Fatalf("notice: %v", err)
 	}
 	if note != "Opened "+run.id+" (scout) in a new Windows Terminal tab." {
 		t.Errorf("notice: %q", note)
@@ -199,6 +224,7 @@ func TestInspectNoticeOpensATabOnTheCopy(t *testing.T) {
 			sessionArg = argv[i+1]
 		}
 	}
+	src := runInspectorSession(run, 0)
 	if sessionArg == "" || sessionArg == src {
 		t.Errorf("--session must name the copy, not the original: %v", argv)
 	}
@@ -208,39 +234,30 @@ func TestInspectNoticeOpensATabOnTheCopy(t *testing.T) {
 	}
 }
 
-func TestInspectNoticeKeepsLiveRunsOpenable(t *testing.T) {
+func TestInspectKeepsLiveRunsOpenable(t *testing.T) {
 	// the copy makes a live child safe to inspect: the original is only read, and a torn tail is trimmed
 	spawned := stubInspect(t, "wt-session")
-	fleet.reset()
-	t.Cleanup(fleet.reset)
-	run := fleet.beginRun("single", "worker", "t", "/work")
-	s := run.addStep("worker", "t", "")
-	s.state = stateRunning
-	src := writeSessionFile(t, "{\"type\":\"session\"}\n{\"type\":\"message\",\"id\":\"partial")
+	run := inspectRun(t, writeSessionFile(t, "{\"type\":\"session\"}\n{\"type\":\"message\",\"id\":\"partial"), stateRunning)
 
-	note, done := inspectNotice(fleetItem{runID: run.id, agent: "worker", session: src, state: stateRunning})
-	if !done {
-		t.Fatalf("a live run must be inspectable: %q", note)
+	if _, err := openInspector(map[string]any{"id": run.id, "index": 0}); err != nil {
+		t.Fatalf("a live run must be inspectable: %v", err)
 	}
 	if len(*spawned) != 1 {
 		t.Fatal("no tab")
 	}
 }
 
-func TestInspectNoticeReportsASpawnFailure(t *testing.T) {
+func TestInspectReportsASpawnFailure(t *testing.T) {
 	spawned := stubInspect(t, "wt-session")
 	inspectSpawn = func([]string) error { return os.ErrPermission }
-	fleet.reset()
-	t.Cleanup(fleet.reset)
-	run := fleet.beginRun("single", "scout", "t", "/work")
-	src := writeSessionFile(t, "{\"type\":\"session\"}\n")
+	run := inspectRun(t, writeSessionFile(t, "{\"type\":\"session\"}\n"), stateComplete)
 
-	note, done := inspectNotice(fleetItem{runID: run.id, agent: "scout", session: src})
-	if done {
-		t.Error("a failed spawn keeps the overlay open")
+	_, err := openInspector(map[string]any{"id": run.id, "index": 0})
+	if err == nil {
+		t.Fatal("a failed spawn must report")
 	}
-	if !strings.Contains(note, "could not open") {
-		t.Errorf("notice: %q", note)
+	if !strings.Contains(err.Error(), "could not open") {
+		t.Errorf("text: %v", err)
 	}
 	if len(*spawned) != 0 {
 		t.Error("the spawn error path must not record a spawn")
@@ -274,7 +291,7 @@ func TestEnterOpensTheTabAndClosesTheOverlay(t *testing.T) {
 	}
 }
 
-func TestEnterKeepsTheRefusalOutsideWindowsTerminal(t *testing.T) {
+func TestEnterShowsTheDispatcherTextOutsideWindowsTerminal(t *testing.T) {
 	stubInspect(t, "")
 	fleet.reset()
 	t.Cleanup(fleet.reset)
@@ -291,7 +308,8 @@ func TestEnterKeepsTheRefusalOutsideWindowsTerminal(t *testing.T) {
 	if res.Done {
 		t.Error("the overlay stays open")
 	}
-	if c.notice != refusal("the Inspect plugin (`Enter`/`H`)") {
+	want := "No inspector plugin is available. Start a supported inspector host, or use inspector.command for a standalone command."
+	if c.notice != want {
 		t.Errorf("notice: %q", c.notice)
 	}
 }
