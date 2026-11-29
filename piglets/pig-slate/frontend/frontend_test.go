@@ -114,3 +114,35 @@ func TestSlateFrontendStockFallbackEnv(t *testing.T) {
 		t.Fatalf("expected nil session fallback under PIG_SLATE_STOCK_TUI=1, got sess=%v err=%v", sess, err)
 	}
 }
+
+func TestSlateFrontendAllProgressStylesAndConfigPath(t *testing.T) {
+	for _, style := range []string{"waves", "dna-helix", "snake", "cylon-scanner"} {
+		f := waveProgress(style, 3, 20)
+		if strings.TrimSpace(f) == "" {
+			t.Errorf("waveProgress(%q) returned empty", style)
+		}
+	}
+	if got := waveProgress("cylon-scanner", 0, 12); got != "[==        ]" {
+		t.Errorf("cylon-scanner frame 0 = %q, want [==        ]", got)
+	}
+	if got := waveProgress("dna-helix", 0, 7); tui.VisibleWidth(got) != 7 {
+		t.Errorf("dna-helix width = %d, want 7 (%q)", tui.VisibleWidth(got), got)
+	}
+	if got := waveProgress("snake", 0, 20); !strings.Contains(got, "@") || !strings.Contains(got, ">") {
+		t.Errorf("snake frame 0 = %q, missing @>", got)
+	}
+
+	s := &session{
+		env: fe.Env{
+			Getenv: func(k string) string {
+				if k == "PIG_CODING_AGENT_DIR" {
+					return "/tmp/agent-dir"
+				}
+				return ""
+			},
+		},
+	}
+	if got := s.resolveConfigPath(); got != "/tmp/agent-dir/pi-slate.json" {
+		t.Errorf("resolveConfigPath = %q, want /tmp/agent-dir/pi-slate.json", got)
+	}
+}

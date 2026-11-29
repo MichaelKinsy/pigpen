@@ -111,15 +111,10 @@ func (s *slateState) loadInitialConfig(configPath string) {
 }
 
 func (s *slateState) wire() {
-	// Preload config from standard agent dir so early registrations (tool-cards, shortcuts) match.
-	earlyDir := os.Getenv("PI_CODING_AGENT_DIR")
-	if earlyDir == "" {
-		if h, err := os.UserHomeDir(); err == nil {
-			earlyDir = filepath.Join(h, ".pi", "agent")
-		}
-	}
+	// Preload config from resolved agent dir so early registrations (tool-cards, shortcuts)
+	// match onSessionStart's resolveAgentDir(&ctx).
+	earlyDir := resolveAgentDir(nil)
 	s.loadInitialConfig(filepath.Join(earlyDir, "pi-slate.json"))
-
 	// Tool-cards surface: Claude Code tool renderer + diff cards.
 	if s.owns("tool-cards") && s.cfg.ToolStyle != "default" {
 		InstallClaudeToolStyle(s.ext)
@@ -314,6 +309,16 @@ func (s *slateState) registerConfiguredShortcuts() {
 func (s *slateState) onSessionStart(ctx sdk.Context) {
 	cfgPath := s.resolveConfigPath(ctx)
 	s.loadInitialConfig(cfgPath)
+	// When running fused with the native D91 Slate frontend and no pi-slate.json
+	// exists yet, default Focused to false so toggling `/slate focused` matches
+	// the visible sidebar immediately.
+	if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
+		if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+			s.mu.Lock()
+			s.cfg.Focused = false
+			s.mu.Unlock()
+		}
+	}
 	// Ensure all 63 Slate theme JSON files exist in PiG's active agent/themes directory
 	// (PIG_CODING_AGENT_DIR / PI_CODING_AGENT_DIR / <ConfigHome>/agent/themes)
 	// so fused pig-slate binaries can load and live-preview every theme natively.

@@ -95,15 +95,16 @@ func (f *slateFrontend) Open(env fe.Env) (fe.Session, error) {
 }
 
 type slatePrefs struct {
-	Focused        bool
-	SidebarPercent *int
-	Progress       string
-	Density        string
-	FooterMode     string
-	ShowPID        bool
-	MessageLimit   int // 0 = unlimited
-	OwnsSidebar    bool
-	OwnsTranscript bool
+	Focused           bool
+	SidebarPercent    *int
+	Progress          string
+	Density           string
+	FooterMode        string
+	ShowPID           bool
+	EffortBorderColor bool
+	MessageLimit      int // 0 = unlimited
+	OwnsSidebar       bool
+	OwnsTranscript    bool
 }
 
 type palette struct {
@@ -208,6 +209,7 @@ type session struct {
 
 	prevLines   []string
 	prevWidth   int
+	prevSBWidth int
 	prevCursorR int
 	suspended   bool
 	closed      bool
@@ -223,14 +225,17 @@ func (s *session) resolveConfigPath() string {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	for _, key := range []string{"PIG_HOME", "PI_CODING_AGENT_DIR"} {
+	for _, key := range []string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR"} {
 		if v := strings.TrimSpace(getenv(key)); v != "" {
 			return filepath.Join(v, "pi-slate.json")
 		}
 	}
+	if v := strings.TrimSpace(getenv("PIG_HOME")); v != "" {
+		return filepath.Join(v, "agent", "pi-slate.json")
+	}
 	if h, err := os.UserHomeDir(); err == nil {
 		for _, candidate := range []string{
-			filepath.Join(h, ".pig", "pi-slate.json"),
+			filepath.Join(h, ".pig", "agent", "pi-slate.json"),
 			filepath.Join(h, ".pi", "agent", "pi-slate.json"),
 		} {
 			if _, err := os.Stat(candidate); err == nil {
@@ -270,6 +275,9 @@ func (s *session) reloadPrefs() {
 				}
 				if b, ok := raw["showPid"].(bool); ok {
 					p.ShowPID = b
+				}
+				if b, ok := raw["effortBorderColor"].(bool); ok {
+					p.EffortBorderColor = b
 				}
 				if v, ok := raw["sidebarPercent"].(float64); ok && v >= 0 && v <= 80 {
 					iv := int(math.Round(v))
@@ -642,14 +650,15 @@ func (s *session) paintLocked() error {
 	if s.env.Out == nil || s.cols <= 0 {
 		return nil
 	}
+	sbW := s.sidebarWidthLocked()
 	next := s.buildFrameLinesLocked()
 	width := s.cols
 	rows := s.rows
 	if rows <= 0 {
 		rows = 24
 	}
-	widthChanged := s.prevWidth != 0 && s.prevWidth != width
-	if !widthChanged && slicesEqual(next, s.prevLines) {
+	layoutChanged := (s.prevWidth != 0 && s.prevWidth != width) || (len(s.prevLines) > 0 && s.prevSBWidth != sbW)
+	if !layoutChanged && slicesEqual(next, s.prevLines) {
 		return nil
 	}
 
@@ -668,7 +677,7 @@ func (s *session) paintLocked() error {
 
 	if len(s.prevLines) == 0 {
 		writeWindow(0)
-	} else if widthChanged {
+	} else if layoutChanged {
 		b.WriteString("\x1b[2J\x1b[H")
 		writeWindow(max(0, len(next)-rows))
 	} else {
@@ -704,6 +713,7 @@ func (s *session) paintLocked() error {
 	}
 	s.prevLines = next
 	s.prevWidth = width
+	s.prevSBWidth = sbW
 	s.prevCursorR = max(0, len(next)-1)
 	return nil
 }
@@ -844,7 +854,18 @@ func utf16ToRuneOffset(text string, utf16Off int) int {
 }
 
 func (s *session) renderEditorLocked(ed fe.Editor, width int) []string {
-	paint := func(t string) string { return fgHex(s.pal.border) + t + ansiReset }
+	borderHex := s.pal.border
+	if s.prefs.EffortBorderColor && s.footer != nil {
+		switch s.footer.ThinkingLevel {
+		case "high", "xhigh", "max":
+			borderHex = s.pal.accent
+		case "medium":
+			borderHex = s.pal.warning
+		case "low", "minimal":
+			borderHex = s.pal.muted
+		}
+	}
+	paint := func(t string) string { return fgHex(borderHex) + t + ansiReset }
 	status := ""
 	if s.working != nil {
 		status = fgHex(s.pal.accent) + waveProgress(s.prefs.Progress, s.spinFrame, max(7, width/3)) + ansiReset
@@ -950,7 +971,11 @@ func (s *session) renderEditorLocked(ed fe.Editor, width int) []string {
 			out = append(out, paint("│")+tui.TruncateToWidth(body, inner, "", true)+paint("│"))
 		}
 	}
-	for len(out)+1 < 4 {
+	minShelf := 4
+	if s.prefs.Density == "compact" {
+		minShelf = 3
+	}
+	for len(out)+1 < minShelf {
 		out = append(out, paint("│")+strings.Repeat(" ", inner)+paint("│"))
 	}
 	out = append(out, bottom)
@@ -1247,8 +1272,66 @@ func borderLine(left, right string, width int, paint func(string) string, open, 
 }
 
 func waveProgress(style string, tick, width int) string {
-	blocks := []rune("▁▂▃▄▅▆▇█")
+	if tick < 0 {
+		tick = 0
+	}
 	switch style {
+	case "dna-helix":
+		const (
+			columns = 7
+			pitch   = 6.0
+			k       = (2 * math.Pi) / pitch
+			groove  = 0.64 * math.Pi
+			cross   = 0.75
+			crest   = 0.45
+		)
+		a := float64(tick%8) * ((2 * math.Pi) / 8.0)
+		var b strings.Builder
+		for col := 0; col < columns; col++ {
+			lead := k*(float64(col)+0.5) - a
+			trail := lead - groove
+			lh, ld := math.Cos(lead), -math.Sin(lead)
+			th, td := math.Cos(trail), -math.Sin(trail)
+			if math.Abs(lh-th) < cross {
+				b.WriteRune('╳')
+				continue
+			}
+			h := th
+			if ld >= td {
+				h = lh
+			}
+			if h > crest {
+				b.WriteRune('▔')
+			} else if h < -crest {
+				b.WriteRune('▁')
+			} else {
+				b.WriteByte('\\')
+			}
+		}
+		return b.String()
+	case "snake":
+		scale := []string{"-", "~", "*", "'", "*", "~", "-", ".", ",", "_", ","}
+		w := max(3, min(24, width))
+		step := (tick % 1056) / 2
+		headCol := (step / 2) % w
+		shift := step % len(scale)
+		bodyLen := max(2, w-5)
+		var b strings.Builder
+		b.Grow(w)
+		for col := 0; col < w; col++ {
+			d := (((headCol - col) % w) + w) % w
+			switch {
+			case d > bodyLen:
+				b.WriteByte(' ')
+			case d == 0:
+				b.WriteByte('>')
+			case d == 1:
+				b.WriteByte('@')
+			default:
+				b.WriteString(scale[(d-2+shift)%len(scale)])
+			}
+		}
+		return b.String()
 	case "cylon-scanner":
 		w := max(4, min(12, width))
 		inner := w - 2
@@ -1260,6 +1343,7 @@ func waveProgress(style string, tick, width int) string {
 		}
 		return "[" + strings.Repeat(" ", at) + "==" + strings.Repeat(" ", max(0, inner-2-at)) + "]"
 	default:
+		blocks := []rune("▁▂▃▄▅▆▇█")
 		step := tick % 8
 		var b strings.Builder
 		for x := 0; x < 7; x++ {
