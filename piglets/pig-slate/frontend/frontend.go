@@ -8,9 +8,11 @@
 //     per-block `Thought for Ns` duration decoration, and UI-only turn completion
 //     receipts (`Worked for Xs • HH:MM`).
 //   - Slate bordered composer frame (┌── ... ──┐ / │ › ... │ / └── ... ──┘) with
-//     inscribed project/branch/model/thinking/context labels and animated progress
+//     inscribed project/branch/model/thinking/context labels, inverse-video cursor,
+//     command/file autocomplete hints right below the composer, and animated progress
 //     indicator (waves, dna-helix, snake, cylon-scanner).
-//   - Live theme palette synchronized from PiG's Frame.Theme.
+//   - Interactive selectors, settings, and centered overlays (DEC 2026 synchronized
+//     differential rendering with tall-transcript viewport safety).
 //
 // Set PIG_SLATE_STOCK_TUI=1 to fall back to PiG's stock ANSI renderer while
 // keeping the pi-slate extension active.
@@ -27,6 +29,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
 	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
@@ -43,6 +46,10 @@ func (f *slateFrontend) Open(env fe.Env) (fe.Session, error) {
 	if env.Getenv != nil && env.Getenv("PIG_SLATE_STOCK_TUI") == "1" {
 		return nil, nil
 	}
+	// Signal to the fused pi-slate extension that the native D91 frontend is
+	// active so it leaves PiG's native Editor + Footer + autocomplete wired.
+	_ = os.Setenv("PIG_SLATE_NATIVE_FRONTEND", "1")
+
 	cols := env.Columns
 	rows := 30
 	if c, r, ok := queryTerminalSize(); ok {
@@ -200,6 +207,7 @@ type session struct {
 	thinkTimes   map[string]time.Duration
 
 	prevLines   []string
+	prevWidth   int
 	prevCursorR int
 	suspended   bool
 	closed      bool
@@ -208,6 +216,29 @@ type session struct {
 	spinFrame   int
 	spinRunning bool
 	spinCancel  chan struct{}
+}
+
+func (s *session) resolveConfigPath() string {
+	getenv := s.env.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	for _, key := range []string{"PIG_HOME", "PI_CODING_AGENT_DIR"} {
+		if v := strings.TrimSpace(getenv(key)); v != "" {
+			return filepath.Join(v, "pi-slate.json")
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		for _, candidate := range []string{
+			filepath.Join(h, ".pig", "pi-slate.json"),
+			filepath.Join(h, ".pi", "agent", "pi-slate.json"),
+		} {
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate
+			}
+		}
+	}
+	return ""
 }
 
 func (s *session) reloadPrefs() {
@@ -220,53 +251,46 @@ func (s *session) reloadPrefs() {
 		OwnsSidebar:    true,
 		OwnsTranscript: true,
 	}
-	agentDir := ""
-	if s.env.Getenv != nil {
-		agentDir = s.env.Getenv("PI_CODING_AGENT_DIR")
-	}
-	if agentDir == "" {
-		if h, err := os.UserHomeDir(); err == nil {
-			agentDir = filepath.Join(h, ".pi", "agent")
-		}
-	}
-	data, err := os.ReadFile(filepath.Join(agentDir, "pi-slate.json"))
-	if err == nil {
-		var raw map[string]any
-		if json.Unmarshal(data, &raw) == nil {
-			if b, ok := raw["focused"].(bool); ok {
-				p.Focused = b
-			}
-			if v, ok := raw["progress"].(string); ok && v != "" {
-				p.Progress = v
-			}
-			if v, ok := raw["density"].(string); ok && v != "" {
-				p.Density = v
-			}
-			if v, ok := raw["composerMetadata"].(string); ok && v != "" {
-				p.FooterMode = v
-			}
-			if b, ok := raw["showPid"].(bool); ok {
-				p.ShowPID = b
-			}
-			if v, ok := raw["sidebarPercent"].(float64); ok && v >= 0 && v <= 80 {
-				iv := int(math.Round(v))
-				p.SidebarPercent = &iv
-			}
-			if raw["messageLength"] == "all" {
-				p.MessageLimit = 0
-			} else if v, ok := raw["messageLength"].(float64); ok && v >= 1 && v <= 2000 {
-				p.MessageLimit = int(math.Round(v))
-			}
-			if arr, ok := raw["surfaces"].([]any); ok {
-				p.OwnsSidebar = false
-				p.OwnsTranscript = false
-				for _, item := range arr {
-					if str, ok := item.(string); ok {
-						if str == "sidebar" {
-							p.OwnsSidebar = true
-						}
-						if str == "transcript" {
-							p.OwnsTranscript = true
+	cfgPath := s.resolveConfigPath()
+	if cfgPath != "" {
+		if data, err := os.ReadFile(cfgPath); err == nil {
+			var raw map[string]any
+			if json.Unmarshal(data, &raw) == nil {
+				if b, ok := raw["focused"].(bool); ok {
+					p.Focused = b
+				}
+				if v, ok := raw["progress"].(string); ok && v != "" {
+					p.Progress = v
+				}
+				if v, ok := raw["density"].(string); ok && v != "" {
+					p.Density = v
+				}
+				if v, ok := raw["composerMetadata"].(string); ok && v != "" {
+					p.FooterMode = v
+				}
+				if b, ok := raw["showPid"].(bool); ok {
+					p.ShowPID = b
+				}
+				if v, ok := raw["sidebarPercent"].(float64); ok && v >= 0 && v <= 80 {
+					iv := int(math.Round(v))
+					p.SidebarPercent = &iv
+				}
+				if raw["messageLength"] == "all" {
+					p.MessageLimit = 0
+				} else if v, ok := raw["messageLength"].(float64); ok && v >= 1 && v <= 2000 {
+					p.MessageLimit = int(math.Round(v))
+				}
+				if arr, ok := raw["surfaces"].([]any); ok {
+					p.OwnsSidebar = false
+					p.OwnsTranscript = false
+					for _, item := range arr {
+						if str, ok := item.(string); ok {
+							if str == "sidebar" {
+								p.OwnsSidebar = true
+							}
+							if str == "transcript" {
+								p.OwnsTranscript = true
+							}
 						}
 					}
 				}
@@ -372,7 +396,6 @@ func (s *session) Apply(frame fe.Frame) error {
 	if frame.Theme != nil {
 		s.pal = paletteFromTheme(frame.Theme)
 	}
-	// Reload preferences on config updates (lightweight stat/read).
 	s.reloadPrefs()
 
 	wasWorking := s.working != nil
@@ -399,8 +422,8 @@ func (s *session) Apply(frame fe.Frame) error {
 		}
 	}
 
-	// Track footer and working state from dock nodes.
-	s.footer = nil
+	// Preserve the last known structured Footer across capturing overlays/selectors
+	// so the live right-hand sidebar never blanks out while a menu or overlay is open.
 	s.working = nil
 	for _, n := range s.dockNodes {
 		switch v := n.node.(type) {
@@ -502,10 +525,7 @@ func (s *session) stopSpinnerLocked() {
 	}
 }
 
-func (s *session) paintLocked() error {
-	if s.env.Out == nil || s.cols <= 0 {
-		return nil
-	}
+func (s *session) buildFrameLinesLocked() []string {
 	sbW := s.sidebarWidthLocked()
 	mainW := s.cols
 	if sbW > 0 {
@@ -515,18 +535,28 @@ func (s *session) paintLocked() error {
 	leftLines := s.renderMainAndDockLocked(mainW)
 	var finalLines []string
 	if sbW > 0 {
-		sbH := max(len(leftLines), min(s.rows, 34))
+		viewH := s.rows
+		if viewH <= 0 {
+			viewH = 30
+		}
+		// Anchor the live sidebar in the visible bottom viewport when the transcript
+		// scrolls taller than the screen, while keeping short transcripts top-aligned
+		// so startup header & messages sit at row 0.
+		totalH := max(len(leftLines), viewH)
+		sbH := min(totalH, viewH)
 		sbLines := s.renderSidebarLocked(sbW, sbH)
-		totalH := max(len(leftLines), len(sbLines))
+		sbStart := totalH - len(sbLines)
+		leftStart := 0
+
 		finalLines = make([]string, totalH)
 		for i := 0; i < totalH; i++ {
 			l := ""
-			if i < len(leftLines) {
-				l = leftLines[i]
+			if i >= leftStart && i-leftStart < len(leftLines) {
+				l = leftLines[i-leftStart]
 			}
 			r := ""
-			if i < len(sbLines) {
-				r = sbLines[i]
+			if i >= sbStart && i-sbStart < len(sbLines) {
+				r = sbLines[i-sbStart]
 			}
 			lFit := tui.TruncateToWidth(l, mainW, "", true)
 			rFit := tui.TruncateToWidth(r, sbW, "", true)
@@ -536,37 +566,158 @@ func (s *session) paintLocked() error {
 		finalLines = leftLines
 	}
 
-	// Render overlays centered on top of the frame.
+	// Composite overlays directly onto the visible viewport rows so interactive
+	// modals (/theme, /prompts, /slate diagnostics, /slate sidebar) are always visible.
 	for _, ov := range s.overlays {
-		if o, ok := ov.node.(fe.Overlay); ok && len(o.Lines) > 0 {
-			finalLines = append(finalLines, "")
-			finalLines = append(finalLines, o.Lines...)
+		o, ok := ov.node.(fe.Overlay)
+		if !ok || len(o.Lines) == 0 {
+			continue
+		}
+		if o.Fullscreen {
+			return o.Lines
+		}
+		viewH := s.rows
+		if viewH <= 0 {
+			viewH = 30
+		}
+		for len(finalLines) < max(len(o.Lines)+2, min(viewH, len(o.Lines)+4)) {
+			finalLines = append(finalLines, strings.Repeat(" ", s.cols))
+		}
+		viewTop := max(0, len(finalLines)-viewH)
+		viewRows := len(finalLines) - viewTop
+		ovH := min(len(o.Lines), viewRows)
+		ovW := o.Width
+		if ovW <= 0 {
+			for _, ln := range o.Lines {
+				if w := tui.VisibleWidth(ln); w > ovW {
+					ovW = w
+				}
+			}
+		}
+		ovW = min(ovW, s.cols)
+		startRow := viewTop + max(0, (viewRows-ovH)/2)
+		startCol := max(0, (s.cols-ovW)/2)
+		switch o.Anchor {
+		case "top-right":
+			startRow = viewTop
+			startCol = max(0, s.cols-ovW)
+		case "top-left":
+			startRow = viewTop
+			startCol = 0
+		case "top-center":
+			startRow = viewTop
+		case "bottom-center":
+			startRow = viewTop + max(0, viewRows-ovH)
+		case "bottom-right":
+			startRow = viewTop + max(0, viewRows-ovH)
+			startCol = max(0, s.cols-ovW)
+		}
+		for i := 0; i < ovH; i++ {
+			r := startRow + i
+			if r < 0 || r >= len(finalLines) {
+				continue
+			}
+			bgLine := finalLines[r]
+			leftPart := ""
+			if startCol > 0 {
+				leftPart = tui.TruncateToWidth(bgLine, startCol, "", true)
+			}
+			ovRow := tui.TruncateToWidth(o.Lines[i], ovW, "", true)
+			rightStart := startCol + ovW
+			rightPart := ""
+			if rightStart < s.cols {
+				rightPart = tui.SliceByColumn(bgLine, rightStart, s.cols-rightStart, false)
+			}
+			finalLines[r] = leftPart + ansiReset + ovRow + ansiReset + rightPart
 		}
 	}
 
 	if len(finalLines) == 0 {
 		finalLines = []string{""}
 	}
+	return finalLines
+}
 
-	// Differential main-screen ANSI redraw.
+func (s *session) paintLocked() error {
+	if s.env.Out == nil || s.cols <= 0 {
+		return nil
+	}
+	next := s.buildFrameLinesLocked()
+	width := s.cols
+	rows := s.rows
+	if rows <= 0 {
+		rows = 24
+	}
+	widthChanged := s.prevWidth != 0 && s.prevWidth != width
+	if !widthChanged && slicesEqual(next, s.prevLines) {
+		return nil
+	}
+
 	var b strings.Builder
-	if len(s.prevLines) > 0 {
-		if s.prevCursorR > 0 {
-			fmt.Fprintf(&b, "\x1b[%dA", s.prevCursorR)
+	b.WriteString("\x1b[?2026h\x1b[?25l")
+
+	writeWindow := func(start int) {
+		for i := start; i < len(next); i++ {
+			if i > start {
+				b.WriteString("\r\n")
+			}
+			b.WriteString(tui.TruncateToWidth(next[i], width, "", false))
+			b.WriteString("\x1b[K")
 		}
-		b.WriteString("\r\x1b[J")
 	}
-	for i, ln := range finalLines {
-		if i > 0 {
-			b.WriteString("\r\n")
+
+	if len(s.prevLines) == 0 {
+		writeWindow(0)
+	} else if widthChanged {
+		b.WriteString("\x1b[2J\x1b[H")
+		writeWindow(max(0, len(next)-rows))
+	} else {
+		firstDiff := 0
+		minLen := min(len(s.prevLines), len(next))
+		for firstDiff < minLen && s.prevLines[firstDiff] == next[firstDiff] {
+			firstDiff++
 		}
-		b.WriteString(tui.TruncateToWidth(ln, s.cols, "", false))
-		b.WriteString("\x1b[K")
+		delta := s.prevCursorR - firstDiff
+		if delta >= rows {
+			// Change occurred above the current visible terminal viewport; repaint
+			// the visible tail cleanly so CSI A never clamps at row 1.
+			b.WriteString("\x1b[2J\x1b[H")
+			writeWindow(max(0, len(next)-rows))
+		} else {
+			if delta > 0 {
+				fmt.Fprintf(&b, "\x1b[%dA", delta)
+			} else if delta < 0 {
+				fmt.Fprintf(&b, "\x1b[%dB", -delta)
+			}
+			b.WriteString("\r")
+			writeWindow(firstDiff)
+			if len(s.prevLines) > len(next) {
+				b.WriteString("\x1b[J")
+			}
+		}
 	}
-	s.prevLines = finalLines
-	s.prevCursorR = len(finalLines) - 1
+
+	b.WriteString("\x1b[?2026l")
 	_, err := io.WriteString(s.env.Out, b.String())
-	return err
+	if err != nil {
+		return err
+	}
+	s.prevLines = next
+	s.prevWidth = width
+	s.prevCursorR = max(0, len(next)-1)
+	return nil
+}
+
+func slicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *session) renderMainAndDockLocked(width int) []string {
@@ -607,7 +758,6 @@ func (s *session) renderMainAndDockLocked(width int) []string {
 				}
 			}
 		case fe.ToolCard:
-			// Group consecutive collapsed non-diff tool cards into a single compact Slate tree.
 			j := i
 			for j+1 < len(nodes) {
 				nextTC, ok := nodes[j+1].node.(fe.ToolCard)
@@ -645,11 +795,14 @@ func (s *session) renderMainAndDockLocked(width int) []string {
 		out = append(out, fgHex(s.pal.dim)+fmt.Sprintf("Worked for %ds • %s", secs, s.lastTurnAt.Format("15:04"))+ansiReset)
 	}
 
-	// Render dock (editor / selector / settings / dock lines).
+	// Render dock in exact order: above-editor lines, editor/selector/settings,
+	// and dock.below (slash-command / @-file autocomplete popup + widgets).
 	for _, n := range s.dockNodes {
 		switch v := n.node.(type) {
 		case fe.Lines:
-			out = append(out, v.Lines...)
+			if len(v.Lines) > 0 {
+				out = append(out, v.Lines...)
+			}
 		case fe.Editor:
 			out = append(out, s.renderEditorLocked(v, width)...)
 		case fe.Selector:
@@ -674,17 +827,58 @@ func toolStatusGlyph(st fe.ToolStatus, p palette) (string, string) {
 	}
 }
 
+func utf16ToRuneOffset(text string, utf16Off int) int {
+	if utf16Off <= 0 {
+		return 0
+	}
+	u := 0
+	rIdx := 0
+	for _, r := range text {
+		if u >= utf16Off {
+			return rIdx
+		}
+		u += utf16.RuneLen(r)
+		rIdx++
+	}
+	return rIdx
+}
+
 func (s *session) renderEditorLocked(ed fe.Editor, width int) []string {
 	paint := func(t string) string { return fgHex(s.pal.border) + t + ansiReset }
 	status := ""
 	if s.working != nil {
 		status = fgHex(s.pal.accent) + waveProgress(s.prefs.Progress, s.spinFrame, max(7, width/3)) + ansiReset
+		if msg := strings.TrimSpace(tui.StripTerminalSequences(s.working.Message)); msg != "" {
+			status += " " + fgHex(s.pal.dim) + msg + ansiReset
+		}
 	}
 	resLabel := ""
 	if s.footer != nil && !s.footer.ContextUsage.Unknown {
 		resLabel = fgHex(s.pal.dim) + fmt.Sprintf("ctx %d%%", int(math.Round(s.footer.ContextUsage.Percent))) + ansiReset
 	}
-	top := borderLine(status, resLabel, width, paint, "┌", "┐")
+	if s.prefs.ShowPID {
+		pid := fgHex(s.pal.dim) + fmt.Sprintf("PID-%d", os.Getpid()) + ansiReset
+		if resLabel != "" {
+			resLabel += fgHex(s.pal.dim) + " · " + ansiReset + pid
+		} else {
+			resLabel = pid
+		}
+	}
+	top := borderLine(
+		func() string {
+			if status == "" {
+				return ""
+			}
+			return " " + status + " "
+		}(),
+		func() string {
+			if resLabel == "" {
+				return ""
+			}
+			return " " + resLabel + " "
+		}(),
+		width, paint, "┌", "┐",
+	)
 
 	proj := "slate"
 	branch := ""
@@ -713,20 +907,51 @@ func (s *session) renderEditorLocked(ed fe.Editor, width int) []string {
 	}
 	bottom := borderLine(left, right, width, paint, "└", "┘")
 
-	lines := strings.Split(ed.Text, "\n")
+	inner := max(1, width-2)
 	out := []string{top}
-	for i, ln := range lines {
-		prefix := "   "
-		if i == 0 {
-			prefix = " › "
+	if ed.Text == "" {
+		placeholder := ed.Placeholder
+		if placeholder == "" {
+			placeholder = "/ commands · @ files · ! bash · /slate · /theme"
 		}
-		body := prefix + ln
-		inner := max(0, width-2)
-		clipped := tui.TruncateToWidth(body, inner, "", true)
-		out = append(out, paint("│")+clipped+paint("│"))
+		firstLine := " " + fgHex(s.pal.accent) + "›" + ansiReset + " \x1b[7m \x1b[27m" + fgHex(s.pal.dim) + placeholder + ansiReset
+		out = append(out, paint("│")+tui.TruncateToWidth(firstLine, inner, "", true)+paint("│"))
+	} else {
+		cursorRune := utf16ToRuneOffset(ed.Text, ed.Cursor)
+		runes := []rune(ed.Text)
+		if cursorRune > len(runes) {
+			cursorRune = len(runes)
+		}
+		// Insert inverse-video cursor marker at exact cursorRune position.
+		var rendered strings.Builder
+		for idx, r := range runes {
+			if idx == cursorRune {
+				if r == '\n' {
+					rendered.WriteString("\x1b[7m \x1b[27m\n")
+					continue
+				}
+				rendered.WriteString("\x1b[7m")
+				rendered.WriteRune(r)
+				rendered.WriteString("\x1b[27m")
+			} else {
+				rendered.WriteRune(r)
+			}
+		}
+		if cursorRune == len(runes) {
+			rendered.WriteString("\x1b[7m \x1b[27m")
+		}
+		lines := strings.Split(rendered.String(), "\n")
+		for i, ln := range lines {
+			prefix := "   "
+			if i == 0 {
+				prefix = " " + fgHex(s.pal.accent) + "›" + ansiReset + " "
+			}
+			body := prefix + ln
+			out = append(out, paint("│")+tui.TruncateToWidth(body, inner, "", true)+paint("│"))
+		}
 	}
 	for len(out)+1 < 4 {
-		out = append(out, paint("│")+strings.Repeat(" ", max(0, width-2))+paint("│"))
+		out = append(out, paint("│")+strings.Repeat(" ", inner)+paint("│"))
 	}
 	out = append(out, bottom)
 	return out
@@ -738,41 +963,108 @@ func (s *session) renderSelectorLocked(sel fe.Selector, width int) []string {
 	if title == "" {
 		title = "Select"
 	}
+	inner := max(4, width-2)
 	out := []string{borderLine(" "+fgHex(s.pal.accent)+title+ansiReset+" ", "", width, paint, "┌", "┐")}
-	inner := max(0, width-2)
-	limit := min(len(sel.Items), 12)
-	for i := 0; i < limit; i++ {
-		it := sel.Items[i]
-		prefix := "  "
-		color := s.pal.text
-		if it.ID == sel.Selected {
-			prefix = "› "
-			color = s.pal.accent
-		}
-		row := fgHex(color) + prefix + it.Label + ansiReset
-		out = append(out, paint("│")+tui.TruncateToWidth(row, inner, "…", true)+paint("│"))
+	if sel.Description != "" {
+		out = append(out, paint("│")+tui.TruncateToWidth(" "+fgHex(s.pal.muted)+sel.Description+ansiReset, inner, "…", true)+paint("│"))
 	}
-	out = append(out, borderLine("", "", width, paint, "└", "┘"))
+	if sel.Searchable {
+		qRow := " " + fgHex(s.pal.accent) + "› " + ansiReset + fgHex(s.pal.text) + sel.Query + "\x1b[7m \x1b[27m" + ansiReset
+		out = append(out, paint("│")+tui.TruncateToWidth(qRow, inner, "", true)+paint("│"))
+	}
+
+	// Center scrolling viewport around the currently selected item so Up/Down navigation
+	// always highlights and scrolls into view even in long menus (>12 items).
+	maxVis := 14
+	selIdx := 0
+	for i, it := range sel.Items {
+		if it.ID == sel.Selected {
+			selIdx = i
+			break
+		}
+	}
+	start := 0
+	if len(sel.Items) > maxVis {
+		start = max(0, min(len(sel.Items)-maxVis, selIdx-maxVis/2))
+	}
+	end := min(len(sel.Items), start+maxVis)
+
+	for i := start; i < end; i++ {
+		it := sel.Items[i]
+		active := it.ID == sel.Selected
+		indent := strings.Repeat("  ", it.Depth)
+		mark := "  "
+		if it.Checked {
+			mark = "✓ "
+		}
+		prefix := "  "
+		if active {
+			prefix = "› "
+		}
+		label := indent + prefix + mark + it.Label
+		if it.Detail != "" {
+			label += "  " + it.Detail
+		}
+		var row string
+		if active {
+			row = bgHex(s.pal.selected) + "\x1b[1m" + fgHex(s.pal.accent) + tui.TruncateToWidth(label, inner, "…", true) + ansiReset
+		} else {
+			row = fgHex(s.pal.text) + tui.TruncateToWidth(label, inner, "…", true) + ansiReset
+		}
+		out = append(out, paint("│")+row+paint("│"))
+	}
+	hint := fmt.Sprintf(" ↑↓ navigate · Enter select · Esc cancel (%d/%d) ", selIdx+1, max(1, len(sel.Items)))
+	if sel.Status != "" {
+		hint = " " + sel.Status + " "
+	}
+	out = append(out, borderLine(fgHex(s.pal.dim)+hint+ansiReset, "", width, paint, "└", "┘"))
 	return out
 }
 
 func (s *session) renderSettingsLocked(st fe.Settings, width int) []string {
 	paint := func(t string) string { return fgHex(s.pal.border) + t + ansiReset }
+	inner := max(4, width-2)
 	out := []string{borderLine(" "+fgHex(s.pal.accent)+"Settings"+ansiReset+" ", "", width, paint, "┌", "┐")}
-	inner := max(0, width-2)
-	limit := min(len(st.Items), 12)
-	for i := 0; i < limit; i++ {
-		it := st.Items[i]
-		prefix := "  "
-		color := s.pal.text
-		if it.ID == st.Selected {
-			prefix = "› "
-			color = s.pal.accent
-		}
-		row := fgHex(color) + prefix + it.Label + ansiReset + "  " + fgHex(s.pal.dim) + it.Value + ansiReset
-		out = append(out, paint("│")+tui.TruncateToWidth(row, inner, "…", true)+paint("│"))
+	if st.Searchable {
+		qRow := " " + fgHex(s.pal.accent) + "› " + ansiReset + fgHex(s.pal.text) + st.Query + "\x1b[7m \x1b[27m" + ansiReset
+		out = append(out, paint("│")+tui.TruncateToWidth(qRow, inner, "", true)+paint("│"))
 	}
-	out = append(out, borderLine("", "", width, paint, "└", "┘"))
+	maxVis := 14
+	selIdx := 0
+	for i, it := range st.Items {
+		if it.ID == st.Selected {
+			selIdx = i
+			break
+		}
+	}
+	start := 0
+	if len(st.Items) > maxVis {
+		start = max(0, min(len(st.Items)-maxVis, selIdx-maxVis/2))
+	}
+	end := min(len(st.Items), start+maxVis)
+	for i := start; i < end; i++ {
+		it := st.Items[i]
+		active := it.ID == st.Selected
+		val := it.Value
+		if it.Submenu {
+			val += " ›"
+		}
+		prefix := "  "
+		if active {
+			prefix = "› "
+		}
+		left := prefix + it.Label
+		right := val + " "
+		line := pairCols(left, right, inner)
+		var row string
+		if active {
+			row = bgHex(s.pal.selected) + "\x1b[1m" + fgHex(s.pal.accent) + tui.TruncateToWidth(line, inner, "…", true) + ansiReset
+		} else {
+			row = fgHex(s.pal.text) + tui.TruncateToWidth(line, inner, "…", true) + ansiReset
+		}
+		out = append(out, paint("│")+row+paint("│"))
+	}
+	out = append(out, borderLine(fgHex(s.pal.dim)+" ↑↓ navigate · Enter cycle/open · Esc close "+ansiReset, "", width, paint, "└", "┘"))
 	return out
 }
 
@@ -788,34 +1080,52 @@ func (s *session) renderSidebarLocked(width, height int) []string {
 	model := "—"
 	thinking := "—"
 	cwd := "—"
+	branch := ""
 	sessionTitle := "Session"
 	pct := 0.0
 	hasPct := false
+	ctxTokens := 0
+	ctxWindow := 0
 	cost := "$0.00"
 	cacheHit := "—"
-	inTok, outTok := 0, 0
+	inTok, outTok, cacheRead, cacheWrite := 0, 0, 0, 0
 	if s.footer != nil {
-		if s.footer.Model != "" {
+		if s.footer.Routed.Model != "" {
+			model = s.footer.Routed.Model
+		} else if s.footer.Model != "" {
 			model = s.footer.Model
 		}
-		if s.footer.ThinkingLevel != "" {
+		if s.footer.Routed.ThinkingLevel != "" {
+			thinking = s.footer.Routed.ThinkingLevel
+		} else if s.footer.ThinkingLevel != "" {
 			thinking = s.footer.ThinkingLevel
 		}
 		if s.footer.Cwd != "" {
 			cwd = s.footer.Cwd
 		}
+		branch = s.footer.GitBranch
 		if s.footer.SessionName != "" {
 			sessionTitle = s.footer.SessionName
 		}
 		if !s.footer.ContextUsage.Unknown {
 			pct = s.footer.ContextUsage.Percent
+			ctxTokens = s.footer.ContextUsage.Tokens
+			ctxWindow = s.footer.ContextUsage.ContextWindow
 			hasPct = true
 		}
-		cost = fmt.Sprintf("$%.2f", s.footer.UsageTotals.Cost)
-		inTok = s.footer.UsageTotals.Input + s.footer.UsageTotals.CacheRead + s.footer.UsageTotals.CacheWrite
+		if s.footer.UsingSubscription && s.footer.UsageTotals.Cost == 0 {
+			cost = "sub"
+		} else {
+			cost = fmt.Sprintf("$%.3f", s.footer.UsageTotals.Cost)
+		}
+		cacheRead = s.footer.UsageTotals.CacheRead
+		cacheWrite = s.footer.UsageTotals.CacheWrite
+		inTok = s.footer.UsageTotals.Input + cacheRead + cacheWrite
 		outTok = s.footer.UsageTotals.Output
-		if inTok > 0 {
-			cacheHit = fmt.Sprintf("%.0f%%", float64(s.footer.UsageTotals.CacheRead)*100/float64(inTok))
+		if s.footer.LatestCacheHitRate != nil {
+			cacheHit = fmt.Sprintf("%.0f%%", *s.footer.LatestCacheHitRate)
+		} else if inTok > 0 {
+			cacheHit = fmt.Sprintf("%.0f%%", float64(cacheRead)*100/float64(inTok))
 		}
 	}
 
@@ -824,8 +1134,20 @@ func (s *session) renderSidebarLocked(width, height int) []string {
 		turnLbl = "1 turn"
 	}
 	ctxLbl := "—%"
+	ctxDetail := ""
 	if hasPct {
-		ctxLbl = fmt.Sprintf("%d%%", int(math.Round(pct)))
+		if pct < 10 && pct > 0 {
+			ctxLbl = fmt.Sprintf("%.1f%%", pct)
+		} else {
+			ctxLbl = fmt.Sprintf("%d%%", int(math.Round(pct)))
+		}
+		if ctxWindow > 0 {
+			ctxDetail = fmt.Sprintf("%s / %s tokens", compactCount(ctxTokens), compactCount(ctxWindow))
+		}
+	}
+	wsLine := cwd
+	if branch != "" {
+		wsLine += " (" + branch + ")"
 	}
 
 	lines := []string{
@@ -836,17 +1158,33 @@ func (s *session) renderSidebarLocked(width, height int) []string {
 		row(""),
 		row(pairCols(fgHex(s.pal.text)+"CONTEXT"+ansiReset, fgHex(s.pal.accent)+ctxLbl+ansiReset, inner)),
 		row(contextBar(inner, pct, hasPct, s.pal)),
+	}
+	if ctxDetail != "" {
+		lines = append(lines, row(fgHex(s.pal.dim)+ctxDetail+ansiReset))
+	}
+	lines = append(lines,
 		row(""),
 		row(pairCols(fgHex(s.pal.text)+"CACHE"+ansiReset, fgHex(s.pal.success)+cacheHit+" hit"+ansiReset, inner)),
-		row(fgHex(s.pal.dim) + fmt.Sprintf("in %d · out %d", inTok, outTok) + ansiReset),
+		row(fgHex(s.pal.dim)+fmt.Sprintf("in %s · out %s", compactCount(inTok), compactCount(outTok))+ansiReset),
 		borderLine("", "", width, paint, "├", "┤"),
-		row(fgHex(s.pal.dim) + cwd + ansiReset),
-	}
+		row(fgHex(s.pal.dim)+wsLine+ansiReset),
+	)
 	for len(lines)+1 < height {
 		lines = append(lines, row(""))
 	}
 	lines = append(lines, borderLine("", "", width, paint, "└", "┘"))
 	return lines
+}
+
+func compactCount(n int) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fk", float64(n)/1_000)
+	default:
+		return strconv.Itoa(n)
+	}
 }
 
 var eighths = []string{"", "▏", "▎", "▍", "▌", "▋", "▊", "▉"}

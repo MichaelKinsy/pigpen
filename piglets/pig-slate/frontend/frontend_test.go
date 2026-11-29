@@ -55,10 +55,49 @@ func TestSlateFrontendSplitSidebarAndTranscriptGrouping(t *testing.T) {
 		t.Fatalf("Apply failed: %v", err)
 	}
 	plain := tui.StripTerminalSequences(buf.String())
-	for _, want := range []string{"2 tool calls", "CONTEXT", "42%", "CACHE", "demo", "hello slate", "$0.12"} {
+	for _, want := range []string{"2 tool calls", "CONTEXT", "42%", "42.0k / 100.0k", "CACHE", "demo", "hello slate", "$0.120"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("rendered frame missing %q:\n%s", want, plain)
 		}
+	}
+
+	// Opening a capturing overlay must composite on screen and preserve live sidebar telemetry.
+	buf.Reset()
+	err = sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Remove, Region: fe.RegionDock, ID: "footer"},
+			{Kind: fe.Insert, Region: fe.RegionOverlay, ID: "overlay.1", Index: 0, Node: fe.Overlay{
+				Lines:  []string{"┌─ Theme · Mocha ─┐", "│ › Lavender      │", "└─────────────────┘"},
+				Width:  19,
+				Anchor: "center",
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Apply overlay failed: %v", err)
+	}
+	fullOverlay := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	for _, want := range []string{"Theme · Mocha", "Lavender", "claude-sonnet-4", "42%"} {
+		if !strings.Contains(fullOverlay, want) {
+			t.Errorf("overlay frame missing %q:\n%s", want, fullOverlay)
+		}
+	}
+	// Autocomplete dock.below rows must render right below the composer.
+	buf.Reset()
+	err = sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Remove, Region: fe.RegionOverlay, ID: "overlay.1"},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock.below", Index: 1, Node: fe.Lines{
+				Lines: []string{"  → /slate   Open Slate settings", "    /theme   Choose a theme"},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Apply dock.below failed: %v", err)
+	}
+	acFull := tui.StripTerminalSequences(strings.Join(s.buildFrameLinesLocked(), "\n"))
+	if !strings.Contains(acFull, "/slate") || !strings.Contains(acFull, "/theme") {
+		t.Errorf("autocomplete hints missing from frame:\n%s", acFull)
 	}
 }
 

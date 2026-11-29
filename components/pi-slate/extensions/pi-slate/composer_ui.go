@@ -208,13 +208,16 @@ func (c *SlateComposer) SetWorkingStatusIndicator(status *sdk.EditorStatus) {
 }
 
 func (c *SlateComposer) HandleInput(data string) error {
+	if tui.IsKeyRelease(data) {
+		return nil
+	}
 	c.mu.Lock()
 	sel := c.selectionActive
 	lastEsc := c.lastEscAt
 	c.mu.Unlock()
 
-	switch data {
-	case "\x01": // Ctrl+A: select all prompt text
+	switch {
+	case tui.MatchesKey(data, tui.Key.Ctrl("a")): // Ctrl+A: select all prompt text
 		txt, err := c.Editor.GetText()
 		if err == nil && txt != "" {
 			c.mu.Lock()
@@ -222,7 +225,7 @@ func (c *SlateComposer) HandleInput(data string) error {
 			c.mu.Unlock()
 			return nil
 		}
-	case "\x03": // Ctrl+C: copy when prompt selected
+	case tui.MatchesKey(data, tui.Key.Ctrl("c")): // Ctrl+C: copy when prompt selected
 		if sel {
 			txt, err := c.Editor.GetExpandedText()
 			if err != nil {
@@ -236,7 +239,7 @@ func (c *SlateComposer) HandleInput(data string) error {
 			}
 			return nil
 		}
-	case "\x1b": // Esc: cancel selection or Esc+Esc clear prompt
+	case tui.MatchesKey(data, tui.Key.Escape): // Esc: cancel selection or Esc+Esc clear prompt
 		now := time.Now()
 		if sel {
 			c.mu.Lock()
@@ -254,7 +257,7 @@ func (c *SlateComposer) HandleInput(data string) error {
 		c.mu.Lock()
 		c.lastEscAt = now
 		c.mu.Unlock()
-	case "\x7f", "\b": // Backspace while selected clears entire prompt
+	case tui.MatchesKey(data, tui.Key.Backspace): // Backspace while selected clears entire prompt
 		if sel {
 			c.mu.Lock()
 			c.selectionActive = false
@@ -493,17 +496,24 @@ func (t *TextInspectorComponent) Render(width int) []string {
 }
 
 func (t *TextInspectorComponent) HandleInput(data string) (sdk.RemoteComponentResult, error) {
-	switch data {
-	case "\x1b", "q", "Q", "\x03", "\r", "\n":
+	if tui.IsKeyRelease(data) {
+		return sdk.RemoteComponentResult{}, nil
+	}
+	switch {
+	case tui.MatchesKey(data, tui.Key.Escape), tui.MatchesKey(data, tui.Key.Ctrl("c")), tui.MatchesKey(data, tui.Key.Enter), data == "q", data == "Q":
 		return sdk.RemoteComponentResult{Done: true}, nil
-	case "\x1b[A", "k":
+	case tui.MatchesKey(data, tui.Key.Up), data == "k":
 		if t.offset > 0 {
 			t.offset--
 		}
-	case "\x1b[B", "j":
+	case tui.MatchesKey(data, tui.Key.Down), data == "j":
 		if t.offset+1 < len(t.lines) {
 			t.offset++
 		}
+	case tui.MatchesKey(data, tui.Key.PageUp):
+		t.offset = max(0, t.offset-10)
+	case tui.MatchesKey(data, tui.Key.PageDown):
+		t.offset = min(max(0, len(t.lines)-1), t.offset+10)
 	}
 	return sdk.RemoteComponentResult{}, nil
 }
@@ -644,18 +654,23 @@ func (p *ThemePickerComponent) Render(width int) []string {
 }
 
 func (p *ThemePickerComponent) HandleInput(data string) (sdk.RemoteComponentResult, error) {
-	switch data {
-	case "\x1b", "\x03":
+	if tui.IsKeyRelease(data) {
+		return sdk.RemoteComponentResult{}, nil
+	}
+	switch {
+	case tui.MatchesKey(data, tui.Key.Escape), tui.MatchesKey(data, tui.Key.Ctrl("c")):
 		if p.right {
 			p.right = false
 			return sdk.RemoteComponentResult{}, nil
 		}
 		return sdk.RemoteComponentResult{Done: true, Value: ""}, nil
-	case "\x1b[D", "h": // Left
+	case tui.MatchesKey(data, tui.Key.Left), data == "h":
 		p.right = false
-	case "\x1b[C", "l": // Right
-		p.right = true
-	case "\x1b[A", "k": // Up
+	case tui.MatchesKey(data, tui.Key.Right), data == "l", tui.MatchesKey(data, tui.Key.Tab):
+		if len(p.choices[p.selected].Variants) > 1 {
+			p.right = !p.right || tui.MatchesKey(data, tui.Key.Right) || data == "l"
+		}
+	case tui.MatchesKey(data, tui.Key.Up), data == "k":
 		if !p.right {
 			p.selected = (p.selected - 1 + len(p.choices)) % len(p.choices)
 		} else {
@@ -667,7 +682,7 @@ func (p *ThemePickerComponent) HandleInput(data string) (sdk.RemoteComponentResu
 		if v := p.currentVariant(); v != nil && p.preview != nil {
 			p.errMsg = p.preview(v.Name)
 		}
-	case "\x1b[B", "j": // Down
+	case tui.MatchesKey(data, tui.Key.Down), data == "j":
 		if !p.right {
 			p.selected = (p.selected + 1) % len(p.choices)
 		} else {
@@ -679,7 +694,7 @@ func (p *ThemePickerComponent) HandleInput(data string) (sdk.RemoteComponentResu
 		if v := p.currentVariant(); v != nil && p.preview != nil {
 			p.errMsg = p.preview(v.Name)
 		}
-	case "\r", "\n":
+	case tui.MatchesKey(data, tui.Key.Enter):
 		if !p.right && len(p.choices[p.selected].Variants) > 1 {
 			p.right = true
 			return sdk.RemoteComponentResult{}, nil
@@ -767,30 +782,36 @@ func (p *PromptPickerComponent) Render(width int) []string {
 }
 
 func (p *PromptPickerComponent) HandleInput(data string) (sdk.RemoteComponentResult, error) {
-	switch data {
-	case "\x1b", "\x03":
+	if tui.IsKeyRelease(data) {
+		return sdk.RemoteComponentResult{}, nil
+	}
+	switch {
+	case tui.MatchesKey(data, tui.Key.Escape), tui.MatchesKey(data, tui.Key.Ctrl("c")):
 		return sdk.RemoteComponentResult{Done: true, Value: ""}, nil
-	case "\x1b[A":
+	case tui.MatchesKey(data, tui.Key.Up):
 		if len(p.filtered) > 0 {
 			p.selected = (p.selected - 1 + len(p.filtered)) % len(p.filtered)
 		}
-	case "\x1b[B":
+	case tui.MatchesKey(data, tui.Key.Down):
 		if len(p.filtered) > 0 {
 			p.selected = (p.selected + 1) % len(p.filtered)
 		}
-	case "\r", "\n":
+	case tui.MatchesKey(data, tui.Key.Enter):
 		if p.selected >= 0 && p.selected < len(p.filtered) {
 			return sdk.RemoteComponentResult{Done: true, Value: p.filtered[p.selected].Content}, nil
 		}
 		return sdk.RemoteComponentResult{Done: true, Value: ""}, nil
-	case "\x7f", "\b":
+	case tui.MatchesKey(data, tui.Key.Backspace):
 		rs := []rune(p.query)
 		if len(rs) > 0 {
 			p.query = string(rs[:len(rs)-1])
 			p.applyFilter()
 		}
 	default:
-		if len(data) == 1 && data[0] >= 0x20 && data[0] < 0x7f {
+		if ch, ok := tui.DecodePrintableKey(data); ok {
+			p.query += ch
+			p.applyFilter()
+		} else if len(data) == 1 && data[0] >= 0x20 && data[0] < 0x7f {
 			p.query += data
 			p.applyFilter()
 		}

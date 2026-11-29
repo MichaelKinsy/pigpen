@@ -106,8 +106,8 @@
   ],
   "ptySuites": [
     {
-      "id": "slate-native-split-sidebar-and-resize-pty",
-      "description": "Launches fused pig-slate in a real 120x36 PTY, asserts the native split-pane CONTEXT/CACHE sidebar and bordered composer render in truecolor, resizes to 80x24 (auto-hides sidebar into focused layout), and exits cleanly via /exit with 0 leaks.",
+      "id": "slate-native-split-sidebar-menus-hints-and-resize-pty",
+      "description": "Launches fused pig-slate in a live 120x36 PTY: proves live sidebar model/CONTEXT/CACHE telemetry, typing /sl renders live slash-command autocomplete hints, opening /theme renders interactive 2-column theme picker and responds to Down+Esc, /slate opens interactive menu and responds to Down+Esc, resizing to 80x24 auto-collapses sidebar, and /exit exits cleanly with 0 leaks.",
       "cols": 120,
       "rows": 36,
       "extraArgs": [
@@ -116,24 +116,155 @@
       "expectExitCode": 0,
       "steps": [
         {
-          "name": "startup-split-sidebar-and-truecolor",
+          "name": "startup-split-sidebar-with-live-model-and-truecolor",
           "action": "wait_settle",
           "ms": 5000,
           "settleQuietMs": 450,
-          "minWaitMs": 600,
+          "minWaitMs": 800,
           "waitFor": [
             "CONTEXT",
-            "CACHE"
+            "CACHE",
+            "porter-1"
           ],
           "contains": [
             "CONTEXT",
             "CACHE",
+            "porter-1",
             "┌",
             "└"
           ],
           "requireTrueColor": true,
           "minSGRCount": 8,
           "requireAlive": true
+        },
+        {
+          "name": "type-slash-sl-for-command-hints",
+          "action": "type",
+          "text": "/sl"
+        },
+        {
+          "name": "assert-slash-command-autocomplete-hints-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "waitFor": [
+            "slate"
+          ],
+          "contains": [
+            "slate",
+            "Diagnostics"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-autocomplete-and-clear",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "backspace-draft",
+          "action": "key",
+          "text": "Backspace",
+          "repeat": 3
+        },
+        {
+          "name": "open-interactive-theme-menu",
+          "action": "type",
+          "text": "/theme"
+        },
+        {
+          "name": "submit-theme-command",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "assert-theme-picker-overlay-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "waitFor": [
+            "Theme ·"
+          ],
+          "contains": [
+            "Theme ·",
+            "Latte",
+            "Tokyo Night"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "navigate-down-in-theme-menu",
+          "action": "key",
+          "text": "Down"
+        },
+        {
+          "name": "assert-live-preview-in-theme-menu",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 250,
+          "minWaitMs": 150,
+          "contains": [
+            "Catppuccin Latte"
+          ],
+          "notContains": [
+            "Theme not found"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "close-theme-menu",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "assert-theme-menu-closed",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 300,
+          "minWaitMs": 200,
+          "notContains": [
+            "Theme ·"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "open-interactive-slate-menu",
+          "action": "type",
+          "text": "/slate"
+        },
+        {
+          "name": "submit-slate-menu",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "assert-slate-selector-menu-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 300,
+          "minWaitMs": 250,
+          "waitFor": [
+            "Surfaces"
+          ],
+          "contains": [
+            "Slate",
+            "Surfaces",
+            "Density",
+            "Sidebar width"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "navigate-down-in-slate-menu",
+          "action": "key",
+          "text": "Down"
+        },
+        {
+          "name": "close-slate-menu",
+          "action": "key",
+          "text": "Esc"
         },
         {
           "name": "resize-to-focused-80x24",

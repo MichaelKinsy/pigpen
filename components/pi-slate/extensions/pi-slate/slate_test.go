@@ -261,6 +261,31 @@ func TestThemePickerAndPromptPickerAndInspectorInteraction(t *testing.T) {
 	}
 }
 
+func TestMenusHandleKittyCSIuKeys(t *testing.T) {
+	var th sdk.UITheme
+	tp := NewThemePicker("tokyo-night", func() sdk.UITheme { return th }, func(string) string { return "" })
+	// Kitty CSI-u Down (\x1b[1;1B) -> Black Metal, then Kitty CSI-u Enter (\x1b[13u)
+	res, err := tp.HandleInput("\x1b[1;1B")
+	if err != nil || res.Done {
+		t.Fatalf("Kitty Down failed: %+v %v", res, err)
+	}
+	// Key release must be ignored
+	res, err = tp.HandleInput("\x1b[13;1:3u")
+	if err != nil || res.Done {
+		t.Fatalf("Kitty key release should be ignored: %+v %v", res, err)
+	}
+	res, err = tp.HandleInput("\x1b[13u")
+	if err != nil || !res.Done || res.Value != "black-metal" {
+		t.Fatalf("Kitty Enter confirm failed: %+v %v", res, err)
+	}
+
+	insp := NewTextInspector("Slate diagnostics", "line 1\nline 2", func() sdk.UITheme { return th })
+	res, err = insp.HandleInput("\x1b[27u") // Kitty Escape
+	if err != nil || !res.Done {
+		t.Fatalf("Kitty Escape did not close inspector: %+v %v", res, err)
+	}
+}
+
 func TestExtensionFactoryRegistersAllCommands(t *testing.T) {
 	ext := Extension()
 	if ext == nil {

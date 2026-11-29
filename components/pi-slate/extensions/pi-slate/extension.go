@@ -66,6 +66,23 @@ func (s *slateState) owns(surface string) bool {
 	return HasSurface(s.selected, surface)
 }
 
+func resolveAgentDir(ctx *sdk.Context) string {
+	for _, key := range []string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR"} {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+	}
+	if ctx != nil {
+		if home, err := ctx.ConfigHome(); err == nil && home != "" {
+			return filepath.Join(home, "agent")
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(h, ".pig", "agent")
+	}
+	return ""
+}
+
 func (s *slateState) resolveConfigPath(ctx sdk.Context) string {
 	s.mu.Lock()
 	if s.configPath != "" {
@@ -75,15 +92,8 @@ func (s *slateState) resolveConfigPath(ctx sdk.Context) string {
 	}
 	s.mu.Unlock()
 
-	home, err := ctx.ConfigHome()
-	if err != nil || home == "" {
-		if env := os.Getenv("PI_CODING_AGENT_DIR"); env != "" {
-			home = env
-		} else if h, herr := os.UserHomeDir(); herr == nil {
-			home = filepath.Join(h, ".pi", "agent")
-		}
-	}
-	p := filepath.Join(home, "pi-slate.json")
+	agentDir := resolveAgentDir(&ctx)
+	p := filepath.Join(agentDir, "pi-slate.json")
 	s.mu.Lock()
 	s.configPath = p
 	s.mu.Unlock()
@@ -304,7 +314,16 @@ func (s *slateState) registerConfiguredShortcuts() {
 func (s *slateState) onSessionStart(ctx sdk.Context) {
 	cfgPath := s.resolveConfigPath(ctx)
 	s.loadInitialConfig(cfgPath)
-
+	// Ensure all 63 Slate theme JSON files exist in PiG's active agent/themes directory
+	// (PIG_CODING_AGENT_DIR / PI_CODING_AGENT_DIR / <ConfigHome>/agent/themes)
+	// so fused pig-slate binaries can load and live-preview every theme natively.
+	if agentDir := resolveAgentDir(&ctx); agentDir != "" {
+		if EnsureInstalledThemes(agentDir) > 0 {
+			go func() {
+				_ = ctx.Reload()
+			}()
+		}
+	}
 	s.mu.Lock()
 	s.sessionStartedAt = time.Now()
 	s.turnStartedAt = time.Time{}
@@ -341,25 +360,34 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 		s.diag.Set("session-notices", "active", "Compact Slate header mounted; native notices retained.")
 	}
 
-	if HasSurface(selected, "footer") {
+	if HasSurface(selected, "footer") && os.Getenv("PIG_SLATE_NATIVE_FRONTEND") != "1" {
 		_ = ctx.SetFooter([]string{})
 	}
 
 	if HasSurface(selected, "editor") {
 		_ = ctx.SetHiddenThinkingLabel("Thought")
-		err := ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
-			return NewSlateComposer(base, func() ComposerSnapshot {
-				return s.composerSnapshot()
-			}, func(text string) {
-				if err := ctx.CopyToClipboard(text); err == nil {
-					ctx.Notify("Copied prompt to clipboard", "info")
-				}
-			})
-		})
-		if err != nil {
-			s.diag.Set("surface-host", "fallback", "Native editor retained; custom editor unavailable in current mode.")
+		// When fused into pig-slate with its native D91 frontend (PIG_SLATE_STOCK_TUI != "1"
+		// and running as a fused binary), leave PiG's native Editor + Footer intact so
+		// TuiSurface emits structured fe.Editor, fe.Footer, fe.Working, and dock.below
+		// slash-command autocomplete directly to the native Slate frontend.
+		// Under stock ANSI TUI (or when installed standalone as a Package), install SlateComposer.
+		if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
+			s.diag.Set("surface-host", "active", "Native Slate D91 frontend owns bordered composer, autocomplete hints, and split sidebar.")
 		} else {
-			s.diag.Set("surface-host", "active", "Slate composer border, progress animations, and selection mounted.")
+			err := ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
+				return NewSlateComposer(base, func() ComposerSnapshot {
+					return s.composerSnapshot()
+				}, func(text string) {
+					if err := ctx.CopyToClipboard(text); err == nil {
+						ctx.Notify("Copied prompt to clipboard", "info")
+					}
+				})
+			})
+			if err != nil {
+				s.diag.Set("surface-host", "fallback", "Native editor retained; custom editor unavailable in current mode.")
+			} else {
+				s.diag.Set("surface-host", "active", "Slate composer border, progress animations, and selection mounted.")
+			}
 		}
 	}
 
@@ -547,6 +575,11 @@ func (s *slateState) toggleFooter(ctx sdk.Context, val string) error {
 }
 
 func (s *slateState) runThemePicker(ctx sdk.Context) error {
+	if agentDir := resolveAgentDir(&ctx); agentDir != "" {
+		if EnsureInstalledThemes(agentDir) > 0 {
+			_ = ctx.Reload()
+		}
+	}
 	initial := ctx.UITheme().Name
 	if initial == "" {
 		initial = SlateNativeTheme
@@ -555,7 +588,7 @@ func (s *slateState) runThemePicker(ctx sdk.Context) error {
 		ok, errMsg := ctx.SetTheme(name)
 		if !ok {
 			if errMsg == "" {
-				return fmt.Sprintf("Could not load %s", name)
+				return fmt.Sprintf("Could not load %s (run /reload to load newly installed Slate themes)", name)
 			}
 			return errMsg
 		}
