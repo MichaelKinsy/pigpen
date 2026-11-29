@@ -6,9 +6,10 @@ package pi_subagents
 // frame, rows, footer and keys over Context.Custom. The detail pane shows the original's live transcript events (the
 // child's session entries, parsed in transcript.go) and its live progress rows; a child that keeps no transcript shows
 // what the port remembers for it (its status and result transcript tail). Actions the port does not run
-// (Prompt Audit, Inspect, tool details) show the port's refusal text where the original shows an action notice;
-// steer and stop run the control actions and report their message. Without a UI the command falls back to the
-// original's textual fleet view.
+// (Prompt Audit, tool details) show the port's refusal text where the original shows an action notice; Enter/H (the
+// original's Inspect) opens the child's session in a new Windows Terminal tab when pig runs inside one — on a
+// read-only snapshot copy (inspect_tab.go) — and keeps the refusal otherwise. steer and stop run the control actions
+// and report their message. Without a UI the command falls back to the original's textual fleet view.
 
 import (
 	"fmt"
@@ -226,7 +227,15 @@ func (c *fleetInspector) HandleInput(data string) (sdk.RemoteComponentResult, er
 	case fleetMatches(data, "p"):
 		c.notice = refusal("the Prompt Audit view (`p`)")
 	case fleetMatches(data, "return"), fleetMatches(data, "H"):
-		c.notice = refusal("the Inspect plugin (`Enter`/`H`)")
+		if len(c.items) == 0 {
+			c.notice = refusal("the Inspect plugin (`Enter`/`H`)")
+			break
+		}
+		note, done := inspectNotice(c.items[c.selected])
+		c.notice = note
+		if done {
+			return sdk.RemoteComponentResult{Done: true}, nil // the tab is open: the overlay closes with it
+		}
 	case fleetMatches(data, "s"):
 		if len(c.items) > 0 {
 			draft := ""

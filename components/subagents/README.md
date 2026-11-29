@@ -156,15 +156,17 @@ in the original's rows and text:
 - the **fleet inspector** is `/subagents-fleet` (and `subagent({ action: "status", view: "fleet" })`): the original's
   inspector overlay (a centred 95% frame with the roster, the detail pane and the key footer, driven by the original's
   keys: `↑/k` `↓/j` select, `K`/`J` scroll, `r` refresh, `Esc` close, `D` stops the selected run, `s` composes a steer
-  message (Enter sends, Esc cancels); `p`, `Enter` and `x` show the port's refusal text where the original runs Prompt
-  Audit, Inspect and tool details) and, without a UI, the
+  message (Enter sends, Esc cancels); `p` and `x` show the port's refusal text where the original runs Prompt
+  Audit and tool details, and `Enter` opens the child's session in a new Windows Terminal tab when pig runs inside
+  one — a read-only snapshot copy (inspect_tab.go) — keeping the refusal otherwise) and, without a UI, the
   original's text: `Subagent fleet: N tracked`, `Foreground runs:`, `Recent runs:` with the session paths the port keeps
   (a port addition: the port runs children in the foreground), and the `Commands:` block.
 
 `subagent({ action: "status" })` lists the active runs; `{ action: "status", id }` shows one run's block and, with
 `view: "transcript"` (`index` picks the step of a chain), the child's live transcript while it runs (its session entries
-as the original's live view) and its result transcript tail once it settles. The inspector's Inspect panes and
-Prompt Audit are not ported; the detail pane shows the child's live transcript and the progress rows the port can fill
+as the original's live view) and its result transcript tail once it settles. The inspector's Prompt Audit is not
+ported (Enter's Windows Terminal tab is the port's Inspect — see above); the detail pane shows the child's live
+transcript and the progress rows the port can fill
 (current tool, turns, tools, tokens); rows it cannot fill are omitted.
 
 A session's fleet survives the process: every run-state transition is written to `<session dir>/<session id>.subagents.json`
@@ -185,7 +187,7 @@ the run's full progress record (the original's AgentProgress) in the result.
 
 **Not ported, and refused:** parallel runs, scripted workflows (`workflow`, `workflowScript`,
 `workflowScriptPath`) and the legacy `tasks`/`chain` inputs, council mode, worktree isolation, the fleet inspector's
-Inspect panes, Prompt Audit and tool details, the supervisor channel, the watchdog, missions, profiles,
+Prompt Audit and tool details, the supervisor channel, the watchdog, missions, profiles,
 `agentOverrides` other than `model` and `thinking`, `.chain.json` chains, `bg_wait`, the management actions other than
 `list`, `get`, `status`, `stop`, `interrupt`, `resume` and `steer`. The tool honors `agent`, `task`, `agentScope`, `cwd`, `model`,
 `timeoutMs`, `maxRuntimeMs`, `checkpointBeforeDeadlineMs` and `output` (the run's deadline, its pre-deadline checkpoint

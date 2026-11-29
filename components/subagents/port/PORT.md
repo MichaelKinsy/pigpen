@@ -37,8 +37,15 @@ takes what can be checked against the original by running it, and one execution 
   and the inspector TUI itself: the original's `SubagentFleetComponent` (its `src/tui/fleet.ts` frame, roster, detail pane,
   footer and keys) as a `sdk.RemoteComponent` over `Context.Custom`, the same `ui.custom()` overlay the original mounts
   (`anchor: center, width: 95%, minWidth: 60, maxHeight: 85%, margin: 1`).
-  Adaptations: steer, stop, Inspect, Prompt Audit and tool details are refused with the port's message where the original
-  runs them; the detail pane shows the original's live transcript events (read from the child's session entries) and its
+  Adaptations: Prompt Audit and tool details are refused with the port's message where the original runs them;
+  Enter/H (the original's Inspect) opens the selected child's session in a new Windows Terminal tab when pig runs
+  inside Windows Terminal (`wt -w 0 new-tab` runs `pig --session <copy>` in the run's cwd): the transcript is
+  snapshotted to a named temp `.jsonl` — the original is only read, and a torn tail a live child may have left is
+  trimmed — and the copy is held open so the tab can read it but never write it, keeping the inspection read-only;
+  `wt.exe` is located by the extension itself (PATH, then the WindowsApps execution alias, then the installed
+  package through the AppX registry) and launched by full path, and `wt -w 0 new-tab` runs `pig --session <copy>`
+  in the run's cwd; the copies are removed when the session shuts down, and outside Windows Terminal (or without a
+  persisted child session) Enter keeps the original's refusal text; the detail pane shows the original's live transcript events (read from the child's session entries) and its
   live progress rows (current tool, turns, tools, tokens) over them, with the original's collapsed tool form — without its
   markdown renderer or the expand key — and a child that keeps no transcript shows the port's remembered status and result
   transcript tail instead; rows the port cannot fill (token accounting a message never reports) are omitted, never

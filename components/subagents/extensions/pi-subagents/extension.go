@@ -231,6 +231,7 @@ func Extension() *sdk.Extension {
 		closeSessionLink()
 		setCompletionSender(nil)
 		setQuestionSender(nil)
+		closeInspectTempFiles() // the inspect snapshots' blocking handles close, then the copies are removed
 		fleet.setSink(nil)
 		_ = ctx.SetWidget(asyncWidget, nil)
 		return nil, nil
