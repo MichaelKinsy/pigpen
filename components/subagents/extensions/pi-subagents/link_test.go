@@ -17,6 +17,7 @@ import (
 // setTempDir points every platform's temp lookup at dir: os.TempDir reads TMPDIR on Unix, TMP/TEMP on Windows.
 func setTempDir(t *testing.T, dir string) {
 	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", "")
 	t.Setenv("TMPDIR", dir)
 	t.Setenv("TMP", dir)
 	t.Setenv("TEMP", dir)
@@ -53,7 +54,8 @@ func TestParentLinkPathFitsTheSocketLimit(t *testing.T) {
 		t.Run(fmt.Sprintf("temp-%d", want), func(t *testing.T) {
 			dir := padTemp(t, want)
 			setTempDir(t, dir)
-			room := linkPathLimit() - len(dir) - 1
+			linkDir := parentLinkDir()
+			room := linkPathLimit() - len(linkDir) - 1
 			for name, id := range ids {
 				t.Run(name, func(t *testing.T) {
 					path, err := parentLinkPath(id)
@@ -103,8 +105,8 @@ func TestParentLinkPathIsTheSameAtBothEnds(t *testing.T) {
 	if first == other {
 		t.Fatalf("two sessions share the socket path %q", first)
 	}
-	if !strings.HasPrefix(first, filepath.Clean(os.TempDir())) {
-		t.Fatalf("the socket does not live under the temp directory: %q", first)
+	if !strings.HasPrefix(first, parentLinkDir()) {
+		t.Fatalf("the socket does not live under the parent link directory: %q (dir %q)", first, parentLinkDir())
 	}
 }
 
@@ -125,6 +127,59 @@ func TestSessionLinkFailuresAreReported(t *testing.T) {
 		err := sendToChild("child-1", map[string]any{"op": "ping"})
 		if err == nil || !strings.Contains(err.Error(), "too deep") {
 			t.Fatalf("the link failure never reached the caller: %v", err)
+		}
+	})
+}
+
+func TestParentLinkDirVerification(t *testing.T) {
+	if filepath.Separator == '\\' {
+		t.Skip("Unix permission and symlink directory checks")
+	}
+	t.Run("prefers XDG_RUNTIME_DIR when set", func(t *testing.T) {
+		rt := t.TempDir()
+		if err := os.Chmod(rt, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XDG_RUNTIME_DIR", rt)
+		p, err := parentLinkPath("sess-xdg")
+		if err != nil {
+			t.Fatalf("parentLinkPath: %v", err)
+		}
+		if filepath.Dir(p) != filepath.Clean(rt) {
+			t.Fatalf("got dir %q, want %q", filepath.Dir(p), filepath.Clean(rt))
+		}
+		l, err := listenParentLink("sess-xdg")
+		if err != nil {
+			t.Fatalf("listenParentLink: %v", err)
+		}
+		l.close()
+	})
+	t.Run("refuses group or world accessible dir", func(t *testing.T) {
+		rt := t.TempDir()
+		if err := os.Chmod(rt, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XDG_RUNTIME_DIR", rt)
+		if _, err := listenParentLink("sess-unsafe"); err == nil || !strings.Contains(err.Error(), "unsafe mode") {
+			t.Fatalf("expected unsafe mode error, got %v", err)
+		}
+		if err := ensureParentLinkDir(rt, false); err == nil || !strings.Contains(err.Error(), "unsafe mode") {
+			t.Fatalf("expected dialer check to refuse unsafe mode, got %v", err)
+		}
+	})
+	t.Run("refuses symlink dir", func(t *testing.T) {
+		base := t.TempDir()
+		target := filepath.Join(base, "real")
+		if err := os.Mkdir(target, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		sym := filepath.Join(base, "link")
+		if err := os.Symlink(target, sym); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XDG_RUNTIME_DIR", sym)
+		if _, err := listenParentLink("sess-sym"); err == nil || !strings.Contains(err.Error(), "not a real directory") {
+			t.Fatalf("expected symlink refusal, got %v", err)
 		}
 	})
 }

@@ -37,7 +37,7 @@ func parentLinkPath(sessionID string) (string, error) {
 	if sessionID == "" {
 		return "", errors.New("a parent link socket needs a session id")
 	}
-	dir := filepath.Clean(os.TempDir())
+	dir := parentLinkDir()
 	digest := sha256.Sum256([]byte(linkSocketSalt + sessionID))
 	hash := hex.EncodeToString(digest[:])
 	name := "p" + hash[:16] + ".sock" // the readable form (22 bytes) while there is room for it
@@ -88,6 +88,9 @@ type parentLink struct {
 func listenParentLink(sessionID string) (*parentLink, error) {
 	path, err := parentLinkPath(sessionID)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureParentLinkDir(filepath.Dir(path), true); err != nil {
 		return nil, err
 	}
 	os.Remove(path) // a stale socket of a crashed session with the same id
@@ -201,6 +204,9 @@ func serveParentLink(parentSession, ownSession string, apply func(op string, req
 	path, err := parentLinkPath(parentSession)
 	if err != nil {
 		return // a child with no reachable parent link simply has none (steering falls back to queued turns)
+	}
+	if err := ensureParentLinkDir(filepath.Dir(path), false); err != nil {
+		return // refuse to dial a socket outside a verified per-user 0700 directory
 	}
 	var conn net.Conn
 	for try := 0; try < 5 && conn == nil; try++ {
