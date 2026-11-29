@@ -4,6 +4,7 @@ package terminal
 
 import (
 	"os/exec"
+	"strconv"
 	"syscall"
 )
 
@@ -17,6 +18,7 @@ func killProcGroup(cmd *exec.Cmd) error {
 	if cmd == nil || cmd.Process == nil {
 		return nil
 	}
+	_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
 	return cmd.Process.Kill()
 }
 

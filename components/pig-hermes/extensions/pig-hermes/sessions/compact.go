@@ -35,12 +35,14 @@ func handleBeforeCompact(ctx sdk.Context, data map[string]any) (any, error) {
 		}
 	}
 
-	// Delegate to PiG's native compactor when merging a prior compaction summary or
-	// splitting an active turn so previousSummary and turnPrefixMessages are never dropped.
+	// Delegate to PiG's native compactor when customInstructions are provided,
+	// or when merging a prior compaction summary or splitting an active turn.
+	if ci, _ := data["customInstructions"].(string); strings.TrimSpace(ci) != "" {
+		return nil, nil
+	}
 	if extractPreviousSummary(data) != "" || extractIsSplitTurn(data) {
 		return nil, nil
 	}
-
 	rawMessages := extractMessagesToSummarize(data)
 	if len(rawMessages) == 0 {
 		// Delegate safely to PiG's native compactor when no message list was provided.

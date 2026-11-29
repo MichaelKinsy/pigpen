@@ -235,6 +235,9 @@ func fileURIToPath(rawURI string) string {
 func startLSPClient(ctx context.Context, root, bin string, args []string) (*lspClient, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = root
+	setProcGroup(cmd)
+	cmd.WaitDelay = 2 * time.Second
+	cmd.Cancel = func() error { return killProcGroup(cmd) }
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -275,10 +278,11 @@ func (c *lspClient) close() {
 	select {
 	case <-done:
 	case <-time.After(500 * time.Millisecond):
-		if c.cmd.Process != nil {
-			_ = c.cmd.Process.Kill()
+		_ = killProcGroup(c.cmd)
+		select {
+		case <-done:
+		case <-time.After(1 * time.Second):
 		}
-		<-done
 	}
 }
 
@@ -1131,7 +1135,16 @@ func (s *MaestroStore) List() ([]MaestroHandoff, error) {
 }
 
 // Dispatch executes a prepared handoff using an explicit local CLI command (or owner binary if found on PATH).
+// Dispatch executes the prepared handoff's executor command (with caller cancellation and process-group teardown).
 func (s *MaestroStore) Dispatch(id string, command []string, timeoutSec int) (MaestroHandoff, error) {
+	return s.DispatchWithContext(context.Background(), id, command, timeoutSec)
+}
+
+// DispatchWithContext executes the prepared handoff's executor command honoring parentCtx cancellation.
+func (s *MaestroStore) DispatchWithContext(parentCtx context.Context, id string, command []string, timeoutSec int) (MaestroHandoff, error) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
 	h, err := s.Get(id)
 	if err != nil {
 		return MaestroHandoff{}, err
@@ -1155,11 +1168,13 @@ func (s *MaestroStore) Dispatch(id string, command []string, timeoutSec int) (Ma
 		}
 		timeout = time.Duration(timeoutSec) * time.Second
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parentCtx, timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	setProcGroup(cmd)
 	cmd.WaitDelay = 2 * time.Second
+	cmd.Cancel = func() error { return killProcGroup(cmd) }
 	if strings.TrimSpace(h.Workdir) != "" {
 		cmd.Dir = h.Workdir
 	}
@@ -1363,7 +1378,18 @@ func registerMaestroTool(ext *sdk.Extension, store *MaestroStore) {
 				if id == "" {
 					return errorToolResult("handoff_id is required for dispatch"), nil
 				}
-				h, err := store.Dispatch(id, paramStringSlice(params, "command"), paramInt(params, "timeout_s", 0))
+				runCtx, cancelRun := context.WithCancel(context.Background())
+				if doneCh := ctx.Done(); doneCh != nil {
+					go func() {
+						select {
+						case <-doneCh:
+							cancelRun()
+						case <-runCtx.Done():
+						}
+					}()
+				}
+				h, err := store.DispatchWithContext(runCtx, id, paramStringSlice(params, "command"), paramInt(params, "timeout_s", 0))
+				cancelRun()
 				if err != nil {
 					return errorToolResult(err.Error()), nil
 				}

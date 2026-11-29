@@ -747,8 +747,12 @@ func (m *DelegateManager) runSingleTask(
 func buildChildSessionOptions(ctx sdk.Context, req delegation.SpawnRequest) sdk.CreateAgentSessionOptions {
 	opts := sdk.CreateAgentSessionOptions{
 		InMemory:      true,
+		NoTools:       "builtin",
 		ThinkingLevel: req.ThinkingLevel,
 		ExcludeTools:  BlockedToolsList(),
+		Resources: sdk.ResourceOptions{
+			AdditionalExtensionPaths: fusedChildExtensionPaths(ctx),
+		},
 	}
 	if len(req.Toolsets) > 0 {
 		opts.Tools = FilterAllowedTools(req.Toolsets)
@@ -765,6 +769,23 @@ func buildChildSessionOptions(ctx sdk.Context, req delegation.SpawnRequest) sdk.
 		opts.Model = modelObj
 	}
 	return opts
+}
+
+// fusedChildExtensionPaths returns the builtin:<member> paths needed so a child
+// session inside a fused Piglet binary inherits pig-hermes (and oh-my-hermes
+// when present) tools and prompt hooks.
+func fusedChildExtensionPaths(ctx sdk.Context) []string {
+	paths := []string{"builtin:pig-hermes"}
+	defer func() { _ = recover() }()
+	if all, err := ctx.GetAllTools(); err == nil {
+		for _, t := range all {
+			if strings.HasPrefix(t.Name, "omh_") {
+				paths = append(paths, "builtin:oh-my-hermes")
+				break
+			}
+		}
+	}
+	return paths
 }
 
 func resolveParentModelObject(ctx sdk.Context) (model any) {

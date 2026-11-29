@@ -1,0 +1,29 @@
+{
+  "name": "06-subdir-hints-and-execute-code",
+  "prompt": "Read nested/sub/code.py (verifying progressive subdirectory AGENTS.md hint injection) and run execute_code in Python to verify env scrubbing.",
+  "files": {
+    "nested/AGENTS.md": "NESTED_SUBDIR_HINT_ORACLE: always keep nested edits atomic.\n",
+    "nested/sub/code.py": "print('nested ok')\n"
+  },
+  "llm": [
+    {
+      "toolCalls": [
+        {"name": "read_file", "arguments": {"path": "nested/sub/code.py"}}
+      ]
+    },
+    {
+      "toolCalls": [
+        {"name": "execute_code", "arguments": {"language": "python", "code": "import os\nprint('API_KEY_LEAKED=' + str('OPENAI_API_KEY' in os.environ))\nprint('EXEC_ORACLE_OK=1')"}}
+      ]
+    },
+    {
+      "text": "Verified subdirectory hint injection and execute_code env scrubbing."
+    }
+  ],
+  "expectTools": ["read_file", "execute_code"],
+  "forbidTools": ["read", "write", "edit", "bash"],
+  "expectToolResults": [
+    {"tool": "read_file", "index": 0, "isError": false, "contains": ["nested ok", "NESTED_SUBDIR_HINT_ORACLE"]},
+    {"tool": "execute_code", "index": 0, "isError": false, "contains": ["API_KEY_LEAKED=False", "EXEC_ORACLE_OK=1"]}
+  ]
+}

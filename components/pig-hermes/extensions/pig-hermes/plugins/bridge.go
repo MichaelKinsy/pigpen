@@ -421,7 +421,7 @@ func (m *Manager) loadAndRegister(ext *sdk.Extension) {
 
 		// 1. Portable plugin: register MCP servers (if any) and expose bundled skills.
 		if info.Manifest.Portable {
-			registerPortableMCPServers(ext, info.Manifest, m.cfg)
+			registerPortableMCPServers(ext, info.Manifest, m.cfg, m.paths.Home)
 			registerPortableSkillsSection(ext, info.Manifest)
 			m.markLoaded(key, nil, nil, nil, nil, "")
 		}
@@ -629,11 +629,11 @@ func bindPluginHook(ext *sdk.Extension, w *Worker, hookDef wireHookDef) {
 			if json.Unmarshal(raw, &wrapper) == nil {
 				if m, ok := wrapper.Result.(map[string]any); ok {
 					action, _ := m["action"].(string)
+					reason, _ := m["message"].(string)
+					if reason == "" {
+						reason, _ = m["reason"].(string)
+					}
 					if strings.EqualFold(action, "block") {
-						reason, _ := m["message"].(string)
-						if reason == "" {
-							reason, _ = m["reason"].(string)
-						}
 						if reason == "" {
 							reason = "blocked by Hermes plugin pre_tool_call hook"
 						}
@@ -641,6 +641,24 @@ func bindPluginHook(ext *sdk.Extension, w *Worker, hookDef wireHookDef) {
 							"block":  true,
 							"reason": reason,
 						}, nil
+					}
+					if strings.EqualFold(action, "approve") {
+						if reason == "" {
+							reason = fmt.Sprintf("plugin requires approval for %s", toolName)
+						}
+						if !sctx.HasUI() {
+							return map[string]any{
+								"block":  true,
+								"reason": "approval required (no UI): " + reason,
+							}, nil
+						}
+						picked, ok, selErr := sctx.Select("Plugin approval required: "+reason, []string{"Allow once", "Deny"})
+						if selErr != nil || !ok || fmt.Sprint(picked) != "Allow once" {
+							return map[string]any{
+								"block":  true,
+								"reason": "denied by user: " + reason,
+							}, nil
+						}
 					}
 				}
 			}
@@ -784,9 +802,13 @@ func bindPluginPromptSection(ext *sdk.Extension, w *Worker, secName string, secD
 
 var validMCPNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-func registerPortableMCPServers(ext *sdk.Extension, m Manifest, cfg *config.Config) {
+func registerPortableMCPServers(ext *sdk.Extension, m Manifest, cfg *config.Config, hermesHome string) {
 	if ext == nil || len(m.MCPServers) == 0 {
 		return
+	}
+	dataDir := PluginDataDir(hermesHome, m.CanonicalKey(), true)
+	if dataDir != "" {
+		_ = os.MkdirAll(dataDir, 0o700)
 	}
 	names := make([]string, 0, len(m.MCPServers))
 	for name := range m.MCPServers {
@@ -846,8 +868,8 @@ func registerPortableMCPServers(ext *sdk.Extension, m Manifest, cfg *config.Conf
 			if _, exists := envCopy["PLUGIN_ROOT"]; !exists && m.Dir != "" {
 				envCopy["PLUGIN_ROOT"] = m.Dir
 			}
-			if _, exists := envCopy["PLUGIN_DATA"]; !exists && m.Dir != "" {
-				envCopy["PLUGIN_DATA"] = filepath.Join(m.Dir, ".data")
+			if _, exists := envCopy["PLUGIN_DATA"]; !exists && dataDir != "" {
+				envCopy["PLUGIN_DATA"] = dataDir
 			}
 			mcpCfg.Env = orderedStringsFromMap(envCopy)
 		} else {

@@ -35,7 +35,15 @@
       ]
     },
     {
-      "text": "Child subagent completed: README.md describes the Multi-agent delegation oracle workspace."
+      "toolCalls": [
+        {
+          "name": "read_file",
+          "arguments": {"path": "README.md"}
+        }
+      ]
+    },
+    {
+      "text": "Child subagent read README.md and completed: Multi-agent delegation oracle workspace."
     },
     {
       "toolCalls": [
@@ -56,7 +64,7 @@
   "forbidTools": ["read", "write", "edit", "bash"],
   "expectToolResults": [
     {"tool": "omh_dag", "index": 0, "isError": false, "contains": ["dag-live"]},
-    {"tool": "delegate_task", "index": 0, "isError": false, "contains": ["Child subagent completed"]},
+    {"tool": "delegate_task", "index": 0, "isError": false, "contains": ["Child subagent read README.md"]},
     {"tool": "omh_dag", "index": 1, "isError": false, "contains": ["\"status\": \"completed\""]}
   ]
 }

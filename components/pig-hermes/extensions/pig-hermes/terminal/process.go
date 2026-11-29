@@ -161,6 +161,7 @@ func (r *processRegistry) start(command, workdir string, env []string) (*managed
 		cmd.Env = env
 	}
 	setProcGroup(cmd)
+	cmd.WaitDelay = 2 * time.Second
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
