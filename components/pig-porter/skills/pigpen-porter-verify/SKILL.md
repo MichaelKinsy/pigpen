@@ -25,6 +25,8 @@ Use this workflow whenever porting a coding agent or interactive CLI/TUI to a Pi
    - `dropIn[]`: upstream read-only config/session coexistence + pig-wins precedence + malformed upstream tolerance.
    - `scenarios[]`: real-binary E2E scenarios for every new tool, mode, setting, and subagent/callback path.
    - `ternSuites[]`: live `tern serve` visual/DOM/keystroke checks (splash SVG opacity, composer ghost predictions + `Accept`/`N more`, `omp.tray` or native HUD, pickers).
+   - `ptySuites[]`: live POSIX PTY + 2D VT100 cell-grid interactive checks (truecolor/SGR, spatial row ordering like FloatBox strictly above composer, `TIOCSWINSZ`+`SIGWINCH` resize, clean exit).
+   - `diffSuites[]`: dual-lane side-by-side upstream-vs-port differential verification (shared tools, JSON schema compatibility, byte-identical workspace files, tool results, 0 port egress).
 3. **Disjoint Parallel Waves**: Fan out disjoint implementation slices with clear file ownership; skip builds/tests mid-flight.
 4. **Integrate & `-race` + Cross-OS `go vet`**: Run `gofmt`, `GOOS={darwin,linux,windows} go vet`, and `go test -race` across all touched packages.
 5. **Adversarial Review & Fix**: Audit security (SSRF, operator authority, symlink/lock safety), concurrency (file locks, goroutine/subprocess leaks), and UX regressions; fix every finding.
@@ -35,7 +37,7 @@ Use this workflow whenever porting a coding agent or interactive CLI/TUI to a Pi
 
 | CLI (`porter`) | PiG Tool | Purpose |
 |---|---|---|
-| `porter verify --suite <file> --bin <exe>` | `porter_verify` | Run full declarative suite (`dropIn` + `scenarios` + `ternSuites` + allowlist citation check) against a compiled Piglet binary. |
+| `porter verify --suite <file> --bin <exe>` | `porter_verify` | Run full declarative suite (`dropIn` + `scenarios` + `ternSuites` + `ptySuites` + `diffSuites` + allowlist citation check) against a compiled Piglet binary. |
 | `porter allowlist-check --file <file> --repo <dir>` | `porter_allowlist` | Validate allowlist schema, regexes, and `refFile`/`refTerms` citations (fail on dead refs). |
 | `porter pin --name <n> --version <v> --src <exe>` | `porter_pin` | Copy & SHA256-pin an upstream reference binary into `~/.local/share/pig-porter/refs/`. |
 | `porter refs` | `porter_pin` (`action: "list"`) | List and verify SHA256 integrity of pinned upstream binaries. |

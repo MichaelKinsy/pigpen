@@ -69,6 +69,7 @@ func DefaultDeps(ternBin string) runner.RunnerDeps {
 			return out, nil
 		},
 		NewTernDriver: tern.NewDriver,
+		ReapTagged:    sandbox.ReapTagged,
 		TernBin:       ternBin,
 	}
 }

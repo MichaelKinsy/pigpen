@@ -19,7 +19,7 @@ const (
 // E2E scenario, or Tern visual scenario.
 type CaseResult struct {
 	ID          string       `json:"id"`
-	Kind        string       `json:"kind"` // "dropin" | "e2e" | "tern" | "allowlist"
+	Kind        string       `json:"kind"` // "dropin" | "e2e" | "tern" | "pty" | "diff" | "allowlist"
 	Description string       `json:"description,omitempty"`
 	Status      CaseStatus   `json:"status"`
 	DurationMs  int64        `json:"durationMs"`
@@ -30,6 +30,7 @@ type CaseResult struct {
 	LeakedPIDs  []int        `json:"leakedPids,omitempty"`
 	SandboxDir  string       `json:"sandboxDir,omitempty"`
 	Shots       []string     `json:"shots,omitempty"`
+	DiffSummary string       `json:"diffSummary,omitempty"`
 }
 
 // SuiteReport summarizes an entire RunSuite execution.
@@ -117,7 +118,9 @@ func (r *SuiteReport) FormatMarkdown() string {
 				}
 			}
 		case StatusPass:
-			if len(c.Shots) > 0 {
+			if c.DiffSummary != "" {
+				detail = c.DiffSummary
+			} else if len(c.Shots) > 0 {
 				detail = fmt.Sprintf("%d shot(s)", len(c.Shots))
 			}
 		}

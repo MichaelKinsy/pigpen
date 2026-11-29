@@ -1,0 +1,364 @@
+{
+  "version": 1,
+  "name": "oh-my-hermes-pig-dogfood",
+  "agent": "oh-my-hermes-pig",
+  "binary": "/Users/kinsy/.local/bin/oh-my-hermes-pig",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "omh-hermes-readonly-dropin",
+      "description": "Reads ~/.hermes/SOUL.md + ~/.hermes/config.yaml + ~/.omh/config.json read-only without mutating any seeded upstream file.",
+      "upstreamFiles": {
+        ".hermes/config.yaml": "display:\n  skin: default\n",
+        ".hermes/SOUL.md": "OMH Inherited Hermes Identity.",
+        ".omh/routing/identities.json": "{\"version\":1,\"identities\":[]}\n"
+      },
+      "workspaceFiles": {
+        "demo.txt": "inherited hermes file\n"
+      },
+      "prompt": "Read demo.txt and verify inherited Hermes + OMH tools load without mutating ~/.hermes or ~/.omh.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read",
+              "name": "read_file",
+              "arguments": {
+                "path": "demo.txt"
+              }
+            },
+            {
+              "id": "call_route",
+              "name": "omh_delegate_route",
+              "arguments": {
+                "category": "deep"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OMH_DROPIN_READONLY_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read_file",
+          "write_file",
+          "patch",
+          "terminal",
+          "delegate_task",
+          "todo_list",
+          "omh_delegate_route",
+          "omh_dag",
+          "omh_team",
+          "omh_loop",
+          "omh_todo",
+          "omh_completion",
+          "omh_run_summary",
+          "omh_remember",
+          "omh_roles"
+        ],
+        "toolsAbsent": [
+          "read",
+          "write",
+          "edit",
+          "bash"
+        ],
+        "requestBodyContains": [
+          "OMH Inherited Hermes Identity."
+        ],
+        "toolResultContains": {
+          "call_read": "1|inherited hermes file",
+          "call_route": "deep"
+        },
+        "finalTextContains": [
+          "OMH_DROPIN_READONLY_OK"
+        ]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "omh-plan-stage-guard-and-interact",
+      "description": "Verifies omh_todo awaiting_acceptance blocks write_file and omh_interact returns chat_interaction/v1.",
+      "workspaceFiles": {
+        "README.md": "OMH plan stage enforcement test.\n"
+      },
+      "prompt": "Set plan_stage=awaiting_acceptance, verify write_file is blocked, and call omh_interact.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_plan",
+              "name": "omh_todo",
+              "arguments": {
+                "action": "set",
+                "title": "Enforcement Plan",
+                "plan_stage": "awaiting_acceptance",
+                "items": [
+                  {
+                    "id": "p1",
+                    "content": "Review plan before writing",
+                    "status": "in_progress"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_blocked_write",
+              "name": "write_file",
+              "arguments": {
+                "path": "blocked.txt",
+                "content": "must not be written"
+              }
+            },
+            {
+              "id": "call_interact",
+              "name": "omh_interact",
+              "arguments": {
+                "message": "profile memory benchmark latency",
+                "source": "hermes",
+                "mode": "route"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OMH_PLAN_STAGE_GUARD_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_plan": "awaiting_acceptance",
+          "call_blocked_write": "awaiting_acceptance",
+          "call_interact": "chat_interaction/v1"
+        },
+        "toolResultIsError": {
+          "call_plan": false,
+          "call_blocked_write": true,
+          "call_interact": false
+        },
+        "filesAbsent": [
+          "blocked.txt"
+        ],
+        "finalTextContains": [
+          "OMH_PLAN_STAGE_GUARD_OK"
+        ]
+      }
+    },
+    {
+      "id": "omh-delegate-subagent-and-dag-latch",
+      "description": "Creates a 1-node omh_dag, delegates work via delegate_task with dag_run_id/dag_node_id, verifies child runs read_file and DAG auto-latches to completed.",
+      "workspaceFiles": {
+        "README.md": "OMH DAG delegation workspace fact 99.\n"
+      },
+      "prompt": "Create dag-live, delegate worker-1, and inspect dag-live to confirm auto-latching.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_dag_create",
+              "name": "omh_dag",
+              "arguments": {
+                "action": "create",
+                "run_id": "dag-live",
+                "name": "Live Delegate DAG",
+                "nodes": [
+                  {
+                    "id": "worker-1",
+                    "title": "Inspect README",
+                    "category": "quick"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_delegate",
+              "name": "delegate_task",
+              "arguments": {
+                "goal": "Read README.md and summarize it in one sentence.",
+                "task_id": "dag-live:worker-1",
+                "dag_run_id": "dag-live",
+                "dag_node_id": "worker-1",
+                "category": "quick"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_dag_get",
+              "name": "omh_dag",
+              "arguments": {
+                "action": "get",
+                "run_id": "dag-live"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OMH_DAG_LATCH_OK"
+        }
+      ],
+      "childTurns": [
+        {
+          "toolCalls": [
+            {
+              "id": "child_read_readme",
+              "name": "read_file",
+              "arguments": {
+                "path": "README.md"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Child subagent read README.md: OMH DAG delegation workspace fact 99."
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "childToolsPresent": [
+          "read_file"
+        ],
+        "toolResultContains": {
+          "call_dag_create": "dag-live",
+          "call_delegate": "Child subagent read README.md",
+          "call_dag_get": "\"status\": \"completed\""
+        },
+        "toolResultIsError": {
+          "call_dag_create": false,
+          "call_delegate": false,
+          "call_dag_get": false
+        },
+        "finalTextContains": [
+          "OMH_DAG_LATCH_OK"
+        ]
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "omh-tui-floatbox-resize-and-quit",
+      "description": "Drives real oh-my-hermes-pig inside a live 120x36 POSIX PTY + VT100 2D cell grid: verifies inherited Hermes FloatBox above ❯ /mo composer, live TIOCSWINSZ+SIGWINCH 90x28 resize, /status, and clean /quit exit.",
+      "rows": 36,
+      "cols": 120,
+      "extraArgs": [
+        "--offline"
+      ],
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-truecolor",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 550,
+          "minWaitMs": 800,
+          "caseInsensitive": true,
+          "containsAny": [
+            "hermes",
+            "omh",
+            "☤"
+          ],
+          "requireTrueColor": true,
+          "minSGRCount": 10,
+          "requireAlive": true
+        },
+        {
+          "name": "type-slash-mo",
+          "action": "type",
+          "text": "/mo"
+        },
+        {
+          "name": "assert-inherited-floatbox-above-composer",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "/model",
+            "╚"
+          ],
+          "contains": [
+            "╔",
+            "╚",
+            "/model",
+            "❯ /mo"
+          ],
+          "above": [
+            {
+              "upper": "╔",
+              "lower": "╚"
+            },
+            {
+              "upper": "╚",
+              "lower": "❯ /mo",
+              "useLastLower": true
+            }
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-floatbox",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "pause-after-esc",
+          "action": "sleep",
+          "ms": 150
+        },
+        {
+          "name": "clear-draft",
+          "action": "key",
+          "text": "Backspace",
+          "repeat": 3
+        },
+        {
+          "name": "resize-90x28-sigwinch",
+          "action": "resize",
+          "rows": 28,
+          "cols": 90
+        },
+        {
+          "name": "settle-after-resize",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "send-quit",
+          "action": "type",
+          "text": "/quit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    }
+  ]
+}

@@ -85,6 +85,8 @@ type RunnerDeps struct {
 	NewMockLLM      func(cfg MockLLMConfig) (MockLLM, error)
 	VerifyAllowlist AllowlistVerifier
 	NewTernDriver   TernDriverFactory
+	// ReapTagged optionally reaps lingering child processes carrying PORTER_RUN_TAG after PTY/Tern runs.
+	ReapTagged func(tag string) []int
 	// TernBin optionally overrides the `tern` executable path used for TernSuites.
 	TernBin string
 }

@@ -57,6 +57,8 @@ func cmdVerify(args []string) int {
 	binPath := fs.String("bin", "", "path to compiled Piglet binary (default $PORTER_BIN or suite.binary)")
 	only := fs.String("only", "", "comma-separated case filter (id or kind/id)")
 	skipTern := fs.Bool("skip-tern", false, "skip interactive Tern visual/DOM suites")
+	skipPTY := fs.Bool("skip-pty", false, "skip interactive PTY+VT100 cell-grid suites")
+	skipDiff := fs.Bool("skip-diff", false, "skip dual-lane upstream-vs-port diff suites")
 	keep := fs.Bool("keep", false, "preserve temporary sandbox directories on disk")
 	repoRoot := fs.String("repo", "", "repository root for allowlist ref checks")
 	ternBin := fs.String("tern-bin", "", "optional path to tern executable")
@@ -80,6 +82,8 @@ func cmdVerify(args []string) int {
 		Binary:   *binPath,
 		Only:     onlyList,
 		SkipTern: *skipTern,
+		SkipPTY:  *skipPTY,
+		SkipDiff: *skipDiff,
 		Keep:     *keep,
 		RepoRoot: *repoRoot,
 	}, *ternBin)

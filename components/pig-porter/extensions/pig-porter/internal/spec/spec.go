@@ -32,6 +32,10 @@ type Suite struct {
 	Scenarios []Scenario `json:"scenarios,omitempty"`
 	// TernSuites are interactive real-Tern (`tern serve`) visual + DOM + keystroke/action scenarios.
 	TernSuites []TernScenario `json:"ternSuites,omitempty"`
+	// PTYSuites are interactive POSIX PTY + VT100 2D cell-grid scenarios (keystrokes, SIGWINCH resize, spatial assertions).
+	PTYSuites []PTYScenario `json:"ptySuites,omitempty"`
+	// DiffSuites are dual-lane upstream-vs-port differential verification scenarios.
+	DiffSuites []DiffScenario `json:"diffSuites,omitempty"`
 	// AllowlistFile optionally points to a classified monotonic 0-stale allowlist JSON file.
 	AllowlistFile string `json:"allowlistFile,omitempty"`
 	// BaseDir is populated by LoadSuite with the directory containing the suite file.
@@ -225,6 +229,126 @@ type LayoutAssertion struct {
 	MaxOpacity   *float64 `json:"maxOpacity,omitempty"`
 	MinWidth     *float64 `json:"minWidth,omitempty"`
 	MinHeight    *float64 `json:"minHeight,omitempty"`
+}
+
+// PTYScenario drives a real Piglet binary inside a real POSIX pseudo-terminal
+// coupled with a 2D VT100/ANSI cell grid, supporting live keystrokes, TIOCSWINSZ +
+// SIGWINCH resizes, spatial row-ordering assertions, truecolor/SGR verification,
+// clean exit checks, 0-network egress, and 0 leaked PIDs.
+type PTYScenario struct {
+	ID             string            `json:"id"`
+	Description    string            `json:"description,omitempty"`
+	Rows           int               `json:"rows,omitempty"` // default 36
+	Cols           int               `json:"cols,omitempty"` // default 120
+	WorkspaceFiles map[string]string `json:"workspaceFiles,omitempty"`
+	HomeFiles      map[string]string `json:"homeFiles,omitempty"`
+	AgentFiles     map[string]string `json:"agentFiles,omitempty"`
+	ExtraArgs      []string          `json:"extraArgs,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	Turns          []TurnSpec        `json:"turns,omitempty"`
+	ChildTurns     []TurnSpec        `json:"childTurns,omitempty"`
+	TimeoutSec     int               `json:"timeoutSec,omitempty"`
+	Steps          []PTYStep         `json:"steps"`
+	// ExpectExitCode verifies the child's exit code if the steps close the process
+	// (e.g. via `/quit` or `Ctrl+C`); if nil, clean teardown is performed automatically.
+	ExpectExitCode   *int  `json:"expectExitCode,omitempty"`
+	RequireZeroNet   *bool `json:"requireZeroNet,omitempty"`
+	RequireZeroLeaks *bool `json:"requireZeroLeaks,omitempty"`
+}
+
+// PTYStep is one interactive action or VT100 grid assertion inside a PTYScenario.
+type PTYStep struct {
+	Name string `json:"name"`
+	// Action: "wait_settle" | "type" | "key" | "sleep" | "resize" | "assert_grid" | "wait_exit"
+	Action string `json:"action"`
+	// Text is used by "type", "key" (e.g. "Enter", "Esc", "Backspace", "Ctrl+C"), or "wait_settle".
+	Text string `json:"text,omitempty"`
+	// Repeat repeats a "key" action N times (default 1).
+	Repeat int `json:"repeat,omitempty"`
+	// Ms is used by "sleep" or as timeout for "wait_settle" / "wait_exit".
+	Ms int `json:"ms,omitempty"`
+	// SettleQuietMs and MinWaitMs tune "wait_settle" quiescence detection.
+	SettleQuietMs int `json:"settleQuietMs,omitempty"`
+	MinWaitMs     int `json:"minWaitMs,omitempty"`
+	// WaitFor lists substrings that "wait_settle" waits to see on the rendered VT100 grid.
+	WaitFor []string `json:"waitFor,omitempty"`
+	// Rows and Cols are used by "resize" (TIOCSWINSZ + SIGWINCH).
+	Rows int `json:"rows,omitempty"`
+	Cols int `json:"cols,omitempty"`
+	// GridAssertions run spatial/text/SGR checks against the current VT100 cell grid.
+	Contains         []string           `json:"contains,omitempty"`
+	ContainsAny      []string           `json:"containsAny,omitempty"`
+	NotContains      []string           `json:"notContains,omitempty"`
+	CaseInsensitive  bool               `json:"caseInsensitive,omitempty"`
+	Above            []PTYRowOrderCheck `json:"above,omitempty"`
+	RequireTrueColor bool               `json:"requireTrueColor,omitempty"`
+	MinSGRCount      int                `json:"minSGRCount,omitempty"`
+	RequireAlive     bool               `json:"requireAlive,omitempty"`
+}
+
+// PTYRowOrderCheck asserts that the row containing Upper renders strictly above
+// (smaller 0-based row index) the row containing Lower on the VT100 cell grid.
+type PTYRowOrderCheck struct {
+	Upper           string `json:"upper"`
+	Lower           string `json:"lower"`
+	CaseInsensitive bool   `json:"caseInsensitive,omitempty"`
+	// UseLastLower compares against FindLastRow(Lower) instead of FindRow(Lower).
+	UseLastLower bool `json:"useLastLower,omitempty"`
+}
+
+// DiffScenario executes an identical scripted conversation against BOTH a pinned
+// upstream binary (e.g. `hermes`, `omp`, `copilot`, `codex`, `claude`) and the
+// compiled Piglet port, comparing advertised tools, tool JSON schemas, workspace
+// files byte-for-byte, tool results, turn counts, and port 0-network hygiene.
+type DiffScenario struct {
+	ID             string            `json:"id"`
+	Description    string            `json:"description,omitempty"`
+	Protocol       string            `json:"protocol,omitempty"`
+	WorkspaceFiles map[string]string `json:"workspaceFiles,omitempty"`
+	Prompt         string            `json:"prompt"`
+	Turns          []TurnSpec        `json:"turns"`
+	ChildTurns     []TurnSpec        `json:"childTurns,omitempty"`
+	TimeoutSec     int               `json:"timeoutSec,omitempty"`
+
+	// Upstream configures how to launch the reference upstream binary.
+	// Supported templates in Upstream.Args, Upstream.Env, Upstream.HomeFiles, Upstream.WorkspaceFiles:
+	//   {{LLM_URL}}, {{HOME}}, {{WORK_DIR}}, {{TMP_DIR}}, {{PROXY_URL}}, {{PROMPT}}, {{MODEL_ID}}, {{API_KEY}}
+	Upstream DiffLaneSpec `json:"upstream"`
+	// Port optionally customizes the Piglet port lane (extra args, env, homeFiles).
+	Port DiffPortSpec `json:"port,omitempty"`
+
+	// SkipIfUpstreamMissing skips this diff case instead of failing when Upstream.Binary does not exist on disk.
+	SkipIfUpstreamMissing bool `json:"skipIfUpstreamMissing,omitempty"`
+
+	// Comparison policy.
+	ToolAliases                map[string]string `json:"toolAliases,omitempty"`
+	RequiredSharedTools        []string          `json:"requiredSharedTools,omitempty"`
+	IgnoreUpstreamOnlyTools    []string          `json:"ignoreUpstreamOnlyTools,omitempty"`
+	IgnorePortOnlyTools        []string          `json:"ignorePortOnlyTools,omitempty"`
+	CompareSchemas             bool              `json:"compareSchemas,omitempty"`
+	IgnoreSchemaTools          []string          `json:"ignoreSchemaTools,omitempty"`
+	CompareFiles               *bool             `json:"compareFiles,omitempty"`
+	IgnoreFilePaths            []string          `json:"ignoreFilePaths,omitempty"`
+	RequireSameTurnCount       bool              `json:"requireSameTurnCount,omitempty"`
+	RequirePortZeroNet         *bool             `json:"requirePortZeroNet,omitempty"`
+	PortToolResultContains     map[string]string `json:"portToolResultContains,omitempty"`
+	UpstreamToolResultContains map[string]string `json:"upstreamToolResultContains,omitempty"`
+}
+
+// DiffLaneSpec configures how to invoke the reference upstream binary inside its isolated sandbox.
+type DiffLaneSpec struct {
+	Binary         string            `json:"binary"`
+	Args           []string          `json:"args"`
+	Env            map[string]string `json:"env,omitempty"`
+	HomeFiles      map[string]string `json:"homeFiles,omitempty"`
+	WorkspaceFiles map[string]string `json:"workspaceFiles,omitempty"`
+}
+
+// DiffPortSpec holds optional Piglet-lane overrides inside a DiffScenario.
+type DiffPortSpec struct {
+	ExtraArgs []string          `json:"extraArgs,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+	HomeFiles map[string]string `json:"homeFiles,omitempty"`
 }
 
 // LoadSuite parses a JSON suite file and validates required fields.

@@ -22,6 +22,10 @@ type RunOptions struct {
 	Only []string
 	// SkipTern skips all TernSuites (recording them as skipped).
 	SkipTern bool
+	// SkipPTY skips all PTYSuites (recording them as skipped).
+	SkipPTY bool
+	// SkipDiff skips all DiffSuites (recording them as skipped).
+	SkipDiff bool
 	// Keep preserves sandbox directories on disk after the run for debugging.
 	Keep bool
 	// WorkRoot optionally overrides the root directory under which per-case sandboxes are created.
@@ -43,7 +47,7 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		Suite:  suite.Name,
 		Agent:  suite.Agent,
 		Binary: binary,
-		Cases:  make([]CaseResult, 0, len(suite.DropIn)+len(suite.Scenarios)+len(suite.TernSuites)),
+		Cases:  make([]CaseResult, 0, len(suite.DropIn)+len(suite.Scenarios)+len(suite.TernSuites)+len(suite.PTYSuites)+len(suite.DiffSuites)),
 	}
 
 	rootDir := opts.WorkRoot
@@ -129,6 +133,44 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 			continue
 		}
 		res := runTernScenario(ctx, rootDir, opts.Keep, binary, suite, ts, deps)
+		recordCase(report, res)
+	}
+
+	// 4. Interactive POSIX PTY + VT100 cell-grid scenarios.
+	for _, ps := range suite.PTYSuites {
+		if !matchesFilter("pty", ps.ID, filters) {
+			continue
+		}
+		if opts.SkipPTY {
+			recordCase(report, CaseResult{
+				ID:          ps.ID,
+				Kind:        "pty",
+				Description: ps.Description,
+				Status:      StatusSkip,
+				SkipReason:  "skipped via --skip-pty",
+			})
+			continue
+		}
+		res := runPTYScenario(ctx, rootDir, opts.Keep, binary, suite, ps, deps)
+		recordCase(report, res)
+	}
+
+	// 5. Dual-lane upstream-vs-port differential scenarios.
+	for _, ds := range suite.DiffSuites {
+		if !matchesFilter("diff", ds.ID, filters) {
+			continue
+		}
+		if opts.SkipDiff {
+			recordCase(report, CaseResult{
+				ID:          ds.ID,
+				Kind:        "diff",
+				Description: ds.Description,
+				Status:      StatusSkip,
+				SkipReason:  "skipped via --skip-diff",
+			})
+			continue
+		}
+		res := runDiffScenario(ctx, rootDir, opts.Keep, binary, suite, ds, deps)
 		recordCase(report, res)
 	}
 

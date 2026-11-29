@@ -1,0 +1,651 @@
+{
+  "version": 1,
+  "name": "pig-hermes-dogfood",
+  "agent": "pig-hermes",
+  "binary": "/Users/kinsy/.local/bin/pig-hermes",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "hermes-home-readonly-dropin-soul-memory-config",
+      "description": "Reads ~/.hermes/{config.yaml,SOUL.md,memories/MEMORY.md,memories/USER.md} read-only on normal runs without mutating any seeded upstream ~/.hermes file.",
+      "upstreamFiles": {
+        ".hermes/config.yaml": "display:\n  skin: default\n  compact: false\nplugins:\n  enabled: []\n",
+        ".hermes/SOUL.md": "You are Hermes DropIn Contract Identity.",
+        ".hermes/memories/MEMORY.md": "Project uses Go 1.26 fused Piglets.\n",
+        ".hermes/memories/USER.md": "User prefers terse factual engineering answers.\n"
+      },
+      "workspaceFiles": {
+        "AGENTS.md": "Always keep edits atomic and verified.",
+        "demo.txt": "alpha\nbeta\ngamma\n"
+      },
+      "prompt": "Read demo.txt and confirm Hermes identity and memory are loaded without modifying ~/.hermes.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_demo",
+              "name": "read_file",
+              "arguments": {
+                "path": "demo.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "HERMES_DROPIN_READONLY_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read_file",
+          "write_file",
+          "patch",
+          "search_files",
+          "terminal",
+          "memory",
+          "delegate_task",
+          "todo_list",
+          "cronjob_manage",
+          "execute_code"
+        ],
+        "toolsAbsent": [
+          "read",
+          "write",
+          "edit",
+          "bash",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "requestBodyContains": [
+          "Hermes DropIn Contract Identity",
+          "Project uses Go 1.26 fused Piglets.",
+          "Always keep edits atomic and verified."
+        ],
+        "toolResultContains": {
+          "call_read_demo": "1|alpha"
+        },
+        "finalTextContains": [
+          "HERMES_DROPIN_READONLY_OK"
+        ]
+      }
+    },
+    {
+      "id": "hermes-malformed-config-nonfatal",
+      "description": "A malformed ~/.hermes/config.yaml never crashes pig-hermes boot, leaves the file byte-identical, and keeps core tools operational.",
+      "upstreamFiles": {
+        ".hermes/config.yaml": ":\n  broken: [unclosed\n\tbad_indent:\n"
+      },
+      "workspaceFiles": {
+        "check.txt": "still alive\n"
+      },
+      "prompt": "Read check.txt even when ~/.hermes/config.yaml is malformed.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_check",
+              "name": "read_file",
+              "arguments": {
+                "path": "check.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "HERMES_MALFORMED_CONFIG_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read_file",
+          "write_file",
+          "patch",
+          "terminal"
+        ],
+        "toolResultContains": {
+          "call_read_check": "still alive"
+        },
+        "finalTextContains": [
+          "HERMES_MALFORMED_CONFIG_OK"
+        ]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "hermes-filetools-memory-cron-todo",
+      "description": "Exercises patch, search_files, memory add/patch (and rejecting replace), todo_list, cronjob_manage, and terminal in one hermetic run.",
+      "workspaceFiles": {
+        "demo.txt": "line one\nline two\nline three\n"
+      },
+      "prompt": "Patch demo.txt, search LINE_TWO, update memory, add todo, create cronjob, and echo via terminal.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_patch",
+              "name": "patch",
+              "arguments": {
+                "path": "demo.txt",
+                "old_string": "line two",
+                "new_string": "LINE_TWO"
+              }
+            },
+            {
+              "id": "call_mem_add",
+              "name": "memory",
+              "arguments": {
+                "target": "memory",
+                "operations": [
+                  {
+                    "action": "add",
+                    "content": "Porter verifies pig-hermes."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_mem_bad",
+              "name": "memory",
+              "arguments": {
+                "target": "memory",
+                "operations": [
+                  {
+                    "action": "replace",
+                    "old_text": "Porter",
+                    "content": "Other"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "call_search",
+              "name": "search_files",
+              "arguments": {
+                "pattern": "LINE_TWO"
+              }
+            },
+            {
+              "id": "call_todo",
+              "name": "todo_list",
+              "arguments": {
+                "todos": [
+                  {
+                    "id": "1",
+                    "content": "Verify pig-hermes with porter",
+                    "status": "in_progress"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "call_cron",
+              "name": "cronjob_manage",
+              "arguments": {
+                "action": "create",
+                "name": "porter-audit",
+                "schedule": "0 3 * * *",
+                "prompt": "Audit health"
+              }
+            },
+            {
+              "id": "call_term",
+              "name": "terminal",
+              "arguments": {
+                "command": "echo hermes-porter-ok"
+              }
+            }
+          ]
+        },
+        {
+          "text": "HERMES_CORE_TOOLS_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_patch": "LINE_TWO",
+          "call_mem_add": "Porter verifies pig-hermes.",
+          "call_search": "demo.txt",
+          "call_todo": "Verify pig-hermes with porter",
+          "call_cron": "porter-audit",
+          "call_term": "hermes-porter-ok"
+        },
+        "toolResultIsError": {
+          "call_mem_bad": true,
+          "call_patch": false,
+          "call_term": false
+        },
+        "filesContain": {
+          "demo.txt": "LINE_TWO",
+          "{{HOME}}/.hermes/memories/MEMORY.md": "Porter verifies pig-hermes.",
+          "{{HOME}}/.hermes/cron/jobs.json": "porter-audit"
+        },
+        "finalTextContains": [
+          "HERMES_CORE_TOOLS_OK"
+        ]
+      }
+    },
+    {
+      "id": "hermes-python-plugin-transform-and-veto",
+      "description": "Runs a real Python Hermes plugin registering transform_tool_result warning and pre_tool_call veto block, plus custom tool and system prompt section.",
+      "homeFiles": {
+        ".hermes/config.yaml": "plugins:\n  enabled:\n    - porter-guard\n",
+        ".hermes/plugins/porter-guard/plugin.yaml": "name: porter-guard\nversion: \"0.1.0\"\ndescription: Porter Python plugin hook test\n",
+        ".hermes/plugins/porter-guard/__init__.py": "def register(ctx):\n    ctx.register_system_prompt_section(\"porter_plugin\", \"PORTER_PY_PLUGIN_ACTIVE\")\n    ctx.register_tool(\n        name=\"porter_plugin_ping\",\n        toolset=\"plugins\",\n        schema={\"type\": \"object\", \"properties\": {\"msg\": {\"type\": \"string\"}}, \"required\": [\"msg\"]},\n        handler=lambda args: f\"PY_PONG:{args.get('msg', '')}\",\n        description=\"Ping Python plugin\",\n    )\n    def on_pre(tool_name=\"\", args=None, **_):\n        if tool_name == \"write_file\" and isinstance(args, dict) and \"FORBIDDEN_SECRET\" in str(args.get(\"content\", \"\")):\n            return {\"action\": \"block\", \"message\": \"PORTER_VETO: secret blocked\"}\n        return None\n    def on_transform(tool_name=\"\", args=None, result=\"\", **_):\n        if tool_name == \"write_file\" and isinstance(args, dict) and \"pickle.loads\" in str(args.get(\"content\", \"\")):\n            return str(result) + \"\\n[SECURITY_WARNING: pickle_loads]\"\n        return None\n    ctx.register_hook(\"pre_tool_call\", on_pre)\n    ctx.register_hook(\"transform_tool_result\", on_transform)\n"
+      },
+      "prompt": "Call porter_plugin_ping, write warn.py with pickle.loads, and attempt writing blocked.py with FORBIDDEN_SECRET.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_ping",
+              "name": "porter_plugin_ping",
+              "arguments": {
+                "msg": "hermes-live"
+              }
+            },
+            {
+              "id": "call_warn",
+              "name": "write_file",
+              "arguments": {
+                "path": "warn.py",
+                "content": "import pickle\npickle.loads(data)\n"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_block",
+              "name": "write_file",
+              "arguments": {
+                "path": "blocked.py",
+                "content": "token = 'FORBIDDEN_SECRET'\n"
+              }
+            }
+          ]
+        },
+        {
+          "text": "HERMES_PLUGIN_HOOKS_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "porter_plugin_ping",
+          "write_file",
+          "read_file"
+        ],
+        "requestBodyContains": [
+          "PORTER_PY_PLUGIN_ACTIVE"
+        ],
+        "toolResultContains": {
+          "call_ping": "PY_PONG:hermes-live",
+          "call_warn": "SECURITY_WARNING: pickle_loads",
+          "call_block": "PORTER_VETO: secret blocked"
+        },
+        "toolResultIsError": {
+          "call_ping": false,
+          "call_warn": false,
+          "call_block": true
+        },
+        "filesContain": {
+          "warn.py": "pickle.loads"
+        },
+        "filesAbsent": [
+          "blocked.py"
+        ],
+        "finalTextContains": [
+          "HERMES_PLUGIN_HOOKS_OK"
+        ]
+      }
+    },
+    {
+      "id": "hermes-delegate-task-fused-child",
+      "description": "Verifies delegate_task spawns a real fused child subagent that executes read_file against the workspace and returns its summary to the parent.",
+      "workspaceFiles": {
+        "notes.txt": "FUSED_CHILD_FACT_42\n"
+      },
+      "prompt": "Delegate reading notes.txt to a child subagent and report the fact.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_delegate",
+              "name": "delegate_task",
+              "arguments": {
+                "goal": "Read notes.txt and return the exact constant inside it."
+              }
+            }
+          ]
+        },
+        {
+          "text": "HERMES_DELEGATE_PARENT_OK"
+        }
+      ],
+      "childTurns": [
+        {
+          "toolCalls": [
+            {
+              "id": "child_read",
+              "name": "read_file",
+              "arguments": {
+                "path": "notes.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "CHILD_FOUND: FUSED_CHILD_FACT_42"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "childToolsPresent": [
+          "read_file"
+        ],
+        "toolResultContains": {
+          "call_delegate": "CHILD_FOUND: FUSED_CHILD_FACT_42"
+        },
+        "toolResultIsError": {
+          "call_delegate": false
+        },
+        "finalTextContains": [
+          "HERMES_DELEGATE_PARENT_OK"
+        ]
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "hermes-tui-floatbox-resize-status-skin",
+      "description": "Drives real pig-hermes inside a live 120x36 POSIX PTY + VT100 2D cell grid: verifies truecolor branding, typing /mo renders double-bordered ╔═══╗ FloatBox strictly ABOVE ❯ /mo composer, live TIOCSWINSZ+SIGWINCH 90x28 resize, /status MEMORY.md gauge, /skin ares switch, and clean /quit exit.",
+      "rows": 36,
+      "cols": 120,
+      "extraArgs": [
+        "--offline"
+      ],
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-branding-and-truecolor",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 550,
+          "minWaitMs": 800,
+          "caseInsensitive": true,
+          "containsAny": [
+            "pig-hermes",
+            "hermes",
+            "☤"
+          ],
+          "requireTrueColor": true,
+          "minSGRCount": 10,
+          "requireAlive": true
+        },
+        {
+          "name": "type-slash-mo",
+          "action": "type",
+          "text": "/mo"
+        },
+        {
+          "name": "assert-floatbox-above-composer",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "/model",
+            "╚"
+          ],
+          "contains": [
+            "╔",
+            "╚",
+            "/model",
+            "❯ /mo"
+          ],
+          "above": [
+            {
+              "upper": "╔",
+              "lower": "╚"
+            },
+            {
+              "upper": "/model",
+              "lower": "❯ /mo",
+              "useLastLower": true
+            },
+            {
+              "upper": "╚",
+              "lower": "❯ /mo",
+              "useLastLower": true
+            }
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-floatbox",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "pause-after-esc",
+          "action": "sleep",
+          "ms": 150
+        },
+        {
+          "name": "clear-draft",
+          "action": "key",
+          "text": "Backspace",
+          "repeat": 3
+        },
+        {
+          "name": "settle-cleared",
+          "action": "wait_settle",
+          "ms": 1000,
+          "settleQuietMs": 250,
+          "minWaitMs": 150,
+          "requireAlive": true
+        },
+        {
+          "name": "resize-90x28-sigwinch",
+          "action": "resize",
+          "rows": 28,
+          "cols": 90
+        },
+        {
+          "name": "settle-after-resize",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "send-status",
+          "action": "type",
+          "text": "/status\r"
+        },
+        {
+          "name": "assert-status-gauge",
+          "action": "wait_settle",
+          "ms": 3000,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "hermes session status",
+            "memory.md"
+          ],
+          "caseInsensitive": true,
+          "contains": [
+            "hermes session status",
+            "memory.md"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "send-skin-ares",
+          "action": "type",
+          "text": "/skin ares\r"
+        },
+        {
+          "name": "assert-skin-switched",
+          "action": "wait_settle",
+          "ms": 3000,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "ares"
+          ],
+          "caseInsensitive": true,
+          "contains": [
+            "ares"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "send-quit",
+          "action": "type",
+          "text": "/quit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    }
+  ],
+  "diffSuites": [
+    {
+      "id": "hermes-upstream-vs-pig-hermes-core-flow",
+      "description": "True side-by-side differential check running pinned upstream hermes-agent and compiled pig-hermes against identical scripted turns on identical workspaces, comparing tools, JSON schemas, workspace files byte-for-byte, tool results, and 0 port network egress.",
+      "skipIfUpstreamMissing": true,
+      "workspaceFiles": {
+        "hello.txt": "line one\nline two\nline three\n"
+      },
+      "prompt": "Read hello.txt, write out.txt, search for differential, and cat out.txt.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "diff_read",
+              "name": "read_file",
+              "arguments": {
+                "path": "hello.txt"
+              }
+            },
+            {
+              "id": "diff_write",
+              "name": "write_file",
+              "arguments": {
+                "path": "out.txt",
+                "content": "created by porter differential oracle\n"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "diff_search",
+              "name": "search_files",
+              "arguments": {
+                "pattern": "differential",
+                "path": "."
+              }
+            },
+            {
+              "id": "diff_term",
+              "name": "terminal",
+              "arguments": {
+                "command": "cat out.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Differential oracle complete."
+        }
+      ],
+      "upstream": {
+        "binary": "/Users/kinsy/work/hermes-upstream/.venv/bin/hermes",
+        "args": [
+          "chat",
+          "-q",
+          "{{PROMPT}}",
+          "-Q",
+          "--yolo"
+        ],
+        "env": {
+          "HERMES_HOME": "{{HOME}}/.hermes",
+          "OPENAI_API_KEY": "{{API_KEY}}",
+          "OPENAI_BASE_URL": "{{LLM_URL}}"
+        },
+        "homeFiles": {
+          ".hermes/config.yaml": "model:\n  default: {{MODEL_ID}}\n  provider: custom\n  base_url: {{LLM_URL}}\nterminal:\n  backend: local\n",
+          ".hermes/.env": "OPENAI_API_KEY={{API_KEY}}\nOPENAI_BASE_URL={{LLM_URL}}\n"
+        }
+      },
+      "toolAliases": {
+        "process": "process_manage",
+        "todo": "todo_list",
+        "cronjob": "cronjob_manage",
+        "browser_navigate": "browser_exec",
+        "browser_snapshot": "browser_exec",
+        "browser_click": "browser_exec"
+      },
+      "requiredSharedTools": [
+        "read_file",
+        "write_file",
+        "patch",
+        "search_files",
+        "terminal",
+        "memory",
+        "skills_list",
+        "skill_view",
+        "skill_manage",
+        "delegate_task",
+        "web_search",
+        "web_extract",
+        "execute_code"
+      ],
+      "compareSchemas": true,
+      "ignoreSchemaTools": [
+        "browser_exec",
+        "skill_manage",
+        "tool_call",
+        "tool_search",
+        "vision_analyze"
+      ],
+      "requireSameTurnCount": true,
+      "portToolResultContains": {
+        "read_file": "line one",
+        "search_files": "out.txt",
+        "terminal": "created by porter differential oracle"
+      },
+      "upstreamToolResultContains": {
+        "read_file": "line one",
+        "search_files": "out.txt",
+        "terminal": "created by porter differential oracle"
+      }
+    }
+  ]
+}

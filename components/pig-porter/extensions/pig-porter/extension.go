@@ -21,15 +21,17 @@ func Extension() *sdk.Extension {
 	e := sdk.New("pig-porter")
 
 	e.Tool("porter_verify",
-		"Run a declarative pig-porter verification suite (read-only upstream drop-in coexistence contracts, real-binary E2E scenarios over deterministic OpenAI/Anthropic mock LLM + refusing proxy, interactive Tern visual/DOM/keystroke checks, and allowlist citation verification) against a compiled Piglet binary.",
+		"Run a declarative pig-porter verification suite (read-only upstream drop-in coexistence contracts, real-binary E2E scenarios over deterministic OpenAI/Anthropic mock LLM + refusing proxy, interactive Tern visual/DOM/keystroke checks, interactive PTY+VT100 cell-grid scenarios, dual-lane upstream-vs-port differential suites, and allowlist citation verification) against a compiled Piglet binary.",
 		sdk.Schema{
 			"type":     "object",
 			"required": []any{"suite"},
 			"properties": map[string]any{
-				"suite":    map[string]any{"type": "string", "description": "Path to the pig-porter JSON suite file (e.g. suites/oh-my-pig.json)"},
+				"suite":    map[string]any{"type": "string", "description": "Path to the pig-porter JSON suite file (e.g. suites/oh-my-pig.json, suites/pig-hermes.json)"},
 				"bin":      map[string]any{"type": "string", "description": "Path to the compiled Piglet binary (defaults to PORTER_BIN or suite.binary)"},
-				"only":     map[string]any{"type": "string", "description": "Optional comma-separated filter matching case IDs or kind/id (e.g. dropin/,tern/)"},
+				"only":     map[string]any{"type": "string", "description": "Optional comma-separated filter matching case IDs or kind/id (e.g. dropin/,pty/,diff/,tern/)"},
 				"skipTern": map[string]any{"type": "boolean", "description": "Skip interactive Tern suites"},
+				"skipPty":  map[string]any{"type": "boolean", "description": "Skip interactive PTY+VT100 suites"},
+				"skipDiff": map[string]any{"type": "boolean", "description": "Skip dual-lane upstream-vs-port diff suites"},
 				"keep":     map[string]any{"type": "boolean", "description": "Keep temporary sandbox directories on disk after run"},
 				"repoRoot": map[string]any{"type": "string", "description": "Repository root for resolving allowlist refFile citations"},
 				"ternBin":  map[string]any{"type": "string", "description": "Optional path to tern executable"},
@@ -60,6 +62,8 @@ func Extension() *sdk.Extension {
 				Binary:   binPath,
 				Only:     only,
 				SkipTern: boolParam(params, "skipTern"),
+				SkipPTY:  boolParam(params, "skipPty"),
+				SkipDiff: boolParam(params, "skipDiff"),
 				Keep:     boolParam(params, "keep"),
 				RepoRoot: repoRoot,
 			}
