@@ -108,178 +108,181 @@ type Result struct {
 // OK reports whether Compare produced zero failures.
 func (r Result) OK() bool { return len(r.Failures) == 0 }
 
+// Typed wire structs avoid double-unmarshaling and untyped map[string]any
+// allocations during differential extraction.
+type rawLLMBody struct {
+	System   json.RawMessage `json:"system"`
+	Tools    []rawToolEntry  `json:"tools"`
+	Messages []rawMessage    `json:"messages"`
+}
+
+type rawToolEntry struct {
+	Name        string          `json:"name"`
+	InputSchema json.RawMessage `json:"input_schema"`
+	Parameters  json.RawMessage `json:"parameters"`
+	Function    *struct {
+		Name       string          `json:"name"`
+		Parameters json.RawMessage `json:"parameters"`
+	} `json:"function"`
+}
+
+type rawToolSchema struct {
+	Required   []string                 `json:"required"`
+	Properties map[string]rawSchemaProp `json:"properties"`
+}
+
+type rawSchemaProp struct {
+	Type  json.RawMessage `json:"type"`
+	AnyOf []rawSchemaProp `json:"anyOf"`
+}
+
+type rawMessage struct {
+	Role       string          `json:"role"`
+	Name       string          `json:"name"`
+	ToolCallID string          `json:"tool_call_id"`
+	Content    json.RawMessage `json:"content"`
+	ToolCalls  []struct {
+		ID       string `json:"id"`
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	} `json:"tool_calls"`
+}
+
+type rawContentBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   bool            `json:"is_error"`
+	Content   json.RawMessage `json:"content"`
+}
+
 // ExtractFromRawBodies parses OpenAI Chat Completions and Anthropic Messages
-// request bodies to extract advertised tool schemas, system prompt text, and
-// tool-result messages returned to the LLM across turns.
+// request bodies in a single typed JSON pass to extract advertised tool schemas,
+// system prompt text, and tool-result messages returned to the LLM across turns.
 func ExtractFromRawBodies(rawBodies []string) (map[string]ToolSchema, string, []ToolTurnResult) {
 	tools := make(map[string]ToolSchema)
-	var systemParts []string
-	var results []ToolTurnResult
+	var systemPrompt string
 	callIDToName := make(map[string]string)
+	parsedBodies := make([]rawLLMBody, 0, len(rawBodies))
 
 	for _, raw := range rawBodies {
 		if strings.TrimSpace(raw) == "" {
 			continue
 		}
-		var body map[string]any
+		var body rawLLMBody
 		if err := json.Unmarshal([]byte(raw), &body); err != nil {
 			continue
 		}
 
-		// 1. Extract tools (OpenAI: tools[].function.{name,parameters}; Anthropic: tools[].{name,input_schema}).
-		if rawTools, ok := body["tools"].([]any); ok {
-			for _, item := range rawTools {
-				tm, ok := item.(map[string]any)
-				if !ok {
-					continue
-				}
-				var name string
-				var schemaObj map[string]any
-				if fn, ok := tm["function"].(map[string]any); ok {
-					name, _ = fn["name"].(string)
-					schemaObj, _ = fn["parameters"].(map[string]any)
+		// 1. Extract tools (only unmarshal each tool's schema once per unique tool name).
+		for _, t := range body.Tools {
+			var name string
+			var schemaRaw json.RawMessage
+			if t.Function != nil {
+				name = t.Function.Name
+				schemaRaw = t.Function.Parameters
+			} else {
+				name = t.Name
+				if len(t.InputSchema) > 0 {
+					schemaRaw = t.InputSchema
 				} else {
-					name, _ = tm["name"].(string)
-					if s, ok := tm["input_schema"].(map[string]any); ok {
-						schemaObj = s
-					} else if s, ok := tm["parameters"].(map[string]any); ok {
-						schemaObj = s
-					}
-				}
-				if name == "" {
-					continue
-				}
-				if _, exists := tools[name]; !exists {
-					tools[name] = parseToolSchema(name, schemaObj)
+					schemaRaw = t.Parameters
 				}
 			}
-		}
-
-		// 2. Extract system prompt (Anthropic top-level `system` or OpenAI system/developer messages).
-		if sysStr, ok := body["system"].(string); ok && sysStr != "" && len(systemParts) == 0 {
-			systemParts = append(systemParts, sysStr)
-		} else if sysArr, ok := body["system"].([]any); ok && len(systemParts) == 0 {
-			var sb strings.Builder
-			for _, block := range sysArr {
-				if bm, ok := block.(map[string]any); ok {
-					if t, ok := bm["text"].(string); ok {
-						sb.WriteString(t)
-						sb.WriteByte('\n')
-					}
-				}
-			}
-			if sb.Len() > 0 {
-				systemParts = append(systemParts, sb.String())
-			}
-		}
-
-		// 3. Extract messages: assistant tool calls (to map call_id -> name) and tool results.
-		msgs, _ := body["messages"].([]any)
-		// Only record tool results from the final/latest request body snapshot to avoid duplicates,
-		// OR track seen call IDs across requests. Tracking seen call IDs handles both stateless and stateful traces cleanly.
-		for _, m := range msgs {
-			mm, ok := m.(map[string]any)
-			if !ok {
+			if name == "" {
 				continue
 			}
-			role, _ := mm["role"].(string)
-			switch role {
+			if _, exists := tools[name]; !exists {
+				tools[name] = parseTypedToolSchema(name, schemaRaw)
+			}
+		}
+
+		// 2. Extract system prompt once (Anthropic top-level `system` or OpenAI system/developer message).
+		if systemPrompt == "" && len(body.System) > 0 {
+			systemPrompt = extractRawContentText(body.System)
+		}
+
+		// 3. Map assistant tool_call / tool_use IDs -> tool names.
+		for i := range body.Messages {
+			m := &body.Messages[i]
+			switch m.Role {
 			case "system", "developer":
-				if len(systemParts) == 0 {
-					if txt := extractContentText(mm["content"]); txt != "" {
-						systemParts = append(systemParts, txt)
-					}
+				if systemPrompt == "" && len(m.Content) > 0 {
+					systemPrompt = extractRawContentText(m.Content)
 				}
 			case "assistant":
-				if tcs, ok := mm["tool_calls"].([]any); ok {
-					for _, tc := range tcs {
-						tcm, ok := tc.(map[string]any)
-						if !ok {
-							continue
-						}
-						id, _ := tcm["id"].(string)
-						if fn, ok := tcm["function"].(map[string]any); ok {
-							if nm, ok := fn["name"].(string); ok && id != "" {
-								callIDToName[id] = nm
-							}
-						}
+				for _, tc := range m.ToolCalls {
+					if tc.ID != "" && tc.Function.Name != "" {
+						callIDToName[tc.ID] = tc.Function.Name
 					}
 				}
-				if blocks, ok := mm["content"].([]any); ok {
-					for _, b := range blocks {
-						bm, ok := b.(map[string]any)
-						if !ok {
-							continue
-						}
-						if bm["type"] == "tool_use" {
-							id, _ := bm["id"].(string)
-							nm, _ := bm["name"].(string)
-							if id != "" && nm != "" {
-								callIDToName[id] = nm
+				if isJSONArray(m.Content) {
+					var blocks []rawContentBlock
+					if json.Unmarshal(m.Content, &blocks) == nil {
+						for _, b := range blocks {
+							if b.Type == "tool_use" && b.ID != "" && b.Name != "" {
+								callIDToName[b.ID] = b.Name
 							}
 						}
 					}
 				}
 			}
 		}
+
+		parsedBodies = append(parsedBodies, body)
 	}
 
-	// Second pass over the final request body (which contains the complete message history)
-	// to collect tool-result messages in exact execution order without duplicates.
+	// Collect tool-result messages from the already-parsed bodies (newest-first to avoid
+	// duplicates when full history is resent each turn, preserving execution order).
+	var results []ToolTurnResult
 	seen := make(map[string]struct{})
-	for i := len(rawBodies) - 1; i >= 0; i-- {
-		var body map[string]any
-		if err := json.Unmarshal([]byte(rawBodies[i]), &body); err != nil {
-			continue
-		}
-		msgs, _ := body["messages"].([]any)
+	for i := len(parsedBodies) - 1; i >= 0; i-- {
+		msgs := parsedBodies[i].Messages
 		var turnResults []ToolTurnResult
-		for _, m := range msgs {
-			mm, ok := m.(map[string]any)
-			if !ok {
-				continue
-			}
-			role, _ := mm["role"].(string)
-			if role == "tool" {
-				cid, _ := mm["tool_call_id"].(string)
-				name, _ := mm["name"].(string)
+		for j := range msgs {
+			m := &msgs[j]
+			if m.Role == "tool" {
+				cid := m.ToolCallID
+				name := m.Name
 				if name == "" {
 					name = callIDToName[cid]
 				}
-				key := cid + "|" + name
-				if _, dup := seen[key]; cid != "" && dup {
-					continue
-				}
 				if cid != "" {
+					key := cid + "|" + name
+					if _, dup := seen[key]; dup {
+						continue
+					}
 					seen[key] = struct{}{}
 				}
 				turnResults = append(turnResults, ToolTurnResult{
 					CallID:  cid,
 					Tool:    name,
-					Content: extractContentText(mm["content"]),
+					Content: extractRawContentText(m.Content),
 				})
-			} else if role == "user" {
-				if blocks, ok := mm["content"].([]any); ok {
+			} else if m.Role == "user" && isJSONArray(m.Content) {
+				var blocks []rawContentBlock
+				if json.Unmarshal(m.Content, &blocks) == nil {
 					for _, b := range blocks {
-						bm, ok := b.(map[string]any)
-						if !ok || bm["type"] != "tool_result" {
+						if b.Type != "tool_result" {
 							continue
 						}
-						cid, _ := bm["tool_use_id"].(string)
+						cid := b.ToolUseID
 						name := callIDToName[cid]
-						key := cid + "|" + name
-						if _, dup := seen[key]; cid != "" && dup {
-							continue
-						}
 						if cid != "" {
+							key := cid + "|" + name
+							if _, dup := seen[key]; dup {
+								continue
+							}
 							seen[key] = struct{}{}
 						}
-						isErr, _ := bm["is_error"].(bool)
 						turnResults = append(turnResults, ToolTurnResult{
 							CallID:  cid,
 							Tool:    name,
-							Content: extractContentText(bm["content"]),
-							IsError: isErr,
+							Content: extractRawContentText(b.Content),
+							IsError: b.IsError,
 						})
 					}
 				}
@@ -290,67 +293,90 @@ func ExtractFromRawBodies(rawBodies []string) (map[string]ToolSchema, string, []
 		}
 	}
 
-	return tools, strings.Join(systemParts, "\n"), results
+	return tools, systemPrompt, results
 }
 
-func parseToolSchema(name string, obj map[string]any) ToolSchema {
+func isJSONArray(raw json.RawMessage) bool {
+	for _, b := range raw {
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '[':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func parseTypedToolSchema(name string, raw json.RawMessage) ToolSchema {
 	ts := ToolSchema{
 		Name:       name,
 		Properties: make(map[string]string),
 	}
-	if obj == nil {
+	if len(raw) == 0 {
 		return ts
 	}
-	if reqs, ok := obj["required"].([]any); ok {
-		for _, r := range reqs {
-			if s, ok := r.(string); ok && s != "" {
-				ts.Required = append(ts.Required, s)
+	var obj rawToolSchema
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return ts
+	}
+	if len(obj.Required) > 0 {
+		req := make([]string, 0, len(obj.Required))
+		for _, r := range obj.Required {
+			if r != "" {
+				req = append(req, r)
 			}
 		}
-		sort.Strings(ts.Required)
+		sort.Strings(req)
+		ts.Required = req
 	}
-	if props, ok := obj["properties"].(map[string]any); ok {
-		for k, v := range props {
-			pm, _ := v.(map[string]any)
-			ts.Properties[k] = normalizeJSONType(pm)
+	if len(obj.Properties) > 0 {
+		ts.Properties = make(map[string]string, len(obj.Properties))
+		for k, prop := range obj.Properties {
+			ts.Properties[k] = normalizeTypedProp(prop)
 		}
 	}
 	return ts
 }
 
-func normalizeJSONType(prop map[string]any) string {
-	if prop == nil {
-		return "any"
-	}
-	if t, ok := prop["type"].(string); ok && t != "" {
-		if t == "integer" {
-			return "number"
-		}
-		return t
-	}
-	if arr, ok := prop["type"].([]any); ok {
-		var parts []string
-		for _, item := range arr {
-			if s, ok := item.(string); ok && s != "" && s != "null" {
-				if s == "integer" {
-					s = "number"
+func normalizeTypedProp(prop rawSchemaProp) string {
+	if len(prop.Type) > 0 {
+		if isJSONArray(prop.Type) {
+			var arr []string
+			if json.Unmarshal(prop.Type, &arr) == nil {
+				parts := make([]string, 0, len(arr))
+				for _, s := range arr {
+					if s == "" || s == "null" {
+						continue
+					}
+					if s == "integer" {
+						s = "number"
+					}
+					parts = append(parts, s)
 				}
-				parts = append(parts, s)
+				sort.Strings(parts)
+				if len(parts) > 0 {
+					return strings.Join(dedupStrings(parts), "|")
+				}
+			}
+		} else {
+			var s string
+			if json.Unmarshal(prop.Type, &s) == nil && s != "" {
+				if s == "integer" {
+					return "number"
+				}
+				return s
 			}
 		}
-		sort.Strings(parts)
-		if len(parts) > 0 {
-			return strings.Join(parts, "|")
-		}
 	}
-	if anyOf, ok := prop["anyOf"].([]any); ok {
-		var parts []string
-		for _, item := range anyOf {
-			if m, ok := item.(map[string]any); ok {
-				nt := normalizeJSONType(m)
-				if nt != "null" && nt != "any" {
-					parts = append(parts, nt)
-				}
+	if len(prop.AnyOf) > 0 {
+		parts := make([]string, 0, len(prop.AnyOf))
+		for _, sub := range prop.AnyOf {
+			nt := normalizeTypedProp(sub)
+			if nt != "null" && nt != "any" {
+				parts = append(parts, nt)
 			}
 		}
 		sort.Strings(parts)
@@ -361,25 +387,32 @@ func normalizeJSONType(prop map[string]any) string {
 	return "any"
 }
 
-func extractContentText(content any) string {
-	switch c := content.(type) {
-	case string:
-		return c
-	case []any:
-		var sb strings.Builder
-		for _, item := range c {
-			if m, ok := item.(map[string]any); ok {
-				if t, ok := m["text"].(string); ok {
-					sb.WriteString(t)
-				}
-			} else if s, ok := item.(string); ok {
-				sb.WriteString(s)
-			}
-		}
-		return sb.String()
-	default:
+func extractRawContentText(raw json.RawMessage) string {
+	if len(raw) == 0 {
 		return ""
 	}
+	if isJSONArray(raw) {
+		var blocks []rawContentBlock
+		if json.Unmarshal(raw, &blocks) == nil {
+			var sb strings.Builder
+			for _, b := range blocks {
+				if b.Text != "" {
+					sb.WriteString(b.Text)
+				}
+			}
+			return sb.String()
+		}
+		var strs []string
+		if json.Unmarshal(raw, &strs) == nil {
+			return strings.Join(strs, "")
+		}
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return ""
 }
 
 // Compare evaluates parity between upstream and port LaneCaptures under opts.

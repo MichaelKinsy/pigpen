@@ -340,18 +340,25 @@ func (d *Driver) Ctl(ctx context.Context, args ...string) (string, error) {
 }
 
 // WaitTSP polls `tsp.jsonl` until `needle` appears or `timeout` / `ctx` expires.
+// Uses os.Stat size gating to skip re-reading unchanged files and bytes.Contains
+// to avoid allocating a string copy of the full wire log on every poll.
 func (d *Driver) WaitTSP(ctx context.Context, needle string, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = 15 * time.Second
 	}
+	needleBytes := []byte(needle)
 	deadline := time.Now().Add(timeout)
-	ticker := time.NewTicker(75 * time.Millisecond)
+	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
 
+	var lastSize int64 = -1
 	for {
-		content, err := os.ReadFile(d.cfg.TSPPath)
-		if err == nil && strings.Contains(string(content), needle) {
-			return nil
+		if st, err := os.Stat(d.cfg.TSPPath); err == nil && st.Size() != lastSize {
+			lastSize = st.Size()
+			content, rerr := os.ReadFile(d.cfg.TSPPath)
+			if rerr == nil && bytes.Contains(content, needleBytes) {
+				return nil
+			}
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out after %s waiting for %q in %s", timeout, needle, d.cfg.TSPPath)

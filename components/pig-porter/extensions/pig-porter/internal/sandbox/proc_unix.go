@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -62,19 +63,24 @@ func FindTaggedPIDs(tag string) []int {
 	myPID := os.Getpid()
 	found := make(map[int]struct{})
 
+	var parents map[int]int
 	if st, err := os.Stat("/proc"); err == nil && st.IsDir() {
-		findTaggedPIDsProcFS(needle, myPID, found)
+		findTaggedPIDsProcFS([]byte(needle), myPID, found)
+		if len(found) == 0 {
+			return nil
+		}
+		parents = allProcessParents()
 	} else {
-		findTaggedPIDsPS(needle, myPID, found)
-	}
-
-	if len(found) == 0 {
-		return nil
+		// Single `ps` invocation captures pid, ppid, and environ together (eliminating
+		// a second `ps` fork/exec on macOS/BSD when descendants must be traversed).
+		parents = findTaggedPIDsAndParentsPS([]byte(needle), myPID, found)
+		if len(found) == 0 {
+			return nil
+		}
 	}
 
 	// Include live descendants (covers processes whose environ `ps eww` cannot read,
 	// e.g. SIP-protected binaries on macOS).
-	parents := allProcessParents()
 	changed := true
 	for changed {
 		changed = false
@@ -99,7 +105,7 @@ func FindTaggedPIDs(tag string) []int {
 	return pids
 }
 
-func findTaggedPIDsProcFS(needle string, myPID int, found map[int]struct{}) {
+func findTaggedPIDsProcFS(needle []byte, myPID int, found map[int]struct{}) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return
@@ -116,8 +122,21 @@ func findTaggedPIDsProcFS(needle string, myPID int, found map[int]struct{}) {
 		if err != nil {
 			continue
 		}
-		for _, item := range strings.Split(string(raw), "\x00") {
-			if item == needle {
+		// Exact NUL-delimited byte scan avoids allocating strings.Split slices per process.
+		if !bytes.Contains(raw, needle) {
+			continue
+		}
+		for len(raw) > 0 {
+			idx := bytes.IndexByte(raw, 0)
+			var item []byte
+			if idx < 0 {
+				item = raw
+				raw = nil
+			} else {
+				item = raw[:idx]
+				raw = raw[idx+1:]
+			}
+			if bytes.Equal(item, needle) {
 				found[pid] = struct{}{}
 				break
 			}
@@ -125,33 +144,64 @@ func findTaggedPIDsProcFS(needle string, myPID int, found map[int]struct{}) {
 	}
 }
 
-func findTaggedPIDsPS(needle string, myPID int, found map[int]struct{}) {
+func findTaggedPIDsAndParentsPS(needle []byte, myPID int, found map[int]struct{}) map[int]int {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ps", "eww", "-ax", "-o", "pid=,command=")
+	cmd := exec.CommandContext(ctx, "ps", "eww", "-ax", "-o", "pid=,ppid=,command=")
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.Output()
 	if err != nil && len(out) == 0 {
-		return
+		return nil
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if !strings.Contains(line, needle) {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil || pid <= 0 || pid == myPID {
-			continue
-		}
-		found[pid] = struct{}{}
+	// Fast-path: if needle does not appear anywhere in `ps` output, skip line/parent parsing completely.
+	if !bytes.Contains(out, needle) {
+		return nil
 	}
+	parents := make(map[int]int, 128)
+	for len(out) > 0 {
+		nl := bytes.IndexByte(out, '\n')
+		var line []byte
+		if nl < 0 {
+			line = out
+			out = nil
+		} else {
+			line = out[:nl]
+			out = out[nl+1:]
+		}
+		pid, rest, ok1 := parseLeadingInt(line)
+		if !ok1 || pid <= 0 {
+			continue
+		}
+		ppid, _, ok2 := parseLeadingInt(rest)
+		if ok2 {
+			parents[pid] = ppid
+		}
+		if pid != myPID && bytes.Contains(line, needle) {
+			found[pid] = struct{}{}
+		}
+	}
+	return parents
+}
+
+func parseLeadingInt(b []byte) (int, []byte, bool) {
+	i := 0
+	for i < len(b) && (b[i] == ' ' || b[i] == '\t') {
+		i++
+	}
+	start := i
+	val := 0
+	for i < len(b) && b[i] >= '0' && b[i] <= '9' {
+		val = val*10 + int(b[i]-'0')
+		i++
+	}
+	if i == start {
+		return 0, b[i:], false
+	}
+	return val, b[i:], true
 }
 
 func allProcessParents() map[int]int {
-	parents := make(map[int]int)
+	parents := make(map[int]int, 128)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ps", "-ax", "-o", "pid=,ppid=")
@@ -160,14 +210,19 @@ func allProcessParents() map[int]int {
 	if err != nil && len(out) == 0 {
 		return parents
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
+	for len(out) > 0 {
+		nl := bytes.IndexByte(out, '\n')
+		var line []byte
+		if nl < 0 {
+			line = out
+			out = nil
+		} else {
+			line = out[:nl]
+			out = out[nl+1:]
 		}
-		pid, err1 := strconv.Atoi(fields[0])
-		ppid, err2 := strconv.Atoi(fields[1])
-		if err1 == nil && err2 == nil && pid > 0 {
+		pid, rest, ok1 := parseLeadingInt(line)
+		ppid, _, ok2 := parseLeadingInt(rest)
+		if ok1 && ok2 && pid > 0 {
 			parents[pid] = ppid
 		}
 	}
