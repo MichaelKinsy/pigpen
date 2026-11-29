@@ -351,6 +351,80 @@
           "SUBAGENT_FLOW_OK"
         ]
       }
+    },
+    {
+      "id": "anthropic-messages-wire-roundtrip",
+      "description": "Proves pig-porter's loopback Anthropic Messages (/v1/messages) SSE/tool_use wire format end-to-end against compiled oh-my-pig (read + write + bash tool calls).",
+      "protocol": "anthropic",
+      "workspaceFiles": {
+        "input.txt": "ANTHROPIC_WIRE_FACT_77\n"
+      },
+      "prompt": "Read input.txt, write out.txt, and verify via bash.",
+      "turns": [
+        {
+          "thinking": "Planning Anthropic tool_use calls.",
+          "toolCalls": [
+            {
+              "id": "toolu_anth_read",
+              "name": "read",
+              "arguments": {
+                "i": "Reading input.txt",
+                "path": "input.txt"
+              }
+            },
+            {
+              "id": "toolu_anth_write",
+              "name": "write",
+              "arguments": {
+                "i": "Writing out.txt",
+                "path": "out.txt",
+                "content": "ANTHROPIC_OUT_OK\n"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "toolu_anth_bash",
+              "name": "bash",
+              "arguments": {
+                "i": "Echoing out.txt",
+                "command": "cat out.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "ANTHROPIC_MESSAGES_WIRE_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read",
+          "write",
+          "edit",
+          "bash",
+          "grep",
+          "glob"
+        ],
+        "toolResultContains": {
+          "toolu_anth_read": "ANTHROPIC_WIRE_FACT_77",
+          "toolu_anth_bash": "ANTHROPIC_OUT_OK"
+        },
+        "toolResultIsError": {
+          "toolu_anth_read": false,
+          "toolu_anth_write": false,
+          "toolu_anth_bash": false
+        },
+        "filesContain": {
+          "out.txt": "ANTHROPIC_OUT_OK"
+        },
+        "finalTextContains": [
+          "ANTHROPIC_MESSAGES_WIRE_OK"
+        ]
+      }
     }
   ],
   "ternSuites": [
@@ -518,6 +592,120 @@
           ]
         }
       ]
+    }
+  ],
+  "diffSuites": [
+    {
+      "id": "omp-upstream-vs-oh-my-pig-core-flow",
+      "description": "True side-by-side dual-lane differential check running live upstream omp and compiled oh-my-pig on identical workspaces and scripted read/write/grep/bash turns, comparing advertised core tools, JSON schemas, byte-identical workspace files, tool results, and 0 port egress.",
+      "skipIfUpstreamMissing": true,
+      "workspaceFiles": {
+        "hello.txt": "line one\nline two\nline three\n"
+      },
+      "prompt": "Read hello.txt, write out.txt, grep for porter-diff, and cat out.txt.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "omp_diff_read",
+              "name": "read",
+              "arguments": {
+                "i": "Reading hello.txt",
+                "path": "hello.txt"
+              }
+            },
+            {
+              "id": "omp_diff_write",
+              "name": "write",
+              "arguments": {
+                "i": "Writing out.txt",
+                "path": "out.txt",
+                "content": "created by porter-diff omp oracle\n"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "omp_diff_grep",
+              "name": "grep",
+              "arguments": {
+                "i": "Searching out.txt",
+                "pattern": "porter-diff",
+                "path": "."
+              }
+            },
+            {
+              "id": "omp_diff_bash",
+              "name": "bash",
+              "arguments": {
+                "i": "Catting out.txt",
+                "command": "cat out.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OMP_DIFF_COMPLETE"
+        }
+      ],
+      "upstream": {
+        "binary": "/Users/kinsy/.local/bin/omp",
+        "args": [
+          "-p",
+          "--mode",
+          "json",
+          "--model",
+          "porter/{{MODEL_ID}}",
+          "--offline",
+          "--no-extensions",
+          "--no-context-files",
+          "--no-title",
+          "--no-session",
+          "--no-rules",
+          "--no-skills",
+          "--auto-approve",
+          "{{PROMPT}}"
+        ],
+        "env": {
+          "PI_CODING_AGENT_DIR": "{{HOME}}/.omp/agent",
+          "PI_CODING_AGENT_SESSION_DIR": "{{HOME}}/.omp/agent/sessions",
+          "PI_CONFIG_DIR": ".omp",
+          "OMP_SKIP_SETUP": "1",
+          "PI_NO_TITLE": "1",
+          "PI_NOTIFICATIONS": "off",
+          "OTEL_SDK_DISABLED": "true"
+        },
+        "homeFiles": {
+          ".omp/agent/models.yml": "providers:\n  porter:\n    baseUrl: \"{{LLM_URL}}\"\n    apiKey: \"{{API_KEY}}\"\n    api: \"openai-completions\"\n    models:\n      - id: \"{{MODEL_ID}}\"\n        name: \"Porter 1\"\n        reasoning: false\n        input: [\"text\"]\n        cost:\n          input: 0\n          output: 0\n          cacheRead: 0\n          cacheWrite: 0\n        contextWindow: 128000\n        maxTokens: 4096\n",
+          ".omp/agent/config.yml": "checkForUpdates: false\nautoUpdate: false\ncomposer:\n  predictions: false\n"
+        }
+      },
+      "requiredSharedTools": [
+        "read",
+        "write",
+        "edit",
+        "bash",
+        "grep",
+        "glob",
+        "task",
+        "wait",
+        "todo",
+        "eval"
+      ],
+      "compareSchemas": true,
+      "requireSameTurnCount": true,
+      "portToolResultContains": {
+        "read": "line one",
+        "grep": "out.txt",
+        "bash": "created by porter-diff omp oracle"
+      },
+      "upstreamToolResultContains": {
+        "read": "line one",
+        "grep": "out.txt",
+        "bash": "created by porter-diff omp oracle"
+      }
     }
   ]
 }
