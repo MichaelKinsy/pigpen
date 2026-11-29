@@ -11,7 +11,6 @@
 package vt100
 
 import (
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -107,10 +106,13 @@ type Screen struct {
 	mainScrollB int
 
 	// Parser state (retained across Write calls so split escape sequences work).
-	state   parseState
-	csiBuf  strings.Builder
-	utf8Buf [4]byte
-	utf8Len int
+	// Fixed arrays eliminate all heap allocations during CSI/SGR parsing.
+	state     parseState
+	csiBuf    [256]byte
+	csiLen    int
+	csiParams [32]int
+	utf8Buf   [4]byte
+	utf8Len   int
 
 	metrics Metrics
 }
@@ -137,18 +139,24 @@ func blankCell(st Style) Cell {
 	return Cell{Rune: ' ', Style: st, Width: 1}
 }
 
-func makeRow(cols int) []Cell {
-	row := make([]Cell, cols)
+func clearRow(row []Cell) {
 	for i := range row {
 		row[i] = Cell{Rune: ' ', Width: 1}
 	}
+}
+
+func makeRow(cols int) []Cell {
+	row := make([]Cell, cols)
+	clearRow(row)
 	return row
 }
 
 func makeGrid(rows, cols int) [][]Cell {
+	backing := make([]Cell, rows*cols)
+	clearRow(backing)
 	g := make([][]Cell, rows)
 	for r := 0; r < rows; r++ {
-		g[r] = makeRow(cols)
+		g[r] = backing[r*cols : (r+1)*cols : (r+1)*cols]
 	}
 	return g
 }
@@ -384,7 +392,7 @@ func (s *Screen) handleGround(b byte) {
 	case b < 0x20 || b == 0x7f:
 		// Ignore NUL, BEL, SI/SO, etc.
 	case b < 0x80:
-		s.putRune(rune(b))
+		s.putASCII(b)
 	default:
 		// Lead byte of UTF-8 sequence.
 		if b&0xC0 == 0xC0 {
@@ -396,10 +404,25 @@ func (s *Screen) handleGround(b byte) {
 	}
 }
 
+func (s *Screen) putASCII(b byte) {
+	if s.pendingWrap {
+		s.curCol = 0
+		s.lineFeed()
+		s.pendingWrap = false
+	}
+	s.grid[s.curRow][s.curCol] = Cell{Rune: rune(b), Style: s.style, Width: 1}
+	if s.curCol+1 >= s.cols {
+		s.curCol = s.cols - 1
+		s.pendingWrap = true
+	} else {
+		s.curCol++
+	}
+}
+
 func (s *Screen) handleESC(b byte) {
 	switch b {
 	case '[':
-		s.csiBuf.Reset()
+		s.csiLen = 0
 		s.state = stateCSI
 	case ']':
 		s.state = stateOSC
@@ -455,30 +478,32 @@ func (s *Screen) handleCSI(b byte) {
 		return
 	}
 	if b >= 0x40 && b <= 0x7e {
-		seq := s.csiBuf.String()
+		raw := s.csiBuf[:s.csiLen]
+		s.csiLen = 0
 		s.state = stateGround
-		s.execCSI(seq, b)
+		s.execCSI(raw, b)
 		return
 	}
 	// Parameter or intermediate byte (0x20..0x3f).
-	if s.csiBuf.Len() < 256 {
-		s.csiBuf.WriteByte(b)
+	if s.csiLen < len(s.csiBuf) {
+		s.csiBuf[s.csiLen] = b
+		s.csiLen++
 	}
 }
 
-func (s *Screen) execCSI(rawParams string, final byte) {
+func (s *Screen) execCSI(rawParams []byte, final byte) {
 	privatePrefix := byte(0)
-	paramsStr := rawParams
-	if len(paramsStr) > 0 && (paramsStr[0] == '?' || paramsStr[0] == '>' || paramsStr[0] == '<' || paramsStr[0] == '=') {
-		privatePrefix = paramsStr[0]
-		paramsStr = paramsStr[1:]
+	paramsBytes := rawParams
+	if len(paramsBytes) > 0 && (paramsBytes[0] == '?' || paramsBytes[0] == '>' || paramsBytes[0] == '<' || paramsBytes[0] == '=') {
+		privatePrefix = paramsBytes[0]
+		paramsBytes = paramsBytes[1:]
 	}
 	// Strip intermediate bytes (0x20..0x2f) at end of params.
-	for len(paramsStr) > 0 && paramsStr[len(paramsStr)-1] >= 0x20 && paramsStr[len(paramsStr)-1] <= 0x2f {
-		paramsStr = paramsStr[:len(paramsStr)-1]
+	for len(paramsBytes) > 0 && paramsBytes[len(paramsBytes)-1] >= 0x20 && paramsBytes[len(paramsBytes)-1] <= 0x2f {
+		paramsBytes = paramsBytes[:len(paramsBytes)-1]
 	}
 
-	params := parseCSIParams(paramsStr)
+	params := parseCSIParamsInto(paramsBytes, s.csiParams[:0])
 	p1 := func(def int) int {
 		if len(params) == 0 || params[0] <= 0 {
 			return def
@@ -491,7 +516,6 @@ func (s *Screen) execCSI(rawParams string, final byte) {
 		}
 		return params[idx]
 	}
-
 	if privatePrefix == '?' {
 		switch final {
 		case 'h': // DECSET
@@ -737,15 +761,23 @@ func (s *Screen) scrollUp(n int) {
 	height := s.scrollBottom - s.scrollTop + 1
 	if n >= height {
 		for r := s.scrollTop; r <= s.scrollBottom; r++ {
-			s.grid[r] = makeRow(s.cols)
+			clearRow(s.grid[r])
 		}
 		return
 	}
-	for r := s.scrollTop; r <= s.scrollBottom-n; r++ {
-		s.grid[r] = s.grid[r+n]
+	// Rotate scrolled-off row slices to the bottom and clear in place (0 allocations).
+	if n == 1 {
+		recycled := s.grid[s.scrollTop]
+		copy(s.grid[s.scrollTop:s.scrollBottom], s.grid[s.scrollTop+1:s.scrollBottom+1])
+		clearRow(recycled)
+		s.grid[s.scrollBottom] = recycled
+		return
 	}
-	for r := s.scrollBottom - n + 1; r <= s.scrollBottom; r++ {
-		s.grid[r] = makeRow(s.cols)
+	for step := 0; step < n; step++ {
+		recycled := s.grid[s.scrollTop]
+		copy(s.grid[s.scrollTop:s.scrollBottom], s.grid[s.scrollTop+1:s.scrollBottom+1])
+		clearRow(recycled)
+		s.grid[s.scrollBottom] = recycled
 	}
 }
 
@@ -756,18 +788,17 @@ func (s *Screen) scrollDown(n int) {
 	height := s.scrollBottom - s.scrollTop + 1
 	if n >= height {
 		for r := s.scrollTop; r <= s.scrollBottom; r++ {
-			s.grid[r] = makeRow(s.cols)
+			clearRow(s.grid[r])
 		}
 		return
 	}
-	for r := s.scrollBottom; r >= s.scrollTop+n; r-- {
-		s.grid[r] = s.grid[r-n]
-	}
-	for r := s.scrollTop; r < s.scrollTop+n; r++ {
-		s.grid[r] = makeRow(s.cols)
+	for step := 0; step < n; step++ {
+		recycled := s.grid[s.scrollBottom]
+		copy(s.grid[s.scrollTop+1:s.scrollBottom+1], s.grid[s.scrollTop:s.scrollBottom])
+		clearRow(recycled)
+		s.grid[s.scrollTop] = recycled
 	}
 }
-
 func (s *Screen) eraseDisplay(mode int) {
 	blank := blankCell(s.style)
 	switch mode {
@@ -929,28 +960,33 @@ func (s *Screen) reset() {
 	s.scrollBottom = s.rows - 1
 }
 
-func parseCSIParams(s string) []int {
-	if s == "" {
-		return nil
+// parseCSIParamsInto parses `;`/`:`-delimited non-negative integers directly into dst
+// with zero heap allocations.
+func parseCSIParamsInto(raw []byte, dst []int) []int {
+	if len(raw) == 0 {
+		return dst
 	}
-	// Support both `;` and `:` sub-parameter separators (e.g. `38:2::r:g:b` or `38;2;r;g;b`).
-	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ';' || r == ':' })
-	out := make([]int, 0, len(parts))
-	for _, p := range parts {
-		if p == "" {
-			out = append(out, 0)
+	val := 0
+	for i := 0; i < len(raw); i++ {
+		b := raw[i]
+		if b == ';' || b == ':' {
+			if len(dst) < cap(dst) {
+				dst = append(dst, val)
+			}
+			val = 0
 			continue
 		}
-		n, err := strconv.Atoi(p)
-		if err != nil {
-			out = append(out, 0)
-			continue
+		if b >= '0' && b <= '9' {
+			if val < 1000000 {
+				val = val*10 + int(b-'0')
+			}
 		}
-		out = append(out, n)
 	}
-	return out
+	if len(dst) < cap(dst) {
+		dst = append(dst, val)
+	}
+	return dst
 }
-
 func clamp(v, lo, hi int) int {
 	if v < lo {
 		return lo

@@ -60,6 +60,7 @@ func cmdVerify(args []string) int {
 	skipPTY := fs.Bool("skip-pty", false, "skip interactive PTY+VT100 cell-grid suites")
 	skipDiff := fs.Bool("skip-diff", false, "skip dual-lane upstream-vs-port diff suites")
 	keep := fs.Bool("keep", false, "preserve temporary sandbox directories on disk")
+	jobs := fs.Int("jobs", 0, "parallel case concurrency (0 = auto, 1 = sequential)")
 	repoRoot := fs.String("repo", "", "repository root for allowlist ref checks")
 	ternBin := fs.String("tern-bin", "", "optional path to tern executable")
 	format := fs.String("format", "md", "output format: md or json")
@@ -85,6 +86,7 @@ func cmdVerify(args []string) int {
 		SkipPTY:  *skipPTY,
 		SkipDiff: *skipDiff,
 		Keep:     *keep,
+		Jobs:     *jobs,
 		RepoRoot: *repoRoot,
 	}, *ternBin)
 	if err != nil {

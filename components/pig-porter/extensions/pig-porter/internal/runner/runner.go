@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/tern"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
-
-	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
-	"github.com/MichaelKinsy/pigpen/pig-porter/internal/tern"
 )
 
 // RunOptions controls suite filtering, artifact retention, and runtime overrides.
@@ -28,6 +28,8 @@ type RunOptions struct {
 	SkipDiff bool
 	// Keep preserves sandbox directories on disk after the run for debugging.
 	Keep bool
+	// Jobs controls parallel case concurrency (0 = auto min(NumCPU, 4); 1 = strictly sequential).
+	Jobs int
 	// WorkRoot optionally overrides the root directory under which per-case sandboxes are created.
 	WorkRoot string
 	// RepoRoot is used when verifying Suite.AllowlistFile references (defaults to Suite.BaseDir).
@@ -99,13 +101,24 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		recordCase(report, alCase)
 	}
 
+	// Collect all scheduled cases in deterministic report order, then execute them
+	// through a bounded worker pool while preserving exact output ordering.
+	type scheduledCase struct {
+		run func() CaseResult
+	}
+	var scheduled []scheduledCase
+
 	// 1. Drop-in coexistence contracts.
 	for _, c := range suite.DropIn {
 		if !matchesFilter("dropin", c.ID, filters) {
 			continue
 		}
-		res := runDropInWithBaseDir(ctx, rootDir, opts.Keep, binary, suite, c, deps)
-		recordCase(report, res)
+		contract := c
+		scheduled = append(scheduled, scheduledCase{
+			run: func() CaseResult {
+				return runDropInWithBaseDir(ctx, rootDir, opts.Keep, binary, suite, contract, deps)
+			},
+		})
 	}
 
 	// 2. Headless real-binary E2E scenarios.
@@ -113,8 +126,12 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		if !matchesFilter("e2e", sc.ID, filters) {
 			continue
 		}
-		res := runScenarioWithBaseDir(ctx, rootDir, opts.Keep, binary, suite, sc, deps)
-		recordCase(report, res)
+		scenario := sc
+		scheduled = append(scheduled, scheduledCase{
+			run: func() CaseResult {
+				return runScenarioWithBaseDir(ctx, rootDir, opts.Keep, binary, suite, scenario, deps)
+			},
+		})
 	}
 
 	// 3. Interactive Tern visual/DOM scenarios.
@@ -122,18 +139,26 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		if !matchesFilter("tern", ts.ID, filters) {
 			continue
 		}
+		ternScenario := ts
 		if opts.SkipTern {
-			recordCase(report, CaseResult{
-				ID:          ts.ID,
-				Kind:        "tern",
-				Description: ts.Description,
-				Status:      StatusSkip,
-				SkipReason:  "skipped via --skip-tern",
+			scheduled = append(scheduled, scheduledCase{
+				run: func() CaseResult {
+					return CaseResult{
+						ID:          ternScenario.ID,
+						Kind:        "tern",
+						Description: ternScenario.Description,
+						Status:      StatusSkip,
+						SkipReason:  "skipped via --skip-tern",
+					}
+				},
 			})
 			continue
 		}
-		res := runTernScenario(ctx, rootDir, opts.Keep, binary, suite, ts, deps)
-		recordCase(report, res)
+		scheduled = append(scheduled, scheduledCase{
+			run: func() CaseResult {
+				return runTernScenario(ctx, rootDir, opts.Keep, binary, suite, ternScenario, deps)
+			},
+		})
 	}
 
 	// 4. Interactive POSIX PTY + VT100 cell-grid scenarios.
@@ -141,18 +166,26 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		if !matchesFilter("pty", ps.ID, filters) {
 			continue
 		}
+		ptyScenario := ps
 		if opts.SkipPTY {
-			recordCase(report, CaseResult{
-				ID:          ps.ID,
-				Kind:        "pty",
-				Description: ps.Description,
-				Status:      StatusSkip,
-				SkipReason:  "skipped via --skip-pty",
+			scheduled = append(scheduled, scheduledCase{
+				run: func() CaseResult {
+					return CaseResult{
+						ID:          ptyScenario.ID,
+						Kind:        "pty",
+						Description: ptyScenario.Description,
+						Status:      StatusSkip,
+						SkipReason:  "skipped via --skip-pty",
+					}
+				},
 			})
 			continue
 		}
-		res := runPTYScenario(ctx, rootDir, opts.Keep, binary, suite, ps, deps)
-		recordCase(report, res)
+		scheduled = append(scheduled, scheduledCase{
+			run: func() CaseResult {
+				return runPTYScenario(ctx, rootDir, opts.Keep, binary, suite, ptyScenario, deps)
+			},
+		})
 	}
 
 	// 5. Dual-lane upstream-vs-port differential scenarios.
@@ -160,17 +193,65 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		if !matchesFilter("diff", ds.ID, filters) {
 			continue
 		}
+		diffScenario := ds
 		if opts.SkipDiff {
-			recordCase(report, CaseResult{
-				ID:          ds.ID,
-				Kind:        "diff",
-				Description: ds.Description,
-				Status:      StatusSkip,
-				SkipReason:  "skipped via --skip-diff",
+			scheduled = append(scheduled, scheduledCase{
+				run: func() CaseResult {
+					return CaseResult{
+						ID:          diffScenario.ID,
+						Kind:        "diff",
+						Description: diffScenario.Description,
+						Status:      StatusSkip,
+						SkipReason:  "skipped via --skip-diff",
+					}
+				},
 			})
 			continue
 		}
-		res := runDiffScenario(ctx, rootDir, opts.Keep, binary, suite, ds, deps)
+		scheduled = append(scheduled, scheduledCase{
+			run: func() CaseResult {
+				return runDiffScenario(ctx, rootDir, opts.Keep, binary, suite, diffScenario, deps)
+			},
+		})
+	}
+
+	workers := opts.Jobs
+	if workers <= 0 {
+		workers = runtime.NumCPU()
+		if workers > 4 {
+			workers = 4
+		}
+		if workers < 1 {
+			workers = 1
+		}
+	}
+	if workers > len(scheduled) {
+		workers = len(scheduled)
+	}
+
+	results := make([]CaseResult, len(scheduled))
+	if workers <= 1 {
+		for i, item := range scheduled {
+			results[i] = item.run()
+		}
+	} else {
+		sem := make(chan struct{}, workers)
+		var wg sync.WaitGroup
+		for i, item := range scheduled {
+			idx := i
+			fn := item.run
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				results[idx] = fn()
+			}()
+		}
+		wg.Wait()
+	}
+
+	for _, res := range results {
 		recordCase(report, res)
 	}
 

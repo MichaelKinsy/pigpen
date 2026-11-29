@@ -33,6 +33,7 @@ func Extension() *sdk.Extension {
 				"skipPty":  map[string]any{"type": "boolean", "description": "Skip interactive PTY+VT100 suites"},
 				"skipDiff": map[string]any{"type": "boolean", "description": "Skip dual-lane upstream-vs-port diff suites"},
 				"keep":     map[string]any{"type": "boolean", "description": "Keep temporary sandbox directories on disk after run"},
+				"jobs":     map[string]any{"type": "integer", "description": "Parallel case concurrency (0 = auto, 1 = sequential)"},
 				"repoRoot": map[string]any{"type": "string", "description": "Repository root for resolving allowlist refFile citations"},
 				"ternBin":  map[string]any{"type": "string", "description": "Optional path to tern executable"},
 				"format":   map[string]any{"type": "string", "enum": []any{"markdown", "json"}, "description": "Output format (default markdown)"},
@@ -65,6 +66,7 @@ func Extension() *sdk.Extension {
 				SkipPTY:  boolParam(params, "skipPty"),
 				SkipDiff: boolParam(params, "skipDiff"),
 				Keep:     boolParam(params, "keep"),
+				Jobs:     intParam(params, "jobs"),
 				RepoRoot: repoRoot,
 			}
 			rep, err := VerifySuite(context.Background(), suitePath, opts, strParam(params, "ternBin"))
@@ -241,6 +243,18 @@ func boolParam(m map[string]any, key string) bool {
 	return v
 }
 
+func intParam(m map[string]any, key string) int {
+	switch v := m[key].(type) {
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case float64:
+		return int(v)
+	default:
+		return 0
+	}
+}
 func strSliceParam(m map[string]any, key string) []string {
 	raw, ok := m[key].([]any)
 	if !ok {

@@ -3,14 +3,14 @@ package runner
 import (
 	"context"
 	"fmt"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/diff"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
-
-	"github.com/MichaelKinsy/pigpen/pig-porter/internal/diff"
-	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
 )
 
 func runDiffScenario(
@@ -75,22 +75,38 @@ func runDiffScenario(
 		timeout = time.Duration(ds.TimeoutSec) * time.Second
 	}
 
-	// Lane 1: Reference upstream binary.
-	upCap, upErr := runUpstreamDiffLane(ctx, rootDir, keep, upstreamBin, protocol, model, ds, timeout, deps)
-	if upErr != nil {
-		return fail(fmt.Sprintf("upstream lane error: %v", upErr))
-	}
+	// Execute upstream and port lanes concurrently in isolated sandboxes with independent loopback LLMs.
+	var (
+		upCap       diff.LaneCapture
+		upErr       error
+		portCap     diff.LaneCapture
+		portNet     []NetAttempt
+		portLeaks   []int
+		portWorkDir string
+		portErr     error
+		wg          sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		upCap, upErr = runUpstreamDiffLane(ctx, rootDir, keep, upstreamBin, protocol, model, ds, timeout, deps)
+	}()
+	go func() {
+		defer wg.Done()
+		portCap, portNet, portLeaks, portWorkDir, portErr = runPortDiffLane(ctx, rootDir, keep, binary, protocol, model, ds, timeout, deps)
+	}()
+	wg.Wait()
 
-	// Lane 2: Compiled Piglet port binary.
-	portCap, portNet, portLeaks, portWorkDir, portErr := runPortDiffLane(ctx, rootDir, keep, binary, protocol, model, ds, timeout, deps)
 	res.SandboxDir = portWorkDir
 	res.NetAttempts = portNet
 	res.LeakedPIDs = portLeaks
+	if upErr != nil {
+		return fail(fmt.Sprintf("upstream lane error: %v", upErr))
+	}
 	if portErr != nil {
 		return fail(fmt.Sprintf("port lane error: %v", portErr))
 	}
 	res.ExitCode = portCap.ExitCode
-
 	cmp := diff.Compare(upCap, portCap, diff.CompareOptions{
 		ToolAliases:                ds.ToolAliases,
 		RequiredSharedTools:        ds.RequiredSharedTools,

@@ -26,6 +26,7 @@ type Session struct {
 	mu       sync.Mutex
 	rawLog   []byte
 	lastData time.Time
+	version  uint64
 	exited   bool
 	exitCode int
 	exitErr  error
@@ -99,12 +100,12 @@ func (s *Session) readLoop() {
 	for {
 		n, err := s.master.Read(buf)
 		if n > 0 {
-			chunk := make([]byte, n)
-			copy(chunk, buf[:n])
+			chunk := buf[:n]
 			s.mu.Lock()
 			s.rawLog = append(s.rawLog, chunk...)
 			_, _ = s.screen.Write(chunk)
 			s.lastData = time.Now()
+			s.version++
 			s.mu.Unlock()
 		}
 		if err != nil {
@@ -152,8 +153,8 @@ func (s *Session) Resize(rows, cols int) error {
 	}
 	s.mu.Lock()
 	s.screen.Resize(rows, cols)
+	s.version++
 	s.mu.Unlock()
-
 	if s.cmd != nil && s.cmd.Process != nil {
 		// Signal the child's session/process group (created via Setsid).
 		_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGWINCH)
@@ -206,40 +207,56 @@ func (s *Session) WaitUntilSettled(maxWait, settleQuiet, minWait time.Duration, 
 	}
 	start := time.Now()
 	deadline := start.Add(maxWait)
+	lowerNeedles := make([]string, len(requiredSubstrings))
+	for i, sub := range requiredSubstrings {
+		lowerNeedles[i] = strings.ToLower(sub)
+	}
+
+	var cachedVersion uint64
+	var hasCached bool
+	var cachedSnap Snapshot
+	var cachedMatched bool
 
 	for {
-		snap := s.Snapshot()
 		now := time.Now()
 		s.mu.Lock()
+		ver := s.version
 		quietFor := now.Sub(s.lastData)
+		exited := s.exited
 		s.mu.Unlock()
 
-		allMatched := true
-		if len(requiredSubstrings) > 0 {
-			lowerText := strings.ToLower(snap.Text)
-			for _, sub := range requiredSubstrings {
-				if !strings.Contains(lowerText, strings.ToLower(sub)) {
-					allMatched = false
-					break
+		// Only materialize a full Snapshot when the screen version changed (or exiting/deadline).
+		if !hasCached || ver != cachedVersion || exited {
+			cachedSnap = s.Snapshot()
+			cachedVersion = ver
+			hasCached = true
+			cachedMatched = true
+			if len(lowerNeedles) > 0 {
+				lowerText := strings.ToLower(cachedSnap.Text)
+				for _, sub := range lowerNeedles {
+					if !strings.Contains(lowerText, sub) {
+						cachedMatched = false
+						break
+					}
 				}
 			}
 		}
 
 		elapsed := now.Sub(start)
-		if snap.Exited {
-			return snap
+		if cachedSnap.Exited {
+			return cachedSnap
 		}
-		if len(requiredSubstrings) > 0 {
-			if allMatched && quietFor >= 120*time.Millisecond && elapsed >= minWait {
-				return snap
+		if len(lowerNeedles) > 0 {
+			if cachedMatched && quietFor >= 120*time.Millisecond && elapsed >= minWait {
+				return cachedSnap
 			}
 		} else if elapsed >= minWait && quietFor >= settleQuiet {
-			return snap
+			return cachedSnap
 		}
 		if now.After(deadline) {
-			return snap
+			return cachedSnap
 		}
-		time.Sleep(40 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 

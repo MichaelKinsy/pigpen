@@ -241,9 +241,8 @@ func runPTYScenario(
 		}
 	}
 
-	// Brief grace window for short-lived children, then reap any lingering tagged processes.
+	// Reap any lingering tagged child processes immediately (zero fixed sleep on clean exits).
 	if deps.ReapTagged != nil {
-		time.Sleep(250 * time.Millisecond)
 		res.LeakedPIDs = deps.ReapTagged(sb.RunTag())
 	}
 	requireZeroLeaks := true
