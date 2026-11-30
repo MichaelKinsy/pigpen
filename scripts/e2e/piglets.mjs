@@ -228,6 +228,9 @@ export const piglets = {
   // The Piglet fuses only the kagent policy extension, which is inert without a policy file: the shared start, faux turn and clean /quit are its scenario.
   // What the policy does with a real policy is the extension's own Go tests, run against a fused Binary.
   kagent: { steps: [] },
+  // Building this Piglet's Binary needs SBCL (it builds the Lisp image the Binary embeds), which the platform matrix does not install, so
+  // the matrix leaves it out. The CI job `autolith-binary` builds it and runs it (start, tool registration) with SBCL installed.
+  'pig-autolith': { skip: 'its Binary is built by CI job autolith-binary (building needs SBCL), not by the platform matrix', steps: [] },
   'pig-essentials': {
     steps: [
       { say: '/tasks', expect: 'View all tasks (0)' },
