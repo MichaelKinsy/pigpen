@@ -1,0 +1,2401 @@
+{
+  "schemaVersion": 1,
+  "agent": "pig-opencode",
+  "inventoryFile": "inventory.json",
+  "gapBaselineFile": "gap-baseline.txt",
+  "entries": [
+    {
+      "id": "tool:automation_create",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop persistent cron & event automation daemon is out of scope for a single-binary CLI Piglet."
+    },
+    {
+      "id": "tool:automation_delete",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop persistent cron & event automation daemon is out of scope for a single-binary CLI Piglet."
+    },
+    {
+      "id": "tool:automation_list",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop persistent cron & event automation daemon is out of scope for a single-binary CLI Piglet."
+    },
+    {
+      "id": "tool:automation_pause",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop persistent cron & event automation daemon is out of scope for a single-binary CLI Piglet."
+    },
+    {
+      "id": "tool:automation_resume",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop persistent cron & event automation daemon is out of scope for a single-binary CLI Piglet."
+    },
+    {
+      "id": "tool:cd",
+      "status": "GAP",
+      "why": "Dynamic session cwd mutation tool not yet implemented."
+    },
+    {
+      "id": "tool:edit",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_edit.go",
+          "symbol": "handleEdit"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute",
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ]
+    },
+    {
+      "id": "tool:execute",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ]
+    },
+    {
+      "id": "tool:generate_image",
+      "status": "DESIGNED_OUT",
+      "why": "Hosted image-generation background job pipeline is out of scope for core coding-agent Piglet."
+    },
+    {
+      "id": "tool:generate_video",
+      "status": "DESIGNED_OUT",
+      "why": "Hosted video-generation background job pipeline is out of scope for core coding-agent Piglet."
+    },
+    {
+      "id": "tool:glob",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_search.go",
+          "symbol": "handleGlob"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        }
+      ]
+    },
+    {
+      "id": "tool:grep",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_search.go",
+          "symbol": "handleGrep"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ]
+    },
+    {
+      "id": "tool:list_mcp_events",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server MCP push-event subscription daemon is out of scope for a single-binary CLI Piglet."
+    },
+    {
+      "id": "tool:machine_copy",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode iroh P2P remote machine worker mesh is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:machine_forward",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode iroh P2P remote machine worker mesh is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:machine_list",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode iroh P2P remote machine worker mesh is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:machine_move",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode iroh P2P remote machine worker mesh is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:machine_unforward",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode iroh P2P remote machine worker mesh is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:opencode_artifact_create",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Cloud Artifacts hosted preview service is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:opencode_artifact_delete",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Cloud Artifacts hosted preview service is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:opencode_artifact_read",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Cloud Artifacts hosted preview service is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:opencode_artifact_update",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Cloud Artifacts hosted preview service is out of scope for a local single-binary Piglet."
+    },
+    {
+      "id": "tool:opencode_list_mcp_resources",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 built-in pig-mcp-adapter extension (list_mcp_resources)"
+    },
+    {
+      "id": "tool:opencode_models",
+      "status": "GAP",
+      "why": "Exposed inside execute Code Mode sandbox as tools.opencode.models, but not yet wired with full filter/pagination parity."
+    },
+    {
+      "id": "tool:opencode_read_mcp_resource",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 built-in pig-mcp-adapter extension (read_mcp_resource)"
+    },
+    {
+      "id": "tool:opencode_session_interrupt",
+      "status": "GAP",
+      "why": "Programmatic child/peer session interrupt Code Mode tool not yet implemented."
+    },
+    {
+      "id": "tool:opencode_session_move",
+      "status": "GAP",
+      "why": "Code Mode session directory move tool not yet implemented."
+    },
+    {
+      "id": "tool:opencode_session_read",
+      "status": "GAP",
+      "why": "Code Mode cross-session message reader tool not yet implemented."
+    },
+    {
+      "id": "tool:opencode_session_rename",
+      "status": "GAP",
+      "why": "Stubbed inside execute Code Mode sandbox; not yet persisted via ctx.SetSessionName."
+    },
+    {
+      "id": "tool:opencode_session_search",
+      "status": "GAP",
+      "why": "SQLite FTS cross-session search tool not yet implemented."
+    },
+    {
+      "id": "tool:opencode_worktree_create",
+      "status": "GAP",
+      "why": "Git worktree creation Code Mode tool not yet implemented."
+    },
+    {
+      "id": "tool:opencode_worktree_list",
+      "status": "GAP",
+      "why": "Git worktree listing Code Mode tool not yet implemented."
+    },
+    {
+      "id": "tool:opencode_worktree_remove",
+      "status": "GAP",
+      "why": "Git worktree removal Code Mode tool not yet implemented."
+    },
+    {
+      "id": "tool:patch",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handlePatch"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "usesPatchModel"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ],
+      "why": "Activated dynamically for GPT-5+ models (replacing edit and write), matching v2.4.3 model-policy.ts."
+    },
+    {
+      "id": "tool:question",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleQuestion"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestStructuredTranscriptNodesAndFormSubmit"
+        }
+      ]
+    },
+    {
+      "id": "tool:read",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools.go",
+          "symbol": "handleRead"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute",
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestReadToolFileDirOffsetAndAgentsMD"
+        }
+      ]
+    },
+    {
+      "id": "tool:return_result",
+      "status": "DESIGNED_OUT",
+      "why": "Internal output-schema tool used only behind upstream's experimental codemode_agents flag."
+    },
+    {
+      "id": "tool:shell",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools.go",
+          "symbol": "handleShell"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute",
+        "e2e/opencode-v2-permission-deny-enforced"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        }
+      ]
+    },
+    {
+      "id": "tool:skill",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools.go",
+          "symbol": "handleSkill"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        }
+      ]
+    },
+    {
+      "id": "tool:subagent",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_subagent.go",
+          "symbol": "handleSubagent"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-subagent-real-child-execution"
+      ]
+    },
+    {
+      "id": "tool:todowrite",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools.go",
+          "symbol": "handleTodoWrite"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "isTodoFeatureEnabled"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        }
+      ],
+      "why": "Opt-in via experimental.todo or OPENCODE_FLAGS=todo, matching OpenCode v2.4.3."
+    },
+    {
+      "id": "tool:webfetch",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_web.go",
+          "symbol": "handleWebFetch"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        }
+      ]
+    },
+    {
+      "id": "tool:websearch",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleWebSearch"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow"
+      ]
+    },
+    {
+      "id": "tool:write",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools.go",
+          "symbol": "handleWrite"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute",
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestEditWriteBashGlobGrepTodoSkillWebFetch"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/agents",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdAgents"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ]
+    },
+    {
+      "id": "cmd:/automation",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop scheduled automation daemon is out of scope for a CLI Piglet."
+    },
+    {
+      "id": "cmd:/btw",
+      "status": "GAP",
+      "why": "Ephemeral side-question /btw command not yet implemented."
+    },
+    {
+      "id": "cmd:/cd",
+      "status": "GAP",
+      "why": "Session working-directory switch /cd command not yet implemented."
+    },
+    {
+      "id": "cmd:/clear",
+      "status": "GAP",
+      "why": "/clear alias for /new not yet registered."
+    },
+    {
+      "id": "cmd:/compact",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdCompact"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestCommandPaletteModalAndExecution"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/connect",
+      "status": "GAP",
+      "why": "/connect alias delegating to PiG /login not yet registered."
+    },
+    {
+      "id": "cmd:/copy",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdCopy"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/debug",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 built-in /debug interactive slash command"
+    },
+    {
+      "id": "cmd:/diff",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdDiff"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestCommandPaletteModalAndExecution"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/editor",
+      "status": "GAP",
+      "why": "External $EDITOR prompt composer /editor command not yet wired."
+    },
+    {
+      "id": "cmd:/exit",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "\"exit\""
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit",
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ]
+    },
+    {
+      "id": "cmd:/export",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdExport"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ]
+    },
+    {
+      "id": "cmd:/find",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdFind"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/fork",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 built-in /fork interactive slash command"
+    },
+    {
+      "id": "cmd:/help",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdHelp"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestCommandPaletteModalAndExecution"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/highlights",
+      "status": "GAP",
+      "why": "Release highlights / changelog viewer not yet implemented."
+    },
+    {
+      "id": "cmd:/init",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "\"init\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/mcps",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdMCPs"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-custom-provider-and-mcp-dropin"
+      ]
+    },
+    {
+      "id": "cmd:/models",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdModels"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestCommandPaletteModalAndExecution"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/new",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdNew"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/open",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server multi-project directory switcher is out of scope for single-cwd PiG sessions."
+    },
+    {
+      "id": "cmd:/pair",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Web/Mobile QR pairing server is out of scope for a local CLI Piglet."
+    },
+    {
+      "id": "cmd:/plugins",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode JS/Effect plugin manager is replaced by PiG's native extension/Piglet architecture."
+    },
+    {
+      "id": "cmd:/redo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdRedo"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ]
+    },
+    {
+      "id": "cmd:/reload",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 built-in /reload interactive slash command"
+    },
+    {
+      "id": "cmd:/rename",
+      "status": "GAP",
+      "why": "/rename session title command (ctx.SetSessionName) not yet registered."
+    },
+    {
+      "id": "cmd:/restart",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode runs a background server process; pig-opencode is a single-process binary."
+    },
+    {
+      "id": "cmd:/review",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "\"review\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/sessions",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdSessions"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestCommandPaletteModalAndExecution"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/settings",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 built-in /settings interactive menu"
+    },
+    {
+      "id": "cmd:/skills",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdSkills"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ]
+    },
+    {
+      "id": "cmd:/speed",
+      "status": "GAP",
+      "why": "Fast/priority model speed toggle /speed not yet implemented."
+    },
+    {
+      "id": "cmd:/stats",
+      "status": "GAP",
+      "why": "Multi-session usage statistics /stats dashboard not yet implemented."
+    },
+    {
+      "id": "cmd:/status",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdStatus"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ]
+    },
+    {
+      "id": "cmd:/terminal",
+      "status": "GAP",
+      "why": "Interactive sub-terminal drawer /terminal not implemented in D91 frontend."
+    },
+    {
+      "id": "cmd:/themes",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdThemes"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "cmd:/timeline",
+      "status": "GAP",
+      "why": "Conversation timeline picker /timeline (wrapping PiG /tree) not yet registered."
+    },
+    {
+      "id": "cmd:/undo",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdUndo"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ]
+    },
+    {
+      "id": "cmd:/update",
+      "status": "DESIGNED_OUT",
+      "why": "Piglets update through `pig piglet update` rather than OpenCode's self-updater."
+    },
+    {
+      "id": "cmd:/usage",
+      "status": "GAP",
+      "why": "Provider quota & token usage /usage command not yet implemented."
+    },
+    {
+      "id": "cmd:/variants",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "cmdThinking"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "\"variants\""
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ]
+    },
+    {
+      "id": "cmd:/worktrees",
+      "status": "GAP",
+      "why": "Git worktree management /worktrees slash command not yet implemented."
+    },
+    {
+      "id": "key:!",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/render.go",
+          "symbol": "renderPromptBoxLocked"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "Extension"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>a",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>b",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>c",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>e",
+      "status": "GAP",
+      "why": "Leader chord <leader>e (open external $EDITOR) not yet wired."
+    },
+    {
+      "id": "key:<leader>f",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>g",
+      "status": "GAP",
+      "why": "Leader chord <leader>g (open timeline) not yet wired."
+    },
+    {
+      "id": "key:<leader>l",
+      "status": "GAP",
+      "why": "Leader chord <leader>l (list sessions) not yet wired."
+    },
+    {
+      "id": "key:<leader>m",
+      "status": "GAP",
+      "why": "Leader chord <leader>m (model selector) not yet wired."
+    },
+    {
+      "id": "key:<leader>n",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>r",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>t",
+      "status": "DESIGNED_OUT",
+      "why": "Embedded persistent PTY terminal drawer is out of scope for D91 inline frontend."
+    },
+    {
+      "id": "key:<leader>u",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>x",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:<leader>y",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:ctrl+b",
+      "status": "GAP",
+      "why": "Upstream Ctrl+B backgrounds blocking tools; frontend currently maps Ctrl+B to sidebar toggle."
+    },
+    {
+      "id": "key:ctrl+o",
+      "status": "GAP",
+      "why": "Ctrl+O open/file-browser menu not yet wired."
+    },
+    {
+      "id": "key:ctrl+p",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "handlePaletteInputLocked"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "openCommandPalette"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestCommandPaletteModalAndExecution"
+        }
+      ]
+    },
+    {
+      "id": "key:ctrl+t",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "registerShortcuts"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:ctrl+x",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-multiturn-streaming-diff-undo-export"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
+    },
+    {
+      "id": "key:escape",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 interactive Escape interrupt + D91 Env.Interrupt"
+    },
+    {
+      "id": "key:f2",
+      "status": "GAP",
+      "why": "F2 cycle recent model keybind not yet wired."
+    },
+    {
+      "id": "key:shift+tab",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands.go",
+          "symbol": "registerShortcuts"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAgentCyclingKeybinds"
+        }
+      ]
+    },
+    {
+      "id": "cfg:agents",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "LoadOpenCodeConfig"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        }
+      ]
+    },
+    {
+      "id": "cfg:automations",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server/Desktop scheduled automation daemon is out of scope."
+    },
+    {
+      "id": "cfg:commands",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverCommands"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        }
+      ]
+    },
+    {
+      "id": "cfg:compaction",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 native context compaction settings & auto-compaction engine"
+    },
+    {
+      "id": "cfg:default_agent",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "reloadForCwd"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-plan-mode-enforced"
+      ]
+    },
+    {
+      "id": "cfg:enterprise",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Enterprise hosted control plane is out of scope."
+    },
+    {
+      "id": "cfg:experimental",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "ExperimentalBool"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "ExperimentalInt"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy"
+        }
+      ]
+    },
+    {
+      "id": "cfg:formatter",
+      "status": "GAP",
+      "why": "Post-edit auto-formatter execution config not yet wired."
+    },
+    {
+      "id": "cfg:instructions",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverInstructions"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        }
+      ]
+    },
+    {
+      "id": "cfg:lsp",
+      "status": "GAP",
+      "why": "LSP server config (also TODO in upstream v2.4.3) not yet wired."
+    },
+    {
+      "id": "cfg:mcp",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/mcp_provider.go",
+          "symbol": "registerConfiguredMCPServers"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills",
+        "dropin/opencode-v2-custom-provider-and-mcp-dropin"
+      ]
+    },
+    {
+      "id": "cfg:media",
+      "status": "DESIGNED_OUT",
+      "why": "Hosted image/video generation media config is out of scope."
+    },
+    {
+      "id": "cfg:model",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "LoadOpenCodeConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        }
+      ]
+    },
+    {
+      "id": "cfg:path:agents-dir",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverAgents"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ]
+    },
+    {
+      "id": "cfg:path:cli.json",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "mergeCLIConfigFile"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ]
+    },
+    {
+      "id": "cfg:path:commands-dir",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverCommands"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        }
+      ]
+    },
+    {
+      "id": "cfg:path:instructions",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverInstructions"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "discoverUpwardAgentsMD"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestReadToolFileDirOffsetAndAgentsMD"
+        }
+      ]
+    },
+    {
+      "id": "cfg:path:opencode.json",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "LoadOpenCodeConfig"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "StripJSONC"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills",
+        "dropin/opencode-v2-malformed-config-nonfatal"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestMalformedConfigNonFatal"
+        }
+      ]
+    },
+    {
+      "id": "cfg:path:plan-dir",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/permissions.go",
+          "symbol": "PlanDirectory"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-plan-mode-enforced"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestPermissionEngineLastMatchWinsAndPlanMode"
+        }
+      ]
+    },
+    {
+      "id": "cfg:path:skills-dir",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverSkillsFromDir"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ]
+    },
+    {
+      "id": "cfg:permissions",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/permissions.go",
+          "symbol": "parsePermissionConfig"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-permission-deny-enforced",
+        "dropin/opencode-v2-home-readonly-dropin-config-agents-skills"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestPermissionEngineLastMatchWinsAndPlanMode"
+        }
+      ]
+    },
+    {
+      "id": "cfg:plugins",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode JS/Effect plugin loader is replaced by PiG's extension system."
+    },
+    {
+      "id": "cfg:policies",
+      "status": "GAP",
+      "why": "Managed/org policy ruleset merging beyond permissions not yet wired."
+    },
+    {
+      "id": "cfg:providers",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/mcp_provider.go",
+          "symbol": "registerConfiguredProviders"
+        }
+      ],
+      "proofCases": [
+        "dropin/opencode-v2-custom-provider-and-mcp-dropin"
+      ]
+    },
+    {
+      "id": "cfg:references",
+      "status": "GAP",
+      "why": "External documentation reference indexing config not yet wired."
+    },
+    {
+      "id": "cfg:share",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Cloud session sharing was deprecated/removed upstream and is out of scope."
+    },
+    {
+      "id": "cfg:shell",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 / OS shell selection + buildShellCmd"
+    },
+    {
+      "id": "cfg:skills",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "discoverSkills"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-core-tools-edit-search-shell-skill-execute"
+      ]
+    },
+    {
+      "id": "cfg:snapshots",
+      "status": "GAP",
+      "why": "Git-based snapshot toggle config not yet honored (in-memory turn snapshots used instead)."
+    },
+    {
+      "id": "cfg:timezone",
+      "status": "GAP",
+      "why": "Custom timezone override for system prompt date not yet wired."
+    },
+    {
+      "id": "cfg:tool_output",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "maxOutputBytes"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "maxOutputLines"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestStripJSONCAndConfigLoading"
+        }
+      ]
+    },
+    {
+      "id": "cfg:update",
+      "status": "DESIGNED_OUT",
+      "why": "Piglets update via `pig piglet update` rather than OpenCode's auto-updater."
+    },
+    {
+      "id": "cfg:username",
+      "status": "GAP",
+      "why": "Custom display username override not yet wired."
+    },
+    {
+      "id": "cfg:warming",
+      "status": "DESIGNED_OUT",
+      "why": "OpenCode Server prompt-cache warming daemon is handled by PiG host cache warming."
+    },
+    {
+      "id": "cfg:watcher",
+      "status": "GAP",
+      "why": "File-watcher ignore patterns config not yet wired."
+    },
+    {
+      "id": "cfg:websearch",
+      "status": "GAP",
+      "why": "Config-driven websearch provider selection block not yet wired (env keys used instead)."
+    },
+    {
+      "id": "cfg:worktree",
+      "status": "GAP",
+      "why": "Git worktree strategy config not yet wired."
+    },
+    {
+      "id": "agent:build",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/permissions.go",
+          "symbol": "BuiltinAgents"
+        }
+      ],
+      "proofCases": [
+        "diff/opencode-v243-upstream-vs-pig-opencode-core-flow",
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestPermissionEngineLastMatchWinsAndPlanMode"
+        }
+      ]
+    },
+    {
+      "id": "agent:compaction",
+      "status": "HOST",
+      "hostRef": "PiG v0.9.0 native context compaction summarizer"
+    },
+    {
+      "id": "agent:explore",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/permissions.go",
+          "symbol": "BuiltinAgents"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_subagent.go",
+          "symbol": "handleSubagent"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-subagent-real-child-execution"
+      ]
+    },
+    {
+      "id": "agent:general",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/permissions.go",
+          "symbol": "BuiltinAgents"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_subagent.go",
+          "symbol": "handleSubagent"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-subagent-real-child-execution"
+      ]
+    },
+    {
+      "id": "agent:plan",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/permissions.go",
+          "symbol": "BuiltinAgents"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/prompt.go",
+          "symbol": "planModeSelectedPrompt"
+        }
+      ],
+      "proofCases": [
+        "e2e/opencode-v2-plan-mode-enforced",
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestPermissionEngineLastMatchWinsAndPlanMode"
+        }
+      ]
+    },
+    {
+      "id": "agent:summary",
+      "status": "GAP",
+      "why": "Automatic PR-style session summary agent not yet implemented."
+    },
+    {
+      "id": "agent:title",
+      "status": "GAP",
+      "why": "Automatic LLM-generated 3-5 word session title agent not yet implemented."
+    },
+    {
+      "id": "theme:alabaster",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"alabaster\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:amoled",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"amoled\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:aura",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"aura\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:ayu",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"ayu\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:carbonfox",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"carbonfox\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"catppuccin\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-frappe",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"catppuccin-frappe\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:catppuccin-macchiato",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"catppuccin-macchiato\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:cobalt2",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"cobalt2\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:cursor",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"cursor\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:cyberdream",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"cyberdream\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ],
+      "proofCases": [
+        "pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit"
+      ]
+    },
+    {
+      "id": "theme:dracula",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"dracula\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:dune",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"dune\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:eink",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"eink\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:espresso",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"espresso\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:everforest",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"everforest\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:flexoki",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"flexoki\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:github",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"github\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:gruvbox",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"gruvbox\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:kanagawa",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"kanagawa\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:lucent-orng",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"lucent-orng\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:material",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"material\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:matrix",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"matrix\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:mercury",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"mercury\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:modus",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"modus\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:monokai",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"monokai\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:nightowl",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"nightowl\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:nord",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"nord\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:oc-2",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"oc-2\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:one-dark",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"one-dark\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:onedarkpro",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"onedarkpro\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:orng",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"orng\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:osaka-jade",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"osaka-jade\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:oxocarbon",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"oxocarbon\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:palenight",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"palenight\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:poimandres",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"poimandres\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:rosepine",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"rosepine\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:sakura",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"sakura\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:shadesofpurple",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"shadesofpurple\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:solarized",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"solarized\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:synthwave84",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"synthwave84\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:tokyonight",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"tokyonight\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:vercel",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"vercel\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:vesper",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"vesper\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:vscode",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"vscode\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:witchhazel",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"witchhazel\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    },
+    {
+      "id": "theme:zenburn",
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/themes.go",
+          "symbol": "\"zenburn\""
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestAll47OpenCodeV243ThemesResolve"
+        }
+      ]
+    }
+  ]
+}

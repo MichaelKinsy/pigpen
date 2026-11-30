@@ -3,6 +3,7 @@
   "name": "pig-opencode-dogfood",
   "agent": "pig-opencode",
   "binary": "/Users/kinsy/.local/bin/pig-opencode",
+  "portMapFile": "portmap.json",
   "protocol": "openai",
   "model": {
     "provider": "porter",
