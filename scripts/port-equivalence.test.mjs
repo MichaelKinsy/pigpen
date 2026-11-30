@@ -83,7 +83,9 @@ function traces(dir) {
     const scenarios = pick('port/scenarios-other', '.json');
     const golden = pick('port/golden-other', '.jsonl');
     assert.ok(scenarios && golden, `${dir}: port/scenarios-other has no traces for the ${extension} extension`);
-    return { extension, scenarios: `port/scenarios-other/${scenarios}`, golden: `port/golden-other/${golden}`, mutations: `port/mutations-${extension}.json` };
+    // `--golden` names the directory the traces live in and looks up <scenario>.jsonl inside it, so the shared
+    // port/golden-other directory is passed while the header is read from this extension's own trace.
+    return { extension, scenarios: `port/scenarios-other/${scenarios}`, golden: 'port/golden-other', goldenFile: `port/golden-other/${golden}`, mutations: `port/mutations-${extension}.json` };
   })];
 }
 
@@ -120,8 +122,8 @@ for (const port of ports) {
   // A third-party original that must be built (npm install && npm run build in port/oracle; gitignored) cannot be re-run until it is.
   const oraclePackage = original === 'port/oracle' ? JSON.parse(readFileSync(join(dir, 'port/oracle/package.json'), 'utf8')) : null;
   const accept = existsSync(join(dir, 'port/accepted-gaps.json')) ? ['--accept-gaps', 'port/accepted-gaps.json'] : [];
-  for (const { extension, scenarios, golden, mutations } of lanes) {
-  const recorded = lane === 'pi-ts' ? recordedOriginal(dir, goldenHeader(dir, golden).extension) : null;
+  for (const { extension, scenarios, golden, goldenFile, mutations } of lanes) {
+  const recorded = lane === 'pi-ts' ? recordedOriginal(dir, goldenHeader(dir, goldenFile ?? golden).extension) : null;
   const oracleUnbuilt = recorded
     ? (oraclePackage?.dependencies && Object.keys(oraclePackage.dependencies).length && !existsSync(join(dir, 'port/oracle/node_modules'))
       ? `install the original's dependencies first: ${existsSync(join(dir, 'port/oracle/package-lock.json')) ? 'npm ci --ignore-scripts' : 'npm install --ignore-scripts --no-package-lock'} in port/oracle` : false)
