@@ -275,8 +275,8 @@ jobs:
           PIG_SDK_DIR: ${{ github.workspace }}/.pig-src/extensions/sdk
         run: node scripts/govulncheck.mjs
 
-  # pig-autolith has a Common Lisp extension (an ASDF system), so loading it needs SBCL 2.6.9, which PiG does not bundle. The archive
-  # is the official linux/x86-64 binary; its SHA-256 is the one of the file downloaded on 2026-11-05 (the release signature is not verified).
+  # pig-autolith has a Common Lisp extension (an ASDF system), so loading it needs SBCL 2.6.9, which PiG does not bundle. It is the
+  # official linux/x86-64 binary, checksum pinned in scripts/install-sbcl-linux.sh, the script release.yml runs.
   # The pig is built from PIG_COMMIT, the pinned PiG release, which embeds the Lisp cell in a Piglet Binary since 0.8.0 (MichaelKinsy/PiG#490); PiG 0.7.0 builds a
   # Binary that stops at startup. The proof: the Binary builds, is statically linked, starts, loads the embedded cell and registers
   # autolith_job and autolith_session in a faux turn (the step fails otherwise); the Piglet source answers a faux turn through the real
@@ -285,9 +285,6 @@ jobs:
     name: Lisp Piglet pig-autolith (SBCL, Binary build, image size)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      SBCL_VERSION: '2.6.9'
-      SBCL_SHA256: '39fac28407405841003e4c2abfbe0d96abd93b7701e8b61cdd35e713943b46d6'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -317,19 +314,8 @@ jobs:
             echo "PIG_HOME=$RUNNER_TEMP/pig-home"
             echo "PIG_SOURCE_ROOT=$GITHUB_WORKSPACE/.pig-src"
           } >> "$GITHUB_ENV"
-      - name: Install SBCL ${{ env.SBCL_VERSION }} (official binary, checksum pinned)
-        run: |
-          set -euo pipefail
-          archive="sbcl-${SBCL_VERSION}-x86-64-linux-binary.tar.bz2"
-          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://downloads.sourceforge.net/project/sbcl/sbcl/${SBCL_VERSION}/$archive"
-          echo "$SBCL_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
-          tar -C "$RUNNER_TEMP" -xjf "$RUNNER_TEMP/$archive"
-          (cd "$RUNNER_TEMP/sbcl-${SBCL_VERSION}-x86-64-linux" && INSTALL_ROOT="$RUNNER_TEMP/sbcl" sh install.sh)
-          {
-            echo "PIG_SBCL=$RUNNER_TEMP/sbcl/bin/sbcl"
-            echo "SBCL_HOME=$RUNNER_TEMP/sbcl/lib/sbcl"
-          } >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/sbcl/bin/sbcl" --version
+      - name: Install SBCL 2.6.9 (official binary, checksum pinned; the script release.yml runs)
+        run: sh scripts/install-sbcl-linux.sh "$RUNNER_TEMP/sbcl" >> "$GITHUB_ENV"
       - name: The bridge's own tests (event reader, run state, job file, result envelope)
         run: SBCL_HOME="$RUNNER_TEMP/sbcl/lib/sbcl" "$RUNNER_TEMP/sbcl/bin/sbcl" --script piglets/pig-autolith/extensions/autolith-bridge/tests/parser-tests.lisp "$PIG_SOURCE_ROOT/extensions/sdk-lisp/pig-sdk.asd"
       - name: Build the pig-autolith Binary for linux/amd64 and check it is static
@@ -343,8 +329,10 @@ jobs:
 
   # The darwin/arm64 half of the pig-autolith release, on a real Apple-silicon runner: the same SBCL install script release.yml runs
   # (scripts/install-sbcl-macos.sh: SBCL 2.6.9 built from the checksum-pinned official source, no official macOS arm64 binary of 2.6.9
-  # exists), then the same unsigned Binary build, start, tool registration and image measurement as autolith-binary. The Binary size
-  # is printed in the job summary to compare with the 104,288,082 bytes built on the maintainer's Mac.
+  # exists), then the same unsigned Binary build, start, tool registration and image measurement as autolith-binary. The source build
+  # takes about 10 minutes, so this job caches the installed SBCL under a key of the script's own hash (it pins the version and every
+  # checksum); the script keeps an installed 2.6.9 it finds. release.yml restores no cache: a release always builds SBCL afresh. The
+  # Binary size is printed in the job summary to compare with the 104,288,082 bytes built on the maintainer's Mac.
   autolith-binary-macos:
     name: Lisp Piglet pig-autolith on darwin/arm64 (SBCL from source, Binary build)
     runs-on: macos-15
@@ -378,6 +366,11 @@ jobs:
             echo "PIG_HOME=$RUNNER_TEMP/pig-home"
             echo "PIG_SOURCE_ROOT=$GITHUB_WORKSPACE/.pig-src"
           } >> "$GITHUB_ENV"
+      - name: Restore SBCL 2.6.9 built by an earlier run of scripts/install-sbcl-macos.sh
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/sbcl
+          key: sbcl-2.6.9-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install-sbcl-macos.sh') }}
       - name: Install SBCL 2.6.9 (official source, checksum pinned; the script release.yml runs)
         run: sh scripts/install-sbcl-macos.sh "$RUNNER_TEMP/sbcl" >> "$GITHUB_ENV"
       - name: Build the pig-autolith Binary for darwin/arm64 and check it starts

@@ -17,6 +17,13 @@ src_tar_sha=14ea1b033b4da5220639404c32cb163de813659e955cf08580cc766114ea78ab
 boot_sha=1d01fac2d9748f769c9246a0a11a2c011d7843337f8f06ca144f5a500e10c117
 base=https://downloads.sourceforge.net/project/sbcl/sbcl
 [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || { echo "install-sbcl-macos.sh: needs macOS on arm64" >&2; exit 1; }
+# An SBCL 2.6.9 this script installed before at <install-root> (ci.yml restores one from its cache) is kept, not rebuilt.
+if [ -x "$root/bin/sbcl" ] && [ "$(SBCL_HOME="$root/lib/sbcl" "$root/bin/sbcl" --version 2>/dev/null)" = "SBCL $version" ]; then
+  echo "install-sbcl-macos.sh: keeping SBCL $version at $root" >&2
+  echo "PIG_SBCL=$root/bin/sbcl"
+  echo "SBCL_HOME=$root/lib/sbcl"
+  exit 0
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fetch() { curl -fsSL --retry 3 -o "$work/$1" "$2"; echo "$3  $work/$1" | shasum -a 256 -c - >&2; }

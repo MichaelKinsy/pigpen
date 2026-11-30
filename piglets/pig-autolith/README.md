@@ -18,6 +18,18 @@ Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied. See [CREDI
   server's `world-client-run-script` path, avoiding option parsing of leading dashes and working on fresh worlds without a pre-existing
   human participant); on Autolith 0.67.24 through 0.67.46, it falls back to `autolith --detached`, `autolith localgroup tell -- <id> <prompt>`,
   `autolith localgroup status --sexp`, and `autolith localgroup kill -- <id>`.
+
+  What the scripted path (0.67.47+) does differently:
+  - Autolith's script reader submits one line at a time, so the prompt's newlines become spaces: a code block or a list arrives
+    as one line. Pass multi-line material in a file and name the file in the prompt.
+  - Autolith evaluates a submission that starts with `(` or `? ` as Lisp and drops one that starts with `/`. The prompt can come
+    from the model, so a prompt that starts with `(`, `?` or `/` (after leading blanks) is sent as `Task: <prompt>`.
+  - It reads only the printed transcript, so the widget shows the run state and time but no tools, requests or tokens, and the
+    result's details carry the extension's own `runId`, not an Autolith session id.
+  - Esc sends SIGTERM to Autolith's process group, then SIGKILL after 4 s. On SIGTERM Autolith's script client closes the channel it
+    opened, which ends that session in the world server, unless another terminal attached to it meanwhile. After a SIGKILL, or with a
+    terminal attached, the session can keep running: `autolith status` lists it and `autolith pause -- <id>` stops it. This is
+    read from Autolith's source (v0.67.66); it was not run.
 - `/autolith [role=NAME] prompt`: runs a job from the prompt and posts the result into the conversation.
 
 Nothing runs until the model calls a tool or you run `/autolith`. The extension counts tool calls by call id (Autolith reports a
