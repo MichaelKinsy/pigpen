@@ -52,7 +52,7 @@ What the image holds (everything is baked: the Substrate sandbox runs the Actor 
 | OS | `bash ca-certificates curl git python3 python3-pip python3-venv` from a snapshot.debian.org timestamp; user and group 65532 |
 | Go toolchain | Go 1.27.3 in `/usr/local/go` |
 | tools | `gh` 2.103.3, `rg` (ripgrep) 15.2.0, `fd` 10.5.1, `jq` 1.8.2 |
-| PiG | `/usr/local/bin/pig`: PiG at the pinned commit (it reports `pig: 0.7.0`) with the `kagent` Piglet fused in |
+| PiG | `/usr/local/bin/pig`: PiG at the pinned commit (it reports `pig: 0.9.0`) with the `kagent` Piglet fused in |
 | adapter | `/usr/local/bin/kagent-pig` |
 
 Every archive is pinned by sha256 (`ADD --checksum`), the base images by digest, Go modules by `go.sum`. The image sets no `ENTRYPOINT`, no `CMD` and no health check (it inherits the base image's `CMD ["bash"]`, which Substrate drops once a command is set):
@@ -91,8 +91,8 @@ Smoke test of the built image (all tools are baked; this runs as UID 65532):
 docker run --rm --entrypoint sh byo-ext/pig:local -c 'id; git --version; rg --version; fd --version; gh --version; jq --version; curl --version; python3 --version; go version; pig version'
 ```
 
-Verified on the image built from this tree: `uid=65532(kagent)`, git 2.47.3, ripgrep 15.2.0, fd 10.5.1, gh 2.103.3, jq 1.8.2, curl 8.14.1, Python 3.13.5 with pip,
-go1.27.3 linux/amd64, `pig: 0.7.0`. The arm64 image prints the same versions with go1.27.3 linux/arm64.
+Verified on the image built from this tree (linux/amd64, 2026-11-30, cold build 108 s, 207.7 MB): `uid=65532(kagent)`, git 2.47.3, ripgrep 15.2.0, fd 10.5.1, gh 2.103.3, jq 1.8.2,
+curl 8.14.1, Python 3.13.5 with pip, go1.27.3 linux/amd64, `pig: 0.9.0`. The arm64 image was last built at the v0.8.0 pin, where it printed the same tool versions with go1.27.3 linux/arm64.
 
 Reproducibility, measured: with `SOURCE_DATE_EPOCH` and `rewrite-timestamp` the OS, Go, tool and adapter layers were identical across two cold builds. The fused
 `pig` layer differs by 123 bytes because PiG v0.7.0 records the build time in the Piglet's embedded resolution record; the digest a release publishes is what a Harness pins.
