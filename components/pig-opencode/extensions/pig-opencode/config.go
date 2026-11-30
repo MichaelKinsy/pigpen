@@ -24,21 +24,67 @@ type SkillsConfig struct {
 
 // AgentConfig holds per-agent configuration overrides from opencode.json or markdown frontmatter.
 type AgentConfig struct {
-	Name        string         `json:"name,omitempty"`
-	Description string         `json:"description,omitempty"`
-	Mode        string         `json:"mode,omitempty"` // "primary", "subagent", "all"
-	Model       string         `json:"model,omitempty"`
-	Prompt      string         `json:"prompt,omitempty"`
-	Permission  map[string]any `json:"permission,omitempty"`
-	Color       string         `json:"color,omitempty"`
-	Hidden      bool           `json:"hidden,omitempty"`
-	Steps       int            `json:"steps,omitempty"`
-	Temperature *float64       `json:"temperature,omitempty"`
-	TopP        *float64       `json:"top_p,omitempty"`
-	SourcePath  string         `json:"-"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Mode        string   `json:"mode,omitempty"` // "primary", "subagent", "all"
+	Model       string   `json:"model,omitempty"`
+	Prompt      string   `json:"prompt,omitempty"`
+	Permission  any      `json:"permission,omitempty"`
+	Permissions any      `json:"permissions,omitempty"`
+	Color       string   `json:"color,omitempty"`
+	Hidden      bool     `json:"hidden,omitempty"`
+	Steps       int      `json:"steps,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
+	TopP        *float64 `json:"top_p,omitempty"`
+	SourcePath  string   `json:"-"`
 }
 
-// CommandDef holds a discovered custom slash command from .opencode/commands/*.md.
+// CommandConfig holds an inline custom command declared in opencode.json (`command` / `commands`).
+type CommandConfig struct {
+	Template    string `json:"template,omitempty"`
+	Description string `json:"description,omitempty"`
+	Agent       string `json:"agent,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Subtask     bool   `json:"subtask,omitempty"`
+}
+
+// ProviderModelLimit holds context/output token limits for a custom provider model.
+type ProviderModelLimit struct {
+	Context int `json:"context,omitempty"`
+	Output  int `json:"output,omitempty"`
+}
+
+// ProviderModelEntry holds a model entry inside a custom provider declaration.
+type ProviderModelEntry struct {
+	ID        string             `json:"id,omitempty"`
+	Name      string             `json:"name,omitempty"`
+	Limit     ProviderModelLimit `json:"limit,omitempty"`
+	Reasoning bool               `json:"reasoning,omitempty"`
+}
+
+// ProviderOptions holds transport/auth options for a custom provider.
+type ProviderOptions struct {
+	BaseURL string            `json:"baseURL,omitempty"`
+	APIKey  string            `json:"apiKey,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// ProviderEntry holds a provider declaration from opencode.json (`provider` / `providers`).
+type ProviderEntry struct {
+	Name    string                        `json:"name,omitempty"`
+	NPM     string                        `json:"npm,omitempty"`
+	API     string                        `json:"api,omitempty"`
+	Options ProviderOptions               `json:"options,omitempty"`
+	Models  map[string]ProviderModelEntry `json:"models,omitempty"`
+}
+
+// CLIConfig holds read-only preferences from cli.json (theme, keybinds).
+type CLIConfig struct {
+	Theme    string            `json:"theme,omitempty"`
+	Keybinds map[string]string `json:"keybinds,omitempty"`
+}
+
+// CommandDef holds a discovered custom slash command from .opencode/commands/*.md or config.
 type CommandDef struct {
 	Name        string
 	Description string
@@ -69,18 +115,29 @@ type MCPServerConfig struct {
 	Timeout     int               `json:"timeout,omitempty"`
 }
 
-// OpenCodeConfig is the merged read-only OpenCode configuration.
+// OpenCodeConfig is the merged read-only OpenCode configuration (supports both v1 and v2.4.3 keys).
 type OpenCodeConfig struct {
 	Model        string                     `json:"model,omitempty"`
 	SmallModel   string                     `json:"small_model,omitempty"`
 	Theme        string                     `json:"theme,omitempty"`
 	DefaultAgent string                     `json:"default_agent,omitempty"`
 	Instructions []string                   `json:"instructions,omitempty"`
-	Permission   any                        `json:"permission,omitempty"` // string or map[string]any
-	Agent        map[string]*AgentConfig    `json:"agent,omitempty"`
+	Permission   any                        `json:"permission,omitempty"`  // v1 string or map[string]any
+	Permissions  any                        `json:"permissions,omitempty"` // v2 array of {action,resource,effect} or map
+	Agent        map[string]*AgentConfig    `json:"agent,omitempty"`       // v1 singular
+	Agents       map[string]*AgentConfig    `json:"agents,omitempty"`      // v2 plural
+	Command      map[string]*CommandConfig  `json:"command,omitempty"`     // v1 singular
+	Commands     map[string]*CommandConfig  `json:"commands,omitempty"`    // v2 plural
+	Provider     map[string]*ProviderEntry  `json:"provider,omitempty"`    // v1 singular
+	Providers    map[string]*ProviderEntry  `json:"providers,omitempty"`   // v2 plural
+	Plugin       []string                   `json:"plugin,omitempty"`      // v1 singular
+	Plugins      []string                   `json:"plugins,omitempty"`     // v2 plural
+	Experimental map[string]any             `json:"experimental,omitempty"`
+	Automations  map[string]any             `json:"automations,omitempty"`
 	MCP          map[string]MCPServerConfig `json:"mcp,omitempty"`
 	ToolOutput   ToolOutputConfig           `json:"tool_output,omitempty"`
 	Skills       SkillsConfig               `json:"skills,omitempty"`
+	Keybinds     map[string]string          `json:"keybinds,omitempty"`
 
 	// Runtime discovery metadata (never written back to disk).
 	LoadedFiles      []string               `json:"-"`
@@ -217,7 +274,15 @@ func LoadOpenCodeConfig(cwd string) *OpenCodeConfig {
 		Theme:            "opencode",
 		DefaultAgent:     "build",
 		Agent:            make(map[string]*AgentConfig),
+		Agents:           make(map[string]*AgentConfig),
+		Command:          make(map[string]*CommandConfig),
+		Commands:         make(map[string]*CommandConfig),
+		Provider:         make(map[string]*ProviderEntry),
+		Providers:        make(map[string]*ProviderEntry),
+		Experimental:     make(map[string]any),
+		Automations:      make(map[string]any),
 		MCP:              make(map[string]MCPServerConfig),
+		Keybinds:         make(map[string]string),
 		CustomAgents:     make(map[string]AgentConfig),
 		CustomCommands:   make(map[string]CommandDef),
 		DiscoveredSkills: make(map[string]SkillDef),
@@ -237,12 +302,13 @@ func LoadOpenCodeConfig(cwd string) *OpenCodeConfig {
 		cwd = absCwd
 	}
 
-	// 1. Global config files in precedence order.
+	// 1. Global config files in precedence order (including v2 cli.json read-only).
 	gDir := globalConfigDir()
 	if gDir != "" {
 		for _, name := range []string{"config.json", "opencode.json", "opencode.jsonc"} {
 			cfg.mergeConfigFile(filepath.Join(gDir, name))
 		}
+		cfg.mergeCLIConfigFile(filepath.Join(gDir, "cli.json"))
 	}
 
 	// 2. $OPENCODE_CONFIG explicit file path.
@@ -267,9 +333,9 @@ func LoadOpenCodeConfig(cwd string) *OpenCodeConfig {
 			} {
 				cfg.mergeConfigFile(filepath.Join(dir, rel))
 			}
+			cfg.mergeCLIConfigFile(filepath.Join(dir, ".opencode", "cli.json"))
 		}
 	}
-
 	// 4. $OPENCODE_CONFIG_CONTENT inline JSONC.
 	if inline := strings.TrimSpace(os.Getenv("OPENCODE_CONFIG_CONTENT")); inline != "" {
 		cfg.mergeConfigBytes([]byte(inline), "env:OPENCODE_CONFIG_CONTENT")
@@ -323,46 +389,95 @@ func LoadOpenCodeConfig(cwd string) *OpenCodeConfig {
 		cfg.discoverSkillsFromDir(resolved)
 	}
 
-	// Merge agent overrides from opencode.json into CustomAgents as well.
-	for name, ac := range cfg.Agent {
-		if ac == nil {
-			continue
+	// Merge agent overrides from opencode.json (both v1 `agent` and v2 `agents`) into CustomAgents.
+	mergeAgentMap := func(m map[string]*AgentConfig) {
+		for name, ac := range m {
+			if ac == nil {
+				continue
+			}
+			existing := cfg.CustomAgents[name]
+			if existing.Name == "" {
+				existing.Name = name
+			}
+			if ac.Name != "" {
+				existing.Name = ac.Name
+			}
+			if ac.Description != "" {
+				existing.Description = ac.Description
+			}
+			if ac.Mode != "" {
+				existing.Mode = ac.Mode
+			}
+			if ac.Model != "" {
+				existing.Model = ac.Model
+			}
+			if ac.Prompt != "" {
+				existing.Prompt = ac.Prompt
+			}
+			if ac.Color != "" {
+				existing.Color = ac.Color
+			}
+			if ac.Hidden {
+				existing.Hidden = true
+			}
+			if ac.Steps > 0 {
+				existing.Steps = ac.Steps
+			}
+			if ac.Permission != nil {
+				existing.Permission = ac.Permission
+			}
+			if ac.Permissions != nil {
+				existing.Permissions = ac.Permissions
+			}
+			cfg.CustomAgents[name] = existing
 		}
-		existing := cfg.CustomAgents[name]
-		if existing.Name == "" {
-			existing.Name = name
-		}
-		if ac.Description != "" {
-			existing.Description = ac.Description
-		}
-		if ac.Mode != "" {
-			existing.Mode = ac.Mode
-		}
-		if ac.Model != "" {
-			existing.Model = ac.Model
-		}
-		if ac.Prompt != "" {
-			existing.Prompt = ac.Prompt
-		}
-		if ac.Color != "" {
-			existing.Color = ac.Color
-		}
-		if ac.Hidden {
-			existing.Hidden = true
-		}
-		if ac.Steps > 0 {
-			existing.Steps = ac.Steps
-		}
-		if ac.Permission != nil {
-			existing.Permission = ac.Permission
-		}
-		cfg.CustomAgents[name] = existing
 	}
+	mergeAgentMap(cfg.Agent)
+	mergeAgentMap(cfg.Agents)
+
+	// Merge inline commands from opencode.json (both v1 `command` and v2 `commands`).
+	mergeCmdMap := func(m map[string]*CommandConfig) {
+		for name, cc := range m {
+			if cc == nil || strings.TrimSpace(cc.Template) == "" {
+				continue
+			}
+			cfg.CustomCommands[name] = CommandDef{
+				Name:        name,
+				Description: cc.Description,
+				Agent:       cc.Agent,
+				Model:       cc.Model,
+				Subtask:     cc.Subtask,
+				Template:    strings.TrimSpace(cc.Template),
+				SourcePath:  "opencode.json",
+			}
+		}
+	}
+	mergeCmdMap(cfg.Command)
+	mergeCmdMap(cfg.Commands)
 
 	cfg.discoverInstructions(gDir, ancestors, cwd, disableProject)
 	return cfg
 }
 
+func (cfg *OpenCodeConfig) mergeCLIConfigFile(path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	stripped := StripJSONC(data)
+	var cli CLIConfig
+	if err := json.Unmarshal(stripped, &cli); err != nil {
+		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("failed to parse %s: %v", path, err))
+		return
+	}
+	cfg.LoadedFiles = append(cfg.LoadedFiles, path)
+	if cli.Theme != "" {
+		cfg.Theme = cli.Theme
+	}
+	for k, v := range cli.Keybinds {
+		cfg.Keybinds[k] = v
+	}
+}
 func (cfg *OpenCodeConfig) mergeConfigFile(path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -414,11 +529,55 @@ func (cfg *OpenCodeConfig) mergeConfigBytes(data []byte, source string) bool {
 		cfg.MCP[k] = v
 	}
 	for k, v := range partial.Agent {
-		if v == nil {
-			continue
+		if v != nil {
+			cfg.Agent[k] = v
 		}
-		cfg.Agent[k] = v
 	}
+	for k, v := range partial.Agents {
+		if v != nil {
+			cfg.Agents[k] = v
+			cfg.Agent[k] = v
+		}
+	}
+	for k, v := range partial.Command {
+		if v != nil {
+			cfg.Command[k] = v
+		}
+	}
+	for k, v := range partial.Commands {
+		if v != nil {
+			cfg.Commands[k] = v
+			cfg.Command[k] = v
+		}
+	}
+	for k, v := range partial.Provider {
+		if v != nil {
+			cfg.Provider[k] = mergeProviderEntry(cfg.Provider[k], v)
+		}
+	}
+	for k, v := range partial.Providers {
+		if v != nil {
+			merged := mergeProviderEntry(cfg.Providers[k], v)
+			cfg.Providers[k] = merged
+			cfg.Provider[k] = mergeProviderEntry(cfg.Provider[k], v)
+		}
+	}
+	if len(partial.Plugin) > 0 {
+		cfg.Plugin = append(cfg.Plugin, partial.Plugin...)
+	}
+	if len(partial.Plugins) > 0 {
+		cfg.Plugins = append(cfg.Plugins, partial.Plugins...)
+	}
+	for k, v := range partial.Experimental {
+		cfg.Experimental[k] = v
+	}
+	for k, v := range partial.Automations {
+		cfg.Automations[k] = v
+	}
+	for k, v := range partial.Keybinds {
+		cfg.Keybinds[k] = v
+	}
+	// Support both v1 singular `permission` and v2 plural `permissions`.
 	if permRaw, ok := raw["permission"]; ok && len(permRaw) > 0 {
 		var p any
 		if err := json.Unmarshal(permRaw, &p); err == nil {
@@ -426,7 +585,100 @@ func (cfg *OpenCodeConfig) mergeConfigBytes(data []byte, source string) bool {
 			cfg.PermissionRules = append(cfg.PermissionRules, parsePermissionConfig(p)...)
 		}
 	}
+	if permsRaw, ok := raw["permissions"]; ok && len(permsRaw) > 0 {
+		var p any
+		if err := json.Unmarshal(permsRaw, &p); err == nil {
+			cfg.Permissions = p
+			cfg.PermissionRules = append(cfg.PermissionRules, parsePermissionConfig(p)...)
+		}
+	}
 	return true
+}
+
+func mergeProviderEntry(base, over *ProviderEntry) *ProviderEntry {
+	if base == nil {
+		cp := *over
+		if over.Options.Headers != nil {
+			cp.Options.Headers = make(map[string]string, len(over.Options.Headers))
+			for k, v := range over.Options.Headers {
+				cp.Options.Headers[k] = v
+			}
+		}
+		if over.Models != nil {
+			cp.Models = make(map[string]ProviderModelEntry, len(over.Models))
+			for k, v := range over.Models {
+				cp.Models[k] = v
+			}
+		}
+		return &cp
+	}
+	cp := *base
+	if over.Name != "" {
+		cp.Name = over.Name
+	}
+	if over.NPM != "" {
+		cp.NPM = over.NPM
+	}
+	if over.API != "" {
+		cp.API = over.API
+	}
+	if over.Options.BaseURL != "" {
+		cp.Options.BaseURL = over.Options.BaseURL
+	}
+	if over.Options.APIKey != "" {
+		cp.Options.APIKey = over.Options.APIKey
+	}
+	if len(over.Options.Headers) > 0 {
+		if cp.Options.Headers == nil {
+			cp.Options.Headers = make(map[string]string)
+		}
+		for k, v := range over.Options.Headers {
+			cp.Options.Headers[k] = v
+		}
+	}
+	if len(over.Models) > 0 {
+		if cp.Models == nil {
+			cp.Models = make(map[string]ProviderModelEntry)
+		}
+		for k, v := range over.Models {
+			cp.Models[k] = v
+		}
+	}
+	return &cp
+}
+
+// ExperimentalBool returns true if cfg.Experimental[key] is boolean true.
+func (cfg *OpenCodeConfig) ExperimentalBool(key string) bool {
+	if cfg == nil || cfg.Experimental == nil {
+		return false
+	}
+	v, ok := cfg.Experimental[key]
+	if !ok {
+		return false
+	}
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return false
+}
+
+// ExperimentalInt returns an integer value from cfg.Experimental[key], or def if absent.
+func (cfg *OpenCodeConfig) ExperimentalInt(key string, def int) int {
+	if cfg == nil || cfg.Experimental == nil {
+		return def
+	}
+	v, ok := cfg.Experimental[key]
+	if !ok {
+		return def
+	}
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	default:
+		return def
+	}
 }
 
 // projectAncestors returns directories from the git root (or cwd if no git root)
@@ -453,7 +705,7 @@ func projectAncestors(cwd string) []string {
 }
 
 func (cfg *OpenCodeConfig) discoverAgents(root string) {
-	for _, sub := range []string{"agent", "agents"} {
+	for _, sub := range []string{"agent", "agents", "mode", "modes"} {
 		dir := filepath.Join(root, sub)
 		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
@@ -469,6 +721,10 @@ func (cfg *OpenCodeConfig) discoverAgents(root string) {
 			}
 			name := strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
 			fm, body := parseFrontmatter(string(data))
+			// v2.4.3 supports optional `name` override in markdown agent frontmatter.
+			if override := strings.TrimSpace(fm["name"]); override != "" {
+				name = override
+			}
 			ac := AgentConfig{
 				Name:        name,
 				Description: fm["description"],

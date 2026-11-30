@@ -434,7 +434,7 @@
       "id": "pig-opencode",
       "kind": "piglet",
       "name": "pig-opencode",
-      "description": "An homage to Anomaly's OpenCode v1.19.6 on PiG: OpenCode's 10 wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents, slash commands, and native D91 TUI as a single fused Go binary. Unofficial; not affiliated with Anomaly.",
+      "description": "An homage to Anomaly's OpenCode v2.4.3 on PiG v0.9.0: OpenCode's 12 default wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents with real child-session subagents, 47 themes, interactive keybinds, slash commands, and native D91 TUI as a single fused Go binary. Unofficial; not affiliated with Anomaly.",
       "maintainer": "MichaelKinsy",
       "official": false,
       "featured": false,
@@ -448,13 +448,13 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-opencode"
       },
-      "manifestSha256": "6f661e2526ea31e6c0bafd4ffaa75088fc1e66a0f36df30a2013ee94c979433a",
+      "manifestSha256": "58e686b3b84f22fb2b5cd6ed4ab4c9f0edf5831abf4f9571f437e333cf7c161f",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
-        "An unofficial Go homage to Anomaly's OpenCode v1.19.6 on PiG. Not affiliated with or endorsed by Anomaly. Pinned against anomalyco/opencode commit f4e363c8295fa90a03dddc451882fffe8fbce357; parity is a goal, not a promise. PARITY.md lists every ported, host-native, and out-of-scope surface.",
-        "Fuses into a single Go binary with zero PiG built-in tools: the model sees OpenCode's exact 10 wire tools (bash, read, write, edit, glob, grep, webfetch, todowrite, task, skill).",
-        "Drop-in read-only coexistence with ~/.config/opencode/opencode.json, project opencode.json, .opencode/ agents/commands, and AGENTS.md/CLAUDE.md instructions, paired with a native D91 TUI frontend."
+        "An unofficial Go homage to Anomaly's OpenCode v2.4.3 on PiG v0.9.0. Not affiliated with or endorsed by Anomaly. Pinned against anomalyco/opencode commit 4e517ca4987fd57daffef1b47dd16c31c165b114; parity is a goal, not a promise. PARITY.md lists every ported, host-native, and out-of-scope surface.",
+        "Fuses into a single Go binary with zero PiG built-in tools: the model sees OpenCode v2.4.3's exact 12 default wire tools (edit, execute, glob, grep, question, read, shell, skill, subagent, webfetch, websearch, write) plus patch and todowrite.",
+        "Drop-in read-only coexistence with ~/.config/opencode/opencode.json (JSONC, v1+v2 permissions, MCP & provider definitions), project opencode.json, .opencode/ agents/commands, and AGENTS.md/CLAUDE.md instructions, paired with a native D91 TUI featuring all 47 upstream themes and interactive keybinds."
       ]
     },
     {

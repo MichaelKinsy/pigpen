@@ -4,19 +4,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, error) {
-	rawPath := sdk.Param[string](params, "filePath")
+	rawPath := sdk.Param[string](params, "path")
+	if strings.TrimSpace(rawPath) == "" {
+		rawPath = sdk.Param[string](params, "filePath")
+	}
 	oldStr := sdk.Param[string](params, "oldString")
 	newStr := sdk.Param[string](params, "newString")
 	replaceAll := paramBool(params, "replaceAll", false)
 
 	if strings.TrimSpace(rawPath) == "" {
-		return nil, sdk.NewToolError("filePath is required")
+		return nil, sdk.NewToolError("path is required")
 	}
 	if oldStr == newStr {
 		return nil, sdk.NewToolError("oldString and newString must be different")
@@ -24,8 +28,12 @@ func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, 
 
 	cwd := s.effectiveCwd(ctx)
 	absPath := resolveToolPath(cwd, rawPath)
+	relPath := absPath
+	if r, err := filepath.Rel(cwd, absPath); err == nil && !strings.HasPrefix(r, "..") {
+		relPath = r
+	}
 
-	if err := s.checkPermission(ctx, "edit", absPath); err != nil {
+	if err := s.checkPermission(ctx, "edit", relPath); err != nil {
 		return nil, sdk.NewToolError(err.Error())
 	}
 
@@ -40,6 +48,31 @@ func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, 
 	if hasBOM {
 		rawText = rawText[3:]
 	}
+
+	// If oldString and newString differ only in \r, apply to exact bytes.
+	if strings.ReplaceAll(oldStr, "\r", "") == strings.ReplaceAll(newStr, "\r", "") && oldStr != newStr {
+		updated, err := applyExactSinglePass(rawText, oldStr, newStr, replaceAll)
+		if err != nil {
+			return nil, sdk.NewToolError(err.Error())
+		}
+		s.snapshotBeforeEdit(absPath)
+		var outBytes []byte
+		if hasBOM {
+			outBytes = append([]byte{0xEF, 0xBB, 0xBF}, []byte(updated)...)
+		} else {
+			outBytes = []byte(updated)
+		}
+		if err := atomicWriteFile(absPath, outBytes, 0o644); err != nil {
+			return nil, sdk.NewToolError(fmt.Sprintf("failed to write %s: %v", absPath, err))
+		}
+		s.recordModifiedFile(ctx, absPath)
+		return sdk.ToolResult{
+			Content: "Edit applied successfully.",
+			Preview: fmt.Sprintf("edited %s", filepath.Base(absPath)),
+			Details: map[string]any{"path": absPath, "filePath": absPath},
+		}, nil
+	}
+
 	useCRLF := strings.Contains(rawText, "\r\n")
 	normContent := strings.ReplaceAll(rawText, "\r\n", "\n")
 	normOld := strings.ReplaceAll(oldStr, "\r\n", "\n")
@@ -49,6 +82,8 @@ func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, 
 	if err != nil {
 		return nil, sdk.NewToolError(err.Error())
 	}
+
+	s.snapshotBeforeEdit(absPath)
 
 	outText := updated
 	if useCRLF {
@@ -72,15 +107,171 @@ func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, 
 		Content: "Edit applied successfully.",
 		Preview: fmt.Sprintf("edited %s", filepath.Base(absPath)),
 		Details: map[string]any{
+			"path":     absPath,
 			"filePath": absPath,
 			"patch":    patch,
 		},
 	}, nil
 }
 
+type matchInterval struct {
+	start int
+	end   int
+}
+
+func applyExactSinglePass(content, oldStr, newStr string, replaceAll bool) (string, error) {
+	intervals := findAllIntervals(content, oldStr)
+	if len(intervals) == 0 {
+		return "", fmt.Errorf("oldString not found in content")
+	}
+	if !replaceAll && len(intervals) > 1 {
+		return "", fmt.Errorf("found %d matches for oldString; provide more surrounding context or set replaceAll=true", len(intervals))
+	}
+	return spliceIntervals(content, intervals, newStr), nil
+}
+
+func findAllIntervals(content, needle string) []matchInterval {
+	if needle == "" {
+		return nil
+	}
+	var out []matchInterval
+	pos := 0
+	for pos <= len(content)-len(needle) {
+		idx := strings.Index(content[pos:], needle)
+		if idx < 0 {
+			break
+		}
+		start := pos + idx
+		end := start + len(needle)
+		out = append(out, matchInterval{start: start, end: end})
+		pos = end
+	}
+	return out
+}
+
+func spliceIntervals(content string, intervals []matchInterval, replacement string) string {
+	if len(intervals) == 0 {
+		return content
+	}
+	var b strings.Builder
+	last := 0
+	for _, iv := range intervals {
+		if iv.start < last {
+			continue
+		}
+		b.WriteString(content[last:iv.start])
+		b.WriteString(replacement)
+		last = iv.end
+	}
+	b.WriteString(content[last:])
+	return b.String()
+}
+
+// normalizeTypographic normalizes typographic quotes, dashes, and non-breaking spaces.
+func normalizeTypographic(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch r {
+		case '\u2018', '\u2019', '\u201A', '\u201B':
+			b.WriteByte('\'')
+		case '\u201C', '\u201D', '\u201E', '\u201F':
+			b.WriteByte('"')
+		case '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015', '\u2212':
+			b.WriteByte('-')
+		case '\u00A0', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000':
+			b.WriteByte(' ')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func unicodeNormalizedReplacer(content, find string) []string {
+	normFind := normalizeTypographic(find)
+	if normFind == "" {
+		return nil
+	}
+	// Build rune-to-byte offset map for content so we can extract exact original substrings.
+	var normRunes []rune
+	var byteStarts []int
+	for i, r := range content {
+		byteStarts = append(byteStarts, i)
+		switch r {
+		case '\u2018', '\u2019', '\u201A', '\u201B':
+			normRunes = append(normRunes, '\'')
+		case '\u201C', '\u201D', '\u201E', '\u201F':
+			normRunes = append(normRunes, '"')
+		case '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015', '\u2212':
+			normRunes = append(normRunes, '-')
+		case '\u00A0', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000':
+			normRunes = append(normRunes, ' ')
+		default:
+			normRunes = append(normRunes, r)
+		}
+	}
+	byteStarts = append(byteStarts, len(content))
+	findRunes := []rune(normFind)
+	if len(findRunes) == 0 || len(findRunes) > len(normRunes) {
+		return nil
+	}
+	var results []string
+	seen := make(map[string]bool)
+	for i := 0; i <= len(normRunes)-len(findRunes); i++ {
+		match := true
+		for j := 0; j < len(findRunes); j++ {
+			if normRunes[i+j] != findRunes[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			orig := content[byteStarts[i]:byteStarts[i+len(findRunes)]]
+			if !seen[orig] {
+				seen[orig] = true
+				results = append(results, orig)
+			}
+			i += len(findRunes) - 1
+		}
+	}
+	return results
+}
+
+func trailingWhitespaceReplacer(content, find string) []string {
+	origLines := strings.Split(content, "\n")
+	searchLines := strings.Split(find, "\n")
+	if len(searchLines) > 0 && searchLines[len(searchLines)-1] == "" {
+		searchLines = searchLines[:len(searchLines)-1]
+	}
+	if len(searchLines) == 0 || len(searchLines) > len(origLines) {
+		return nil
+	}
+	var results []string
+	seen := make(map[string]bool)
+	for i := 0; i <= len(origLines)-len(searchLines); i++ {
+		matched := true
+		for j := 0; j < len(searchLines); j++ {
+			if strings.TrimRight(origLines[i+j], " \t") != strings.TrimRight(searchLines[j], " \t") {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			orig := strings.Join(origLines[i:i+len(searchLines)], "\n")
+			if !seen[orig] {
+				seen[orig] = true
+				results = append(results, orig)
+			}
+		}
+	}
+	return results
+}
+
 type replacerFunc func(content, find string) []string
 
-// applyEditReplace runs OpenCode's ordered fallback replacers.
+// applyEditReplace runs OpenCode v2.4.3's 3-tier matching + ordered fallback replacers
+// with single-pass non-overlapping replaceAll splicing.
 func applyEditReplace(content, oldStr, newStr string, replaceAll bool) (string, error) {
 	if oldStr == "" {
 		return "", fmt.Errorf("oldString cannot be empty")
@@ -88,6 +279,8 @@ func applyEditReplace(content, oldStr, newStr string, replaceAll bool) (string, 
 
 	replacers := []replacerFunc{
 		simpleReplacer,
+		unicodeNormalizedReplacer,
+		trailingWhitespaceReplacer,
 		lineTrimmedReplacer,
 		blockAnchorReplacer,
 		whitespaceNormalizedReplacer,
@@ -98,27 +291,70 @@ func applyEditReplace(content, oldStr, newStr string, replaceAll bool) (string, 
 	foundAny := false
 	for _, replacer := range replacers {
 		candidates := replacer(content, oldStr)
-		for _, search := range candidates {
-			idx := strings.Index(content, search)
-			if idx < 0 {
-				continue
-			}
-			foundAny = true
-			if replaceAll {
-				return strings.ReplaceAll(content, search, newStr), nil
-			}
-			lastIdx := strings.LastIndex(content, search)
-			if idx != lastIdx {
-				continue
-			}
-			return content[:idx] + newStr + content[idx+len(search):], nil
+		if len(candidates) == 0 {
+			continue
 		}
+		// Collect all non-overlapping match intervals across candidates for this tier.
+		var intervals []matchInterval
+		for _, search := range candidates {
+			intervals = append(intervals, findAllIntervals(content, search)...)
+		}
+		if len(intervals) == 0 {
+			continue
+		}
+		sort.Slice(intervals, func(i, j int) bool {
+			if intervals[i].start == intervals[j].start {
+				return intervals[i].end > intervals[j].end
+			}
+			return intervals[i].start < intervals[j].start
+		})
+		foundAny = true
+		if replaceAll {
+			return spliceIntervals(content, intervals, newStr), nil
+		}
+		if len(intervals) > 1 {
+			continue
+		}
+		return spliceIntervals(content, intervals, newStr), nil
 	}
 
 	if foundAny {
 		return "", fmt.Errorf("found multiple matches for oldString; provide more surrounding context or set replaceAll=true")
 	}
-	return "", fmt.Errorf("oldString not found in content")
+	return "", fmt.Errorf("%s", buildEditMissHint(content, oldStr, newStr))
+}
+
+func buildEditMissHint(content, oldStr, newStr string) string {
+	if newStr != "" && strings.Contains(content, newStr) {
+		return "oldString not found in content (note: newString is already present in the file)"
+	}
+	firstLine := strings.TrimSpace(strings.Split(oldStr, "\n")[0])
+	if firstLine == "" {
+		return "oldString not found in content"
+	}
+	lines := strings.Split(content, "\n")
+	bestLine := -1
+	bestDist := len(firstLine) + 1
+	for i, l := range lines {
+		tl := strings.TrimSpace(l)
+		if tl == "" {
+			continue
+		}
+		if strings.Contains(tl, firstLine) || strings.Contains(firstLine, tl) {
+			bestLine = i + 1
+			bestDist = 0
+			break
+		}
+		d := levenshtein(tl, firstLine)
+		if d < bestDist {
+			bestDist = d
+			bestLine = i + 1
+		}
+	}
+	if bestLine > 0 && bestDist <= len(firstLine)/2+4 {
+		return fmt.Sprintf("oldString not found in content (closest line is line %d: %q)", bestLine, strings.TrimSpace(lines[bestLine-1]))
+	}
+	return "oldString not found in content"
 }
 
 func simpleReplacer(_, find string) []string {

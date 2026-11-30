@@ -688,18 +688,18 @@
       "id": "pig-opencode",
       "name": "pig-opencode",
       "kind": "port",
-      "summary": "An unofficial Go homage to Anomaly's OpenCode v1.19.6 on PiG: OpenCode's exact 10 wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents, slash commands, and native D91 OpenCode TUI as a single fused Go binary.",
+      "summary": "An unofficial Go homage to Anomaly's OpenCode v2.4.3 on PiG v0.9.0: OpenCode's exact 12 default wire tools (+ patch & todowrite), drop-in opencode.json coexistence, Build/Plan/Explore/General agents with real child-session subagents, 47 upstream themes, interactive keybinds, slash commands, and native D91 OpenCode TUI as a single fused Go binary.",
       "upstream": {
         "name": "opencode",
         "url": "https://github.com/anomalyco/opencode",
-        "commit": "f4e363c8295fa90a03dddc451882fffe8fbce357",
+        "commit": "4e517ca4987fd57daffef1b47dd16c31c165b114",
         "license": "MIT",
         "author": "Anomaly"
       },
       "targetPackage": "components/pig-opencode",
       "lane": "pig-opencode",
       "status": "review",
-      "credit": "Go homage to OpenCode v1.19.6, https://github.com/anomalyco/opencode, by Anomaly (MIT), at commit f4e363c8295fa90a03dddc451882fffe8fbce357."
+      "credit": "Go homage to OpenCode v2.4.3, https://github.com/anomalyco/opencode, by Anomaly (MIT), at commit 4e517ca4987fd57daffef1b47dd16c31c165b114."
     }
   ]
 }

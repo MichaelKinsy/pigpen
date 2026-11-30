@@ -191,9 +191,9 @@ func TestReadToolFileDirOffsetAndAgentsMD(t *testing.T) {
 	st := newRuntimeState(tmp)
 
 	res, err := st.handleRead(sdk.Context{}, map[string]any{
-		"filePath": filePath,
-		"offset":   2,
-		"limit":    2,
+		"path":   filePath,
+		"offset": 2,
+		"limit":  2,
 	})
 	if err != nil {
 		t.Fatalf("read failed: %v", err)
@@ -202,20 +202,32 @@ func TestReadToolFileDirOffsetAndAgentsMD(t *testing.T) {
 	if !strings.Contains(tr.Content, "2: line2") || !strings.Contains(tr.Content, "3: line3") {
 		t.Fatalf("unexpected read content:\n%s", tr.Content)
 	}
-	if !strings.Contains(tr.Content, "Showing lines 2-3 of 4. Use offset=4 to continue.") {
-		t.Fatalf("expected pagination footer, got:\n%s", tr.Content)
+	if !strings.Contains(tr.Content, "[Output truncated. Continue reading with offset: 4]") {
+		t.Fatalf("expected v2.4.3 pagination footer, got:\n%s", tr.Content)
 	}
 	if !strings.Contains(tr.Content, "<system-reminder>") || !strings.Contains(tr.Content, "Use strict error handling.") {
 		t.Fatalf("expected upward AGENTS.md system reminder, got:\n%s", tr.Content)
 	}
 
+	// Negative offset tail read (v2.4.3).
+	tailRes, err := st.handleRead(sdk.Context{}, map[string]any{
+		"path":   filePath,
+		"offset": -2,
+	})
+	if err != nil {
+		t.Fatalf("negative offset read failed: %v", err)
+	}
+	if !strings.Contains(tailRes.(sdk.ToolResult).Content, "3: line3") || !strings.Contains(tailRes.(sdk.ToolResult).Content, "4: line4") {
+		t.Fatalf("unexpected tail read:\n%s", tailRes.(sdk.ToolResult).Content)
+	}
+
 	// Directory listing.
-	dirRes, err := st.handleRead(sdk.Context{}, map[string]any{"filePath": tmp})
+	dirRes, err := st.handleRead(sdk.Context{}, map[string]any{"path": tmp})
 	if err != nil {
 		t.Fatalf("dir read failed: %v", err)
 	}
 	dirTR := dirRes.(sdk.ToolResult)
-	if !strings.Contains(dirTR.Content, "<type>directory</type>") || !strings.Contains(dirTR.Content, "pkg/") {
+	if !strings.Contains(dirTR.Content, "pkg/") {
 		t.Fatalf("unexpected dir listing:\n%s", dirTR.Content)
 	}
 }
@@ -337,38 +349,101 @@ func TestEditWriteBashGlobGrepTodoSkillWebFetch(t *testing.T) {
 	}
 }
 
-func TestExactWireToolSchemas(t *testing.T) {
+func TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy(t *testing.T) {
 	ext := Extension()
 	if ext == nil || ext.Name() != "pig-opencode" {
 		t.Fatalf("expected extension named pig-opencode")
 	}
 
-	// Verify exact expected 10 tools and required fields via build-time schema inspection.
-	expectedRequired := map[string][]string{
-		"read":      {"filePath"},
-		"edit":      {"filePath", "oldString", "newString"},
-		"write":     {"content", "filePath"},
-		"bash":      {"command"},
-		"glob":      {"pattern"},
-		"grep":      {"pattern"},
-		"todowrite": {"todos"},
-		"webfetch":  {"url"},
-		"skill":     {"name"},
-		"task":      {"description", "prompt", "subagent_type"},
+	// 1. Model policy: default 12 wire tools vs GPT-5+ patch swap vs opt-in todowrite.
+	cfg := &OpenCodeConfig{}
+	defTools := activeToolListForModel("porter-1", cfg)
+	wantDef := []string{"edit", "glob", "grep", "question", "read", "shell", "skill", "subagent", "webfetch", "websearch", "write", "execute"}
+	if !reflect.DeepEqual(defTools, wantDef) {
+		t.Fatalf("default active tools = %v, want %v", defTools, wantDef)
+	}
+	gpt5Tools := activeToolListForModel("gpt-5", cfg)
+	hasPatch, hasEdit, hasWrite := false, false, false
+	for _, name := range gpt5Tools {
+		switch name {
+		case "patch":
+			hasPatch = true
+		case "edit":
+			hasEdit = true
+		case "write":
+			hasWrite = true
+		}
+	}
+	if !hasPatch || hasEdit || hasWrite {
+		t.Fatalf("expected GPT-5+ to use patch instead of edit/write, got %v", gpt5Tools)
 	}
 
-	// Verify ExtractCompletionResult helper for task subagent.
+	// 2. Patch tool (add, update, delete) + undo snapshot revert.
+	tmp := t.TempDir()
+	st := newRuntimeState(tmp)
+	patchText := "*** Begin Patch\n*** Add File: p.txt\n+alpha\n+beta\n*** End Patch"
+	if _, err := st.handlePatch(sdk.Context{}, map[string]any{"patchText": patchText}); err != nil {
+		t.Fatalf("patch add failed: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(tmp, "p.txt"))
+	if err != nil || string(data) != "alpha\nbeta\n" {
+		t.Fatalf("unexpected patched file: %q err=%v", string(data), err)
+	}
+	updatePatch := "*** Begin Patch\n*** Update File: p.txt\n@@\n alpha\n-beta\n+BETA\n*** End Patch"
+	if _, err := st.handlePatch(sdk.Context{}, map[string]any{"patchText": updatePatch}); err != nil {
+		t.Fatalf("patch update failed: %v", err)
+	}
+	data, _ = os.ReadFile(filepath.Join(tmp, "p.txt"))
+	if string(data) != "alpha\nBETA\n" {
+		t.Fatalf("unexpected updated file: %q", string(data))
+	}
+
+	// 3. Edit single-pass replaceAll (must not recurse when newString contains oldString).
+	repPath := filepath.Join(tmp, "rep.txt")
+	_ = os.WriteFile(repPath, []byte("foo bar foo\n"), 0o644)
+	if _, err := st.handleEdit(sdk.Context{}, map[string]any{
+		"path":       repPath,
+		"oldString":  "foo",
+		"newString":  "foobar",
+		"replaceAll": true,
+	}); err != nil {
+		t.Fatalf("replaceAll edit failed: %v", err)
+	}
+	repData, _ := os.ReadFile(repPath)
+	if string(repData) != "foobar bar foobar\n" {
+		t.Fatalf("single-pass replaceAll mismatch: %q", string(repData))
+	}
+
+	// 4. Execute Code Mode tool.
+	execRes, err := st.handleExecute(sdk.Context{}, map[string]any{
+		"code": `JSON.stringify(search("models"))`,
+	})
+	if err != nil {
+		t.Fatalf("execute failed: %v", err)
+	}
+	if !strings.Contains(execRes.(sdk.ToolResult).Content, "opencode") {
+		t.Fatalf("expected opencode catalog match in execute output, got: %s", execRes.(sdk.ToolResult).Content)
+	}
+
+	// 5. Grep long-line windowing centered around match.
+	longLine := strings.Repeat("a", 1500) + "NEEDLE_TOKEN" + strings.Repeat("b", 1500)
+	_ = os.WriteFile(filepath.Join(tmp, "long.txt"), []byte(longLine+"\n"), 0o644)
+	gRes, err := st.handleGrep(sdk.Context{}, map[string]any{
+		"pattern": "NEEDLE_TOKEN",
+		"path":    tmp,
+		"literal": true,
+	})
+	if err != nil {
+		t.Fatalf("grep failed: %v", err)
+	}
+	if !strings.Contains(gRes.(sdk.ToolResult).Content, "NEEDLE_TOKEN") || !strings.Contains(gRes.(sdk.ToolResult).Content, "...") {
+		t.Fatalf("expected windowed grep output containing NEEDLE_TOKEN and ellipsis, got: %s", gRes.(sdk.ToolResult).Content)
+	}
+
+	// 6. Verify extractCompletionResult helper.
 	raw := json.RawMessage(`{"content":[{"type":"text","text":"done"}]}`)
 	txt, calls := extractCompletionResult(raw)
 	if txt != "done" || len(calls) != 0 {
 		t.Fatalf("unexpected completion extraction: txt=%q calls=%v", txt, calls)
-	}
-
-	// Ensure expectedRequired has all 10 tools.
-	if len(expectedRequired) != 10 {
-		t.Fatalf("expected 10 tools, got %d", len(expectedRequired))
-	}
-	if !reflect.DeepEqual(expectedRequired["edit"], []string{"filePath", "oldString", "newString"}) {
-		t.Fatalf("edit required mismatch")
 	}
 }

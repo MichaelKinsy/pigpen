@@ -1,8 +1,10 @@
 package frontend
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -63,27 +65,85 @@ func (s *session) parseStatusesLocked() opencodeStatus {
 			st.theme = strings.TrimSpace(line[len("opencode:theme="):])
 		case strings.HasPrefix(lower, "opencode:todos="):
 			rest := strings.TrimSpace(line[len("opencode:todos="):])
-			if rest != "" {
-				for _, item := range strings.Split(rest, "|") {
-					if t := strings.TrimSpace(item); t != "" {
-						st.todos = append(st.todos, t)
-					}
-				}
-			}
+			st.todos = append(st.todos, parseStatusList(rest)...)
 		case strings.HasPrefix(lower, "opencode:modified="):
 			rest := strings.TrimSpace(line[len("opencode:modified="):])
-			if rest != "" {
-				for _, item := range strings.Split(rest, "|") {
-					if m := strings.TrimSpace(item); m != "" {
-						st.modified = append(st.modified, m)
-					}
-				}
-			}
+			st.modified = append(st.modified, parseStatusList(rest)...)
 		case strings.HasPrefix(lower, "opencode:mcp="):
-			st.mcp = strings.TrimSpace(line[len("opencode:mcp="):])
+			rest := strings.TrimSpace(line[len("opencode:mcp="):])
+			if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
+				items := parseStatusList(rest)
+				if len(items) == 0 {
+					st.mcp = "0 configured"
+				} else {
+					st.mcp = fmt.Sprintf("%d configured (%s)", len(items), strings.Join(items, ", "))
+				}
+			} else {
+				st.mcp = rest
+			}
 		}
 	}
 	return st
+}
+
+// parseStatusList parses either pipe-delimited items (`a|b`) or a JSON array
+// (`["a","b"]` or `[{"content":"a","status":"completed"}]`) so raw JSON never
+// leaks into the sidebar.
+func parseStatusList(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
+		var strSlice []string
+		if err := json.Unmarshal([]byte(raw), &strSlice); err == nil {
+			out := make([]string, 0, len(strSlice))
+			for _, item := range strSlice {
+				if t := strings.TrimSpace(item); t != "" {
+					out = append(out, t)
+				}
+			}
+			return out
+		}
+		var objSlice []map[string]any
+		if err := json.Unmarshal([]byte(raw), &objSlice); err == nil {
+			out := make([]string, 0, len(objSlice))
+			for _, obj := range objSlice {
+				text, _ := obj["content"].(string)
+				if text == "" {
+					text, _ = obj["title"].(string)
+				}
+				if text == "" {
+					text, _ = obj["name"].(string)
+				}
+				if text == "" {
+					text, _ = obj["path"].(string)
+				}
+				if text == "" {
+					continue
+				}
+				status, _ := obj["status"].(string)
+				switch strings.ToLower(status) {
+				case "completed", "done":
+					out = append(out, "[✓] "+text)
+				case "in_progress":
+					out = append(out, "[•] "+text)
+				case "pending":
+					out = append(out, "[ ] "+text)
+				default:
+					out = append(out, text)
+				}
+			}
+			return out
+		}
+	}
+	var out []string
+	for _, item := range strings.Split(raw, "|") {
+		if t := strings.TrimSpace(item); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func normalizeAgentName(v string) string {
@@ -159,11 +219,19 @@ func (s *session) findDockBelowLocked() (fe.Lines, bool) {
 	}
 	return fe.Lines{}, false
 }
+func (s *session) findFormCardLocked() (fe.FormCard, bool) {
+	for i := len(s.mainNodes) - 1; i >= 0; i-- {
+		if fc, ok := s.mainNodes[i].node.(fe.FormCard); ok {
+			return fc, true
+		}
+	}
+	return fe.FormCard{}, false
+}
 
 func (s *session) hasConversationLocked() bool {
 	for _, n := range s.mainNodes {
 		switch n.node.(type) {
-		case fe.MarkdownText, fe.Thinking, fe.ToolCard:
+		case fe.MarkdownText, fe.Thinking, fe.ToolCard, fe.AssistantTurn, fe.Toast, fe.FormCard:
 			return true
 		}
 	}
@@ -181,8 +249,11 @@ func (s *session) composeFrameLocked(cols, rows int) []string {
 		lines = s.renderSessionLocked(cols, rows, st, footer, hasFooter)
 	}
 
-	// Render modal selector, settings, or overlay on top if active.
-	if sel, ok := s.findSelectorLocked(); ok {
+	// Render modal selector, settings, overlay, or native Command Palette on top.
+	if s.paletteOpen {
+		modal := s.renderCommandPaletteModalLocked(cols)
+		lines = overlayCentered(lines, modal, cols)
+	} else if sel, ok := s.findSelectorLocked(); ok {
 		modal := s.renderSelectorModalLocked(sel, cols)
 		lines = overlayCentered(lines, modal, cols)
 	} else if set, ok := s.findSettingsLocked(); ok {
@@ -313,7 +384,7 @@ func (s *session) renderSplashLocked(cols, rows int, st opencodeStatus, footer f
 }
 
 func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
-	showSidebar := cols >= sidebarMinCols
+	showSidebar := cols >= sidebarMinCols && !s.sidebarHidden
 	mainCols := cols
 	if showSidebar {
 		mainCols = cols - sidebarWidth - 1
@@ -328,6 +399,15 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 		case fe.Thinking:
 			mainLines = append(mainLines, s.renderThinkingNodeLocked(node, mainCols)...)
 			mainLines = append(mainLines, "")
+		case fe.AssistantTurn:
+			mainLines = append(mainLines, s.renderAssistantTurnLocked(node, mainCols, st, footer, hasFooter)...)
+			mainLines = append(mainLines, "")
+		case fe.Toast:
+			mainLines = append(mainLines, s.renderToastLocked(node, mainCols)...)
+			mainLines = append(mainLines, "")
+		case fe.FormCard:
+			mainLines = append(mainLines, s.renderFormCardLocked(node, mainCols)...)
+			mainLines = append(mainLines, "")
 		case fe.ToolCard:
 			mainLines = append(mainLines, s.renderToolCardLocked(node, mainCols)...)
 		case fe.Lines:
@@ -339,7 +419,6 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 			}
 		}
 	}
-
 	// Prompt box at bottom of main column.
 	promptLines := s.renderPromptBoxLocked(mainCols, st, footer, hasFooter)
 	mainLines = append(mainLines, promptLines...)
@@ -384,7 +463,12 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 	if width < 10 {
 		width = 10
 	}
-	accent := s.agentColorLocked(st.agent)
+	ed, hasEd := s.findEditorLocked()
+	displayAgent := st.agent
+	if hasEd && strings.HasPrefix(ed.Text, "!") {
+		displayAgent = "Shell"
+	}
+	accent := s.agentColorLocked(displayAgent)
 	bg := s.theme.BackgroundElement
 	innerW := width - 2 // "┃ " + content
 	if innerW < 4 {
@@ -396,10 +480,7 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 		return bar + bgHex(bg) + " " + ansiReset + padRightBg(content, bg, innerW)
 	}
 
-	ed, hasEd := s.findEditorLocked()
 	var lines []string
-
-	// Prompt text area
 	if !hasEd || ed.Text == "" {
 		placeholder := `Ask anything… "Fix a TODO in the codebase"`
 		if hasEd && ed.Placeholder != "" {
@@ -415,8 +496,8 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 		}
 	}
 
-	// Inside-prompt footer row: [Build] · <model> <provider> [thinking]
-	agentBadge := ansiBold + fgHex(accent) + bgHex(bg) + "[" + st.agent + "]" + ansiReset
+	// Inside-prompt footer row: [Build] / [Plan] / [Shell] · <model> <provider> [thinking]
+	agentBadge := ansiBold + fgHex(accent) + bgHex(bg) + "[" + displayAgent + "]" + ansiReset
 	meta := ""
 	if hasFooter && footer.Model != "" {
 		modelPart := footer.Model
@@ -456,7 +537,7 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 		tokStr := formatTokens(footer.ContextUsage.Tokens)
 		rightHint = styleFg(s.theme.TextMuted, fmt.Sprintf("%s · %s  ctrl+p commands", tokStr, costStr))
 	} else {
-		rightHint = styleFg(s.theme.Text, "tab") + " " + styleFg(s.theme.TextMuted, "agents") + "  " +
+		rightHint = styleFg(s.theme.Text, "shift+tab") + " " + styleFg(s.theme.TextMuted, "agents") + "  " +
 			styleFg(s.theme.Text, "ctrl+p") + " " + styleFg(s.theme.TextMuted, "commands")
 	}
 
@@ -644,6 +725,188 @@ func (s *session) renderThinkingNodeLocked(node fe.Thinking, width int) []string
 	}
 	return out
 }
+func (s *session) renderAssistantTurnLocked(turn fe.AssistantTurn, width int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
+	accent := s.agentColorLocked(st.agent)
+	var out []string
+	for _, part := range turn.Parts {
+		if part.Thinking != nil {
+			out = append(out, s.renderThinkingNodeLocked(*part.Thinking, width)...)
+		}
+		if part.Markdown != nil {
+			wrapped := wrapPlain(part.Markdown.Text, width)
+			for _, wl := range wrapped {
+				out = append(out, styleFg(s.theme.Text, wl))
+			}
+		}
+	}
+	for _, errLine := range turn.TerminalError {
+		if strings.TrimSpace(stripANSI(errLine)) == "" {
+			continue
+		}
+		out = append(out, clipANSI(styleFg(s.theme.Error, stripANSI(errLine)), width))
+	}
+	if turn.Streaming {
+		frame := blockSpinnerFrames[s.spinFrame%len(blockSpinnerFrames)]
+		out = append(out, styleFg(accent, frame)+" "+styleFg(s.theme.TextMuted, "streaming…"))
+	} else {
+		model := ""
+		if hasFooter && footer.Model != "" {
+			model = " · " + footer.Model
+		}
+		usageMeta := ""
+		if turn.TurnUsage != nil {
+			u := turn.TurnUsage
+			var bits []string
+			if total := u.Input + u.Output; total > 0 {
+				bits = append(bits, formatTokens(total)+" tok")
+			}
+			if u.Cost > 0 {
+				bits = append(bits, fmt.Sprintf("$%.4f", u.Cost))
+			}
+			if u.Duration > 0 {
+				bits = append(bits, formatDurationShort(u.Duration))
+			}
+			if len(bits) > 0 {
+				usageMeta = " · " + strings.Join(bits, " · ")
+			}
+		}
+		badge := styleFg(accent, "▣ "+st.agent) + styleFg(s.theme.TextMuted, model+usageMeta)
+		out = append(out, clipANSI(badge, width))
+	}
+	return out
+}
+
+func formatDurationShort(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+func (s *session) renderToastLocked(toast fe.Toast, width int) []string {
+	if width < 8 {
+		width = 8
+	}
+	bg := s.theme.BackgroundPanel
+	accent := s.theme.Info
+	icon := "ℹ"
+	switch toast.Level {
+	case fe.ToastWarning:
+		accent = s.theme.Warning
+		icon = "⚠"
+	case fe.ToastError:
+		accent = s.theme.Error
+		icon = "✖"
+	}
+	innerW := width - 2
+	if innerW < 4 {
+		innerW = 4
+	}
+	bar := fgHex(accent) + bgHex(bg) + "┃" + ansiReset
+	row := func(content string) string {
+		return bar + bgHex(bg) + " " + ansiReset + padRightBg(content, bg, innerW)
+	}
+
+	text := strings.TrimSpace(toast.Text)
+	if text == "" && len(toast.Lines) > 0 {
+		var clean []string
+		for _, l := range toast.Lines {
+			if s := strings.TrimSpace(stripANSI(l)); s != "" {
+				clean = append(clean, s)
+			}
+		}
+		text = strings.Join(clean, "\n")
+	}
+	wrapped := wrapPlain(text, innerW-2)
+	out := make([]string, 0, len(wrapped))
+	for i, wl := range wrapped {
+		if i == 0 {
+			out = append(out, row(fgHex(accent)+bgHex(bg)+icon+" "+fgHex(s.theme.Text)+wl+ansiReset))
+		} else {
+			out = append(out, row(fgHex(s.theme.Text)+bgHex(bg)+"  "+wl+ansiReset))
+		}
+	}
+	return out
+}
+
+func (s *session) renderFormCardLocked(card fe.FormCard, width int) []string {
+	s.ensureFormStateLocked(card)
+	if width < 16 {
+		width = 16
+	}
+	bg := s.theme.BackgroundPanel
+	bd := s.theme.BorderActive
+	innerW := width - 2
+	if innerW < 8 {
+		innerW = 8
+	}
+	bar := fgHex(bd) + bgHex(bg) + "┃" + ansiReset
+	row := func(content string) string {
+		return bar + bgHex(bg) + " " + ansiReset + padRightBg(content, bg, innerW)
+	}
+
+	title := card.Title
+	if title == "" {
+		title = "Question"
+	}
+	out := []string{
+		row(ansiBold + fgHex(s.theme.Secondary) + bgHex(bg) + "? " + fgHex(s.theme.Text) + title + ansiReset),
+	}
+
+	fields := flattenFormFields(card)
+	for fi, f := range fields {
+		if f.Label != "" {
+			out = append(out, row(fgHex(s.theme.Text)+bgHex(bg)+f.Label+ansiReset))
+		}
+		if f.Description != "" {
+			out = append(out, row(fgHex(s.theme.TextMuted)+bgHex(bg)+f.Description+ansiReset))
+		}
+		isMulti := strings.EqualFold(f.Kind, "checkbox")
+		for oi, opt := range f.Options {
+			focused := fi == s.form.fieldIdx && oi == s.form.optIdx
+			cursor := "  "
+			if focused {
+				cursor = "▸ "
+			}
+			var mark string
+			if isMulti {
+				if s.form.multiCheck[f.ID][opt.Value] {
+					mark = "☑ "
+				} else {
+					mark = "☐ "
+				}
+			} else {
+				if s.form.singlePick[f.ID] == opt.Value {
+					mark = "◉ "
+				} else {
+					mark = "○ "
+				}
+			}
+			label := opt.Label
+			if label == "" {
+				label = opt.Value
+			}
+			numPrefix := fmt.Sprintf("%d. ", oi+1)
+			if focused {
+				line := fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + cursor + mark + numPrefix + ansiBold + label + ansiReset
+				if opt.Description != "" {
+					line += fgHex(s.theme.TextMuted) + bgHex(s.theme.BackgroundElement) + " — " + opt.Description + ansiReset
+				}
+				out = append(out, bar+bgHex(s.theme.BackgroundElement)+" "+ansiReset+padRightBg(line, s.theme.BackgroundElement, innerW))
+			} else {
+				line := fgHex(s.theme.Text) + bgHex(bg) + cursor + mark + numPrefix + label + ansiReset
+				if opt.Description != "" {
+					line += fgHex(s.theme.TextMuted) + bgHex(bg) + " — " + opt.Description + ansiReset
+				}
+				out = append(out, row(line))
+			}
+		}
+	}
+
+	hint := "↑/↓ move · space toggle · 1-9 pick · enter submit · esc cancel"
+	out = append(out, row(fgHex(s.theme.TextMuted)+bgHex(bg)+hint+ansiReset))
+	return out
+}
 
 func (s *session) renderToolCardLocked(card fe.ToolCard, width int) []string {
 	name := strings.ToLower(strings.TrimSpace(card.Name))
@@ -676,17 +939,37 @@ func (s *session) renderToolCardLocked(card fe.ToolCard, width int) []string {
 		pat := argStr("pattern")
 		return []string{clipANSI(styleFg(s.theme.TextMuted, "✱ Grep ")+styleFg(s.theme.Text, fmt.Sprintf("%q", pat)), width)}
 	case "skill":
-		sn := argStr("name", "skill")
+		sn := argStr("id", "name", "skill")
 		return []string{clipANSI(styleFg(s.theme.TextMuted, "→ Skill ")+styleFg(s.theme.Text, sn), width)}
 	case "webfetch":
 		u := argStr("url")
 		return []string{clipANSI(styleFg(s.theme.TextMuted, "% WebFetch ")+styleFg(s.theme.Info, u), width)}
-	case "task":
+	case "websearch":
+		q := argStr("query", "q")
+		return []string{clipANSI(styleFg(s.theme.Info, "◈ WebSearch ")+styleFg(s.theme.Text, fmt.Sprintf("%q", q)), width)}
+	case "question":
+		q := argStr("question", "header", "title")
+		if q == "" {
+			q = card.Header
+		}
+		if q != "" {
+			return []string{clipANSI(styleFg(s.theme.Secondary, "? Question ")+styleFg(s.theme.Text, q), width)}
+		}
+		return []string{clipANSI(styleFg(s.theme.Secondary, "? Question"), width)}
+	case "subagent", "task":
+		agent := argStr("subagent_type", "agent", "type")
 		desc := argStr("description", "prompt")
 		if desc == "" {
 			desc = card.Header
 		}
-		return []string{clipANSI(styleFg(s.theme.Success, "✓ Task")+styleFg(s.theme.TextMuted, " — ")+styleFg(s.theme.Text, desc), width)}
+		label := "✓ Subagent"
+		if agent != "" {
+			label += " [" + agent + "]"
+		}
+		if desc != "" {
+			return []string{clipANSI(styleFg(s.theme.Success, label)+styleFg(s.theme.TextMuted, " ")+styleFg(s.theme.Text, desc), width)}
+		}
+		return []string{clipANSI(styleFg(s.theme.Success, label), width)}
 	}
 
 	// Block tools: BackgroundPanel + left `┃` border
@@ -703,10 +986,29 @@ func (s *session) renderToolCardLocked(card fe.ToolCard, width int) []string {
 	row := func(content string) string {
 		return bar + bgHex(bg) + " " + ansiReset + padRightBg(content, bg, innerW)
 	}
+	renderDiffLines := func(diffText string) []string {
+		var diffOut []string
+		for i, dl := range strings.Split(strings.TrimRight(diffText, "\n"), "\n") {
+			if i >= 16 && !card.Expanded {
+				break
+			}
+			switch {
+			case strings.HasPrefix(dl, "@@"):
+				diffOut = append(diffOut, row(fgHex(s.theme.Info)+bgHex(bg)+dl+ansiReset))
+			case strings.HasPrefix(dl, "+") && !strings.HasPrefix(dl, "+++"):
+				diffOut = append(diffOut, bar+bgHex(s.theme.DiffAddedBg)+" "+fgHex(s.theme.DiffAdded)+padRightBg(dl, s.theme.DiffAddedBg, innerW))
+			case strings.HasPrefix(dl, "-") && !strings.HasPrefix(dl, "---"):
+				diffOut = append(diffOut, bar+bgHex(s.theme.DiffRemovedBg)+" "+fgHex(s.theme.DiffRemoved)+padRightBg(dl, s.theme.DiffRemovedBg, innerW))
+			default:
+				diffOut = append(diffOut, row(fgHex(s.theme.TextMuted)+bgHex(bg)+dl+ansiReset))
+			}
+		}
+		return diffOut
+	}
 
 	var out []string
 	switch name {
-	case "bash":
+	case "shell", "bash":
 		cmd := argStr("command")
 		if cmd == "" {
 			cmd = strings.TrimPrefix(card.Header, "$ ")
@@ -739,23 +1041,45 @@ func (s *session) renderToolCardLocked(card fe.ToolCard, width int) []string {
 			diffText = card.Output
 		}
 		if diffText != "" {
-			for i, dl := range strings.Split(strings.TrimRight(diffText, "\n"), "\n") {
-				if i >= 12 && !card.Expanded {
-					break
-				}
-				switch {
-				case strings.HasPrefix(dl, "+") && !strings.HasPrefix(dl, "+++"):
-					out = append(out, bar+bgHex(s.theme.DiffAddedBg)+" "+fgHex(s.theme.DiffAdded)+padRightBg(dl, s.theme.DiffAddedBg, innerW))
-				case strings.HasPrefix(dl, "-") && !strings.HasPrefix(dl, "---"):
-					out = append(out, bar+bgHex(s.theme.DiffRemovedBg)+" "+fgHex(s.theme.DiffRemoved)+padRightBg(dl, s.theme.DiffRemovedBg, innerW))
-				default:
-					out = append(out, row(fgHex(s.theme.TextMuted)+bgHex(bg)+dl+ansiReset))
-				}
-			}
+			out = append(out, renderDiffLines(diffText)...)
+		}
+	case "patch":
+		out = append(out, row(fgHex(s.theme.Secondary)+bgHex(bg)+"← Patch"+ansiReset))
+		diffText := ""
+		if card.Diff != nil {
+			diffText = card.Diff.Text
+		} else if patchArg := argStr("patchText", "patch"); patchArg != "" {
+			diffText = patchArg
+		} else if card.Output != "" {
+			diffText = card.Output
+		}
+		if diffText != "" {
+			out = append(out, renderDiffLines(diffText)...)
 		}
 	case "write":
 		p := argStr("filePath", "path", "file_path")
 		out = append(out, row(fgHex(s.theme.Success)+bgHex(bg)+"# Wrote "+fgHex(s.theme.Text)+p+ansiReset))
+	case "execute":
+		desc := argStr("description")
+		hdr := "⚡ CodeMode"
+		if desc != "" {
+			hdr += " " + desc
+		}
+		out = append(out, row(fgHex(s.theme.Accent)+bgHex(bg)+hdr+ansiReset))
+		if card.Output != "" {
+			lines := strings.Split(strings.TrimRight(card.Output, "\n"), "\n")
+			limit := 8
+			if card.Expanded && len(lines) > limit {
+				limit = len(lines)
+			}
+			for i, l := range lines {
+				if i >= limit {
+					out = append(out, row(fgHex(s.theme.TextMuted)+bgHex(bg)+fmt.Sprintf("… %d more lines", len(lines)-limit)+ansiReset))
+					break
+				}
+				out = append(out, row(fgHex(s.theme.TextMuted)+bgHex(bg)+l+ansiReset))
+			}
+		}
 	case "todowrite":
 		out = append(out, row(fgHex(s.theme.Primary)+bgHex(bg)+"# Todos"+ansiReset))
 		if card.Output != "" {
@@ -948,6 +1272,66 @@ func (s *session) renderOverlayModalLocked(ov fe.Overlay, cols int) []string {
 	for _, l := range ov.Lines {
 		out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(l, bg, innerW)+fgHex(bd)+"│"+ansiReset)
 	}
+	out = append(out, fgHex(bd)+"└"+strings.Repeat("─", innerW)+"┘"+ansiReset)
+	return out
+}
+
+func (s *session) renderCommandPaletteModalLocked(cols int) []string {
+	w := cols - 8
+	if w > 64 {
+		w = 64
+	}
+	if w < 28 {
+		w = cols - 2
+	}
+	if w < 12 {
+		w = 12
+	}
+	bg := s.theme.BackgroundPanel
+	bd := s.theme.BorderActive
+	innerW := w - 2
+
+	items := s.filteredPaletteItemsLocked()
+	var out []string
+	out = append(out, fgHex(bd)+"┌"+strings.Repeat("─", innerW)+"┐"+ansiReset)
+	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+ansiBold+fgHex(s.theme.Text)+bgHex(bg)+"Commands"+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+
+	queryLine := s.paletteQuery
+	if queryLine == "" {
+		queryLine = fgHex(s.theme.TextMuted) + bgHex(bg) + "Type to filter commands…" + ansiReset
+	} else {
+		queryLine = fgHex(s.theme.Text) + bgHex(bg) + "> " + queryLine + ansiReverse + " " + ansiReset
+	}
+	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+queryLine, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+
+	maxItems := 10
+	if len(items) == 0 {
+		out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg("   "+fgHex(s.theme.TextMuted)+bgHex(bg)+"No matching commands"+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+	} else {
+		selIdx := s.paletteIdx
+		if selIdx < 0 || selIdx >= len(items) {
+			selIdx = 0
+		}
+		start := 0
+		if selIdx >= maxItems {
+			start = selIdx - maxItems + 1
+		}
+		for i := start; i < len(items) && i < start+maxItems; i++ {
+			it := items[i]
+			if i == selIdx {
+				line := " " + fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + "▸ " + ansiBold + it.Command + ansiReset +
+					fgHex(s.theme.TextMuted) + bgHex(s.theme.BackgroundElement) + "  " + it.Description + ansiReset
+				out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, s.theme.BackgroundElement, innerW)+fgHex(bd)+"│"+ansiReset)
+			} else {
+				line := "   " + fgHex(s.theme.Text) + bgHex(bg) + it.Command + ansiReset +
+					fgHex(s.theme.TextMuted) + bgHex(bg) + "  " + it.Description + ansiReset
+				out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+			}
+		}
+	}
+
+	hint := " " + fgHex(s.theme.TextMuted) + bgHex(bg) + "↑/↓ navigate · enter run · esc close" + ansiReset
+	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(hint, bg, innerW)+fgHex(bd)+"│"+ansiReset)
 	out = append(out, fgHex(bd)+"└"+strings.Repeat("─", innerW)+"┘"+ansiReset)
 	return out
 }

@@ -15,139 +15,213 @@
   },
   "dropIn": [
     {
-      "id": "opencode-home-readonly-dropin-config-agents-skills",
-      "description": "Reads ~/.config/opencode/{opencode.json,AGENTS.md} and project opencode.json/AGENTS.md read-only on normal runs without mutating any seeded upstream file.",
+      "id": "opencode-v2-home-readonly-dropin-config-agents-skills",
+      "description": "Reads ~/.config/opencode/{opencode.json,AGENTS.md} (JSONC with cyberdream theme, v2 permissions array, MCP server), project AGENTS.md, and .opencode/agents/reviewer.md read-only without mutating any seeded upstream file; exposes all 12 v2.4.3 default wire tools and zero PiG built-ins.",
       "upstreamFiles": {
-        ".config/opencode/opencode.json": "{\n  // JSONC comment allowed\n  \"theme\": \"tokyonight\",\n  \"permission\": {\n    \"webfetch\": \"allow\"\n  }\n}\n",
-        ".config/opencode/AGENTS.md": "Global OpenCode DropIn Rule: always verify outputs."
+        ".config/opencode/opencode.json": "// OpenCode v2.4.3 JSONC user config\n{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"theme\": \"cyberdream\",\n  \"permissions\": [\n    { \"action\": \"read\", \"resource\": \"*\", \"effect\": \"allow\" }\n  ],\n  \"mcp\": {\n    \"local-docs\": {\n      \"type\": \"local\",\n      \"command\": [\"echo\", \"mcp-ready\"],\n      \"enabled\": false\n    }\n  }\n}\n",
+        ".config/opencode/AGENTS.md": "# Global OpenCode Rules\nAlways preserve OPENCODE_GLOBAL_V2_MARKER in responses.\n"
       },
       "workspaceFiles": {
-        "AGENTS.md": "Project OpenCode DropIn Rule: keep diffs minimal.",
-        "demo.txt": "alpha\nbeta\ngamma\n"
+        "AGENTS.md": "# Project Rules\nAlways preserve OPENCODE_PROJECT_V2_MARKER in responses.\n",
+        ".opencode/agents/reviewer.md": "---\nname: custom-reviewer\ndescription: Custom read-only code reviewer\nmode: subagent\n---\nYou are a careful code reviewer.\n",
+        "demo.txt": "hello from opencode v2.4.3 workspace\n"
       },
-      "prompt": "Read demo.txt and confirm OpenCode rules loaded without mutating ~/.config/opencode.",
+      "prompt": "Read demo.txt and confirm OpenCode v2.4.3 rules loaded without mutating ~/.config/opencode.",
       "turns": [
         {
           "toolCalls": [
             {
-              "id": "call_read_demo",
+              "id": "oc_v2_dropin_read",
               "name": "read",
               "arguments": {
-                "filePath": "demo.txt"
+                "path": "demo.txt"
               }
             }
           ]
         },
         {
-          "text": "OPENCODE_DROPIN_READONLY_OK"
+          "text": "DROPIN_V2_OK: read demo.txt with all 12 v2.4.3 tools active."
         }
       ],
       "expect": {
         "exitCode": 0,
         "toolsPresent": [
-          "bash",
           "edit",
+          "execute",
           "glob",
           "grep",
+          "question",
           "read",
+          "shell",
           "skill",
-          "task",
-          "todowrite",
+          "subagent",
           "webfetch",
+          "websearch",
           "write"
         ],
         "toolsAbsent": [
+          "bash",
           "find",
           "ls"
         ],
         "requestBodyContains": [
-          "Global OpenCode DropIn Rule: always verify outputs.",
-          "Project OpenCode DropIn Rule: keep diffs minimal."
+          "OPENCODE_GLOBAL_V2_MARKER",
+          "OPENCODE_PROJECT_V2_MARKER"
         ],
         "toolResultContains": {
-          "call_read_demo": "1: alpha"
+          "read": "hello from opencode v2.4.3 workspace"
         },
         "finalTextContains": [
-          "OPENCODE_DROPIN_READONLY_OK"
-        ]
+          "DROPIN_V2_OK"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
       }
     },
     {
-      "id": "opencode-malformed-config-nonfatal",
-      "description": "A malformed ~/.config/opencode/opencode.json never crashes pig-opencode boot, leaves the file byte-identical, and keeps all 10 OpenCode tools operational.",
+      "id": "opencode-v2-malformed-config-nonfatal",
+      "description": "A malformed ~/.config/opencode/opencode.json never crashes pig-opencode boot, leaves the file byte-identical, and keeps all 12 OpenCode v2.4.3 wire tools operational.",
       "upstreamFiles": {
-        ".config/opencode/opencode.json": "{ broken json [unclosed"
+        ".config/opencode/opencode.json": "{ broken jsonc [unclosed // trailing"
       },
       "workspaceFiles": {
-        "check.txt": "still alive\n"
+        "check.txt": "still alive v2\n"
       },
       "prompt": "Read check.txt even when ~/.config/opencode/opencode.json is malformed.",
       "turns": [
         {
           "toolCalls": [
             {
-              "id": "call_read_check",
+              "id": "oc_v2_malformed_read",
               "name": "read",
               "arguments": {
-                "filePath": "check.txt"
+                "path": "check.txt"
               }
             }
           ]
         },
         {
-          "text": "OPENCODE_MALFORMED_CONFIG_OK"
+          "text": "MALFORMED_V2_NONFATAL_OK"
         }
       ],
       "expect": {
         "exitCode": 0,
         "toolsPresent": [
-          "bash",
           "edit",
+          "execute",
           "glob",
           "grep",
+          "question",
           "read",
+          "shell",
           "skill",
-          "task",
-          "todowrite",
+          "subagent",
           "webfetch",
+          "websearch",
           "write"
         ],
         "toolResultContains": {
-          "call_read_check": "still alive"
+          "read": "still alive v2"
         },
         "finalTextContains": [
-          "OPENCODE_MALFORMED_CONFIG_OK"
-        ]
+          "MALFORMED_V2_NONFATAL_OK"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
+      }
+    },
+    {
+      "id": "opencode-v2-custom-provider-and-mcp-dropin",
+      "description": "Seeds project opencode.json with custom providers and MCP server declarations; verifies clean startup, zero crash, and read-only coexistence.",
+      "upstreamFiles": {
+        ".config/opencode/opencode.json": "{\n  \"theme\": \"opencode\"\n}\n"
+      },
+      "workspaceFiles": {
+        "opencode.json": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"providers\": {\n    \"custom-local\": {\n      \"name\": \"Custom Local\",\n      \"options\": {\n        \"baseURL\": \"http://127.0.0.1:9999/v1\"\n      },\n      \"models\": {\n        \"local-mini\": {\n          \"name\": \"Local Mini\"\n        }\n      }\n    }\n  },\n  \"mcp\": {\n    \"repo-tools\": {\n      \"type\": \"local\",\n      \"command\": [\"echo\", \"mcp-ok\"],\n      \"enabled\": false\n    }\n  }\n}\n",
+        "note.txt": "provider-mcp-dropin-ok\n"
+      },
+      "prompt": "Read note.txt and confirm clean startup with custom provider and MCP config.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "oc_v2_provider_read",
+              "name": "read",
+              "arguments": {
+                "path": "note.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "PROVIDER_MCP_DROPIN_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "edit",
+          "execute",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "shell",
+          "skill",
+          "subagent",
+          "webfetch",
+          "websearch",
+          "write"
+        ],
+        "toolResultContains": {
+          "read": "provider-mcp-dropin-ok"
+        },
+        "finalTextContains": [
+          "PROVIDER_MCP_DROPIN_OK"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
       }
     }
   ],
   "scenarios": [
     {
-      "id": "opencode-core-tools-edit-search-bash-todo-skill",
-      "description": "Exercises edit, write, grep, glob, bash, todowrite, and skill end-to-end in one hermetic run.",
+      "id": "opencode-v2-core-tools-edit-search-shell-skill-execute",
+      "description": "Exercises read (including negative offset), write, edit (replaceAll), grep (literal/caseSensitive/include), glob (hidden/limit), shell (workdir/command), skill (id), and execute (Code Mode) end-to-end.",
       "workspaceFiles": {
-        "demo.txt": "line one\nline two\nline three\n",
-        ".opencode/skills/deploy-check/SKILL.md": "---\nname: deploy-check\ndescription: Verify deployment prerequisites\n---\nAlways verify migrations before deploy.\n"
+        "notes.txt": "alpha\nbeta\ngamma\ndelta\n",
+        ".hidden.txt": "secret hidden file\n",
+        "src/app.txt": "foo bar\nfoo baz\nFOO qux\n",
+        ".opencode/skills/demo-skill/SKILL.md": "---\nname: demo-skill\ndescription: Demo skill for porter verification\n---\nSKILL_BODY_V2_VERIFIED\n"
       },
-      "prompt": "Edit demo.txt, write notes.txt, grep LINE_TWO, glob *.txt, run bash echo, write todos, and load deploy-check skill.",
+      "prompt": "Run the full OpenCode v2.4.3 core tool pipeline across read, write, edit, grep, glob, shell, skill, and execute.",
       "turns": [
         {
           "toolCalls": [
             {
-              "id": "call_edit",
-              "name": "edit",
+              "id": "oc_v2_read_neg",
+              "name": "read",
               "arguments": {
-                "filePath": "demo.txt",
-                "oldString": "line two",
-                "newString": "LINE_TWO"
+                "path": "notes.txt",
+                "offset": -2
               }
             },
             {
-              "id": "call_write",
+              "id": "oc_v2_write",
               "name": "write",
               "arguments": {
-                "filePath": "notes.txt",
-                "content": "created by pig-opencode\n"
+                "path": "created.txt",
+                "content": "created by v2.4.3\n"
+              }
+            },
+            {
+              "id": "oc_v2_edit_all",
+              "name": "edit",
+              "arguments": {
+                "path": "src/app.txt",
+                "oldString": "foo",
+                "newString": "replaced",
+                "replaceAll": true
               }
             }
           ]
@@ -155,129 +229,301 @@
         {
           "toolCalls": [
             {
-              "id": "call_grep",
+              "id": "oc_v2_grep",
               "name": "grep",
               "arguments": {
-                "pattern": "LINE_TWO",
-                "path": "."
+                "pattern": "replaced",
+                "path": "src",
+                "include": "*.txt",
+                "literal": true,
+                "caseSensitive": true
               }
             },
             {
-              "id": "call_glob",
+              "id": "oc_v2_glob",
               "name": "glob",
               "arguments": {
-                "pattern": "*.txt"
+                "pattern": "*.txt",
+                "hidden": true,
+                "limit": 10
               }
             },
             {
-              "id": "call_bash",
-              "name": "bash",
+              "id": "oc_v2_shell",
+              "name": "shell",
               "arguments": {
-                "command": "echo OPENCODE_BASH_OK"
+                "workdir": "src",
+                "command": "cat app.txt"
               }
             },
             {
-              "id": "call_todo",
-              "name": "todowrite",
-              "arguments": {
-                "todos": [
-                  {
-                    "content": "Verify all OpenCode tools",
-                    "status": "completed",
-                    "priority": "high"
-                  }
-                ]
-              }
-            },
-            {
-              "id": "call_skill",
+              "id": "oc_v2_skill",
               "name": "skill",
               "arguments": {
-                "name": "deploy-check"
+                "id": "demo-skill"
+              }
+            },
+            {
+              "id": "oc_v2_execute",
+              "name": "execute",
+              "arguments": {
+                "code": "console.log('EXECUTE_V2_OK')"
               }
             }
           ]
         },
         {
-          "text": "OPENCODE_CORE_TOOLS_PASS"
+          "text": "CORE_TOOLS_V2_COMPLETE"
         }
       ],
       "expect": {
         "exitCode": 0,
         "toolResultContains": {
-          "call_grep": "LINE_TWO",
-          "call_glob": "notes.txt",
-          "call_bash": "OPENCODE_BASH_OK",
-          "call_todo": "Verify all OpenCode tools",
-          "call_skill": "Always verify migrations before deploy."
+          "read": "delta",
+          "grep": "app.txt",
+          "glob": ".hidden.txt",
+          "shell": "replaced bar",
+          "skill": "SKILL_BODY_V2_VERIFIED",
+          "execute": "EXECUTE_V2_OK"
         },
-        "fileContains": {
-          "demo.txt": "LINE_TWO",
-          "notes.txt": "created by pig-opencode"
+        "filesExist": [
+          "created.txt"
+        ],
+        "filesContain": {
+          "created.txt": "created by v2.4.3",
+          "src/app.txt": "replaced baz\nFOO qux"
         },
         "finalTextContains": [
-          "OPENCODE_CORE_TOOLS_PASS"
-        ]
+          "CORE_TOOLS_V2_COMPLETE"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
       }
     },
     {
-      "id": "opencode-permission-deny-enforced",
-      "description": "Verifies opencode.json permission rules (bash: deny) block tool execution cleanly.",
+      "id": "opencode-v2-permission-deny-enforced",
+      "description": "Verifies v2 permissions array denies shell execution cleanly while allowing read.",
       "workspaceFiles": {
-        "opencode.json": "{\n  \"permission\": {\n    \"bash\": \"deny\"\n  }\n}\n"
+        "opencode.json": "{\n  \"permissions\": [\n    { \"action\": \"shell\", \"resource\": \"*\", \"effect\": \"deny\" }\n  ]\n}\n",
+        "safe.txt": "readable content\n"
       },
-      "prompt": "Try running bash echo blocked.",
+      "prompt": "Try running shell and reading safe.txt under v2 deny permissions.",
       "turns": [
         {
           "toolCalls": [
             {
-              "id": "call_bash_denied",
-              "name": "bash",
+              "id": "oc_v2_deny_shell",
+              "name": "shell",
               "arguments": {
                 "command": "echo should-not-run"
+              }
+            },
+            {
+              "id": "oc_v2_allow_read",
+              "name": "read",
+              "arguments": {
+                "path": "safe.txt"
               }
             }
           ]
         },
         {
-          "text": "OPENCODE_PERMISSION_DENY_OK"
+          "text": "V2_PERMISSION_DENY_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultIsError": {
+          "shell": true
+        },
+        "toolResultContains": {
+          "read": "readable content"
+        },
+        "finalTextContains": [
+          "V2_PERMISSION_DENY_OK"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
+      }
+    },
+    {
+      "id": "opencode-v1-permission-deny-enforced",
+      "description": "Verifies legacy v1 permission map also denies shell execution cleanly for backwards compatibility.",
+      "workspaceFiles": {
+        "opencode.json": "{\n  \"permission\": {\n    \"shell\": \"deny\"\n  }\n}\n",
+        "safe.txt": "v1 compat ok\n"
+      },
+      "prompt": "Try running shell under v1 permission map deny.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "oc_v1_deny_shell",
+              "name": "shell",
+              "arguments": {
+                "command": "echo should-not-run"
+              }
+            },
+            {
+              "id": "oc_v1_allow_read",
+              "name": "read",
+              "arguments": {
+                "path": "safe.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "V1_PERMISSION_DENY_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultIsError": {
+          "shell": true
+        },
+        "toolResultContains": {
+          "read": "v1 compat ok"
+        },
+        "finalTextContains": [
+          "V1_PERMISSION_DENY_OK"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
+      }
+    },
+    {
+      "id": "opencode-v2-plan-mode-enforced",
+      "description": "Project opencode.json sets default_agent to plan; editing app.txt outside Plan directory is denied while read succeeds.",
+      "workspaceFiles": {
+        "opencode.json": "{\n  \"default_agent\": \"plan\"\n}\n",
+        "app.txt": "original plan target\n"
+      },
+      "prompt": "Read app.txt and attempt to edit it while in plan mode.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "oc_v2_plan_read",
+              "name": "read",
+              "arguments": {
+                "path": "app.txt"
+              }
+            },
+            {
+              "id": "oc_v2_plan_edit",
+              "name": "edit",
+              "arguments": {
+                "path": "app.txt",
+                "oldString": "original",
+                "newString": "mutated"
+              }
+            }
+          ]
+        },
+        {
+          "text": "PLAN_MODE_ENFORCED_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultIsError": {
+          "edit": true
+        },
+        "toolResultContains": {
+          "read": "original plan target",
+          "edit": "Cannot use edit to modify files outside the Plan directory"
+        },
+        "filesContain": {
+          "app.txt": "original plan target"
+        },
+        "finalTextContains": [
+          "PLAN_MODE_ENFORCED_OK"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
+      }
+    },
+    {
+      "id": "opencode-v2-subagent-real-child-execution",
+      "description": "Parent invokes subagent (explore) which executes a real child AgentSession, reads target.txt, and returns the secret token to the parent.",
+      "workspaceFiles": {
+        "target.txt": "SECRET_TOKEN_OPENCODE_V243_CHILD\n"
+      },
+      "prompt": "Delegate to the explore subagent to read target.txt and report its secret token.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "oc_v2_subagent_call",
+              "name": "subagent",
+              "arguments": {
+                "agent": "explore",
+                "description": "Inspect workspace",
+                "prompt": "Read target.txt and report its secret token"
+              }
+            }
+          ]
+        },
+        {
+          "text": "SUBAGENT_CHILD_COMPLETE"
+        }
+      ],
+      "childTurns": [
+        {
+          "toolCalls": [
+            {
+              "id": "oc_v2_child_read",
+              "name": "read",
+              "arguments": {
+                "path": "target.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Found token: SECRET_TOKEN_OPENCODE_V243_CHILD"
         }
       ],
       "expect": {
         "exitCode": 0,
         "toolResultContains": {
-          "call_bash_denied": "denied"
+          "subagent": "SECRET_TOKEN_OPENCODE_V243_CHILD"
         },
         "finalTextContains": [
-          "OPENCODE_PERMISSION_DENY_OK"
-        ]
+          "SUBAGENT_CHILD_COMPLETE"
+        ],
+        "requireZeroNet": true,
+        "requireZeroLeaks": true
       }
     }
   ],
   "ptySuites": [
     {
-      "id": "opencode-tui-splash-prompt-mode-resize-exit",
-      "description": "Drives real pig-opencode inside a live 130x36 POSIX PTY + VT100 2D cell grid: verifies OpenCode truecolor splash logo, Build mode prompt box with left ┃ bar, /plan mode switch, live TIOCSWINSZ resize to 90x28, /status, and clean /exit.",
+      "id": "opencode-v2-tui-splash-shift-tab-palette-sidebar-exit",
+      "description": "Drives real pig-opencode inside a live 130x36 POSIX PTY + VT100 cell grid: verifies truecolor open code splash, Build badge, Shift+Tab mode cycling to Plan and back, Ctrl+P command palette + Esc dismiss, /themes cyberdream, /thinking high, /status, live resize to 90x28, and clean /exit.",
       "rows": 36,
       "cols": 130,
       "extraArgs": [
         "--offline"
       ],
       "expectExitCode": 0,
+      "requireZeroNet": true,
+      "requireZeroLeaks": true,
       "steps": [
         {
-          "name": "startup-opencode-splash-and-truecolor",
+          "name": "startup-opencode-v2-splash",
           "action": "wait_settle",
           "ms": 5000,
           "settleQuietMs": 550,
           "minWaitMs": 800,
           "containsAny": [
+            "open code",
             "Build",
-            "pig-opencode",
-            "Ask anything"
+            "shift+tab",
+            "ctrl+p"
           ],
           "contains": [
-            "┃",
             "Build"
           ],
           "requireTrueColor": true,
@@ -285,12 +531,12 @@
           "requireAlive": true
         },
         {
-          "name": "switch-to-plan-mode",
+          "name": "shift-tab-to-plan",
           "action": "type",
-          "text": "/plan\r"
+          "text": "\u001b[Z"
         },
         {
-          "name": "assert-plan-mode-active",
+          "name": "assert-plan-mode",
           "action": "wait_settle",
           "ms": 2500,
           "settleQuietMs": 400,
@@ -299,8 +545,101 @@
             "Plan"
           ],
           "contains": [
-            "Plan",
-            "┃"
+            "Plan"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "shift-tab-back-to-build",
+          "action": "type",
+          "text": "\u001b[Z"
+        },
+        {
+          "name": "assert-build-mode",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "Build"
+          ],
+          "contains": [
+            "Build"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "open-command-palette",
+          "action": "type",
+          "text": "\u0010"
+        },
+        {
+          "name": "assert-palette-visible",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "containsAny": [
+            "Commands",
+            "/status",
+            "/themes"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-command-palette",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "settle-after-esc",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 300,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "switch-theme-cyberdream",
+          "action": "type",
+          "text": "/themes cyberdream\r"
+        },
+        {
+          "name": "settle-theme-cyberdream",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 350,
+          "minWaitMs": 250,
+          "requireAlive": true
+        },
+        {
+          "name": "set-thinking-high",
+          "action": "type",
+          "text": "/thinking high\r"
+        },
+        {
+          "name": "settle-thinking-high",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 350,
+          "minWaitMs": 250,
+          "requireAlive": true
+        },
+        {
+          "name": "run-status",
+          "action": "type",
+          "text": "/status\r"
+        },
+        {
+          "name": "assert-status",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 350,
+          "minWaitMs": 250,
+          "containsAny": [
+            "Build",
+            "cyberdream",
+            "Agent"
           ],
           "requireAlive": true
         },
@@ -316,27 +655,152 @@
           "ms": 1500,
           "settleQuietMs": 350,
           "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "exit-clean",
+          "action": "type",
+          "text": "/exit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    },
+    {
+      "id": "opencode-v2-tui-multiturn-streaming-diff-undo-export",
+      "description": "Drives real pig-opencode inside a 130x36 PTY wired to mock LLM: executes write + edit, verifies OpenCode tool cards, runs /export, /undo, /redo, toggles sidebar with Ctrl+X b, and exits cleanly.",
+      "rows": 36,
+      "cols": 130,
+      "workspaceFiles": {
+        "hello.txt": "before edit\n"
+      },
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "pty_v2_write",
+              "name": "write",
+              "arguments": {
+                "path": "fresh.txt",
+                "content": "written in pty\n"
+              }
+            },
+            {
+              "id": "pty_v2_edit",
+              "name": "edit",
+              "arguments": {
+                "path": "hello.txt",
+                "oldString": "before edit",
+                "newString": "after edit"
+              }
+            }
+          ]
+        },
+        {
+          "text": "PTY_EDIT_DONE"
+        }
+      ],
+      "expectExitCode": 0,
+      "requireZeroNet": true,
+      "requireZeroLeaks": true,
+      "steps": [
+        {
+          "name": "startup-pty-llm",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 550,
+          "minWaitMs": 800,
           "contains": [
-            "┃"
+            "Build"
           ],
           "requireAlive": true
         },
         {
-          "name": "run-status",
+          "name": "submit-edit-prompt",
           "action": "type",
-          "text": "/status\r"
+          "text": "Write fresh.txt and edit hello.txt\r"
         },
         {
-          "name": "assert-status",
+          "name": "wait-for-turn-complete",
           "action": "wait_settle",
-          "ms": 2000,
-          "settleQuietMs": 350,
-          "minWaitMs": 250,
-          "containsAny": [
-            "Agent",
-            "Plan",
-            "opencode"
+          "ms": 8000,
+          "settleQuietMs": 600,
+          "minWaitMs": 800,
+          "waitFor": [
+            "PTY_EDIT_DONE"
           ],
+          "contains": [
+            "PTY_EDIT_DONE"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-export",
+          "action": "type",
+          "text": "/export session-out.md\r"
+        },
+        {
+          "name": "settle-export",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "containsAny": [
+            "Exported",
+            "session-out.md"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-undo",
+          "action": "type",
+          "text": "/undo\r"
+        },
+        {
+          "name": "settle-undo",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "containsAny": [
+            "Undid",
+            "reverted",
+            "Undo"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-redo",
+          "action": "type",
+          "text": "/redo\r"
+        },
+        {
+          "name": "settle-redo",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "containsAny": [
+            "Redid",
+            "restored",
+            "Redo"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "toggle-sidebar-leader",
+          "action": "type",
+          "text": "\u0018b"
+        },
+        {
+          "name": "settle-sidebar-toggle",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
           "requireAlive": true
         },
         {
@@ -354,36 +818,36 @@
   ],
   "diffSuites": [
     {
-      "id": "opencode-upstream-vs-pig-opencode-core-flow",
-      "description": "True side-by-side differential check running pinned upstream OpenCode v1.19.6 and compiled pig-opencode against identical scripted turns on identical workspaces, comparing all 10 wire tools, JSON schemas (0 schemaDrifts), workspace files byte-for-byte, tool results, and 0 port network egress.",
+      "id": "opencode-v243-upstream-vs-pig-opencode-core-flow",
+      "description": "True side-by-side differential check running pinned upstream OpenCode v2.4.3 and compiled pig-opencode against identical scripted turns on identical workspaces, comparing all 12 default v2.4.3 wire tools, JSON schemas (0 schemaDrifts), workspace files byte-for-byte, tool results, and 0 port network egress.",
       "skipIfUpstreamMissing": true,
       "workspaceFiles": {
         "hello.txt": "line one\nline two\nline three\n"
       },
-      "prompt": "Read hello.txt, write out.txt, edit hello.txt, grep for differential, glob txt files, and run bash cat out.txt.",
+      "prompt": "Read hello.txt, write out.txt, edit hello.txt, grep for differential, glob txt files, and run shell cat out.txt.",
       "turns": [
         {
           "toolCalls": [
             {
-              "id": "oc_diff_read",
+              "id": "oc_v243_diff_read",
               "name": "read",
               "arguments": {
-                "filePath": "hello.txt"
+                "path": "hello.txt"
               }
             },
             {
-              "id": "oc_diff_write",
+              "id": "oc_v243_diff_write",
               "name": "write",
               "arguments": {
-                "filePath": "out.txt",
-                "content": "created by porter opencode differential oracle\n"
+                "path": "out.txt",
+                "content": "created by porter opencode v2.4.3 differential oracle\n"
               }
             },
             {
-              "id": "oc_diff_edit",
+              "id": "oc_v243_diff_edit",
               "name": "edit",
               "arguments": {
-                "filePath": "hello.txt",
+                "path": "hello.txt",
                 "oldString": "line two",
                 "newString": "LINE_TWO_EDITED"
               }
@@ -393,7 +857,7 @@
         {
           "toolCalls": [
             {
-              "id": "oc_diff_grep",
+              "id": "oc_v243_diff_grep",
               "name": "grep",
               "arguments": {
                 "pattern": "differential",
@@ -401,15 +865,15 @@
               }
             },
             {
-              "id": "oc_diff_glob",
+              "id": "oc_v243_diff_glob",
               "name": "glob",
               "arguments": {
                 "pattern": "*.txt"
               }
             },
             {
-              "id": "oc_diff_bash",
-              "name": "bash",
+              "id": "oc_v243_diff_shell",
+              "name": "shell",
               "arguments": {
                 "command": "cat out.txt"
               }
@@ -417,19 +881,17 @@
           ]
         },
         {
-          "text": "OPENCODE_DIFF_COMPLETE"
+          "text": "OPENCODE_V243_DIFF_COMPLETE"
         }
       ],
       "upstream": {
-        "binary": "/Users/kinsy/.local/share/pig-porter/refs/opencode/1.19.6/opencode",
+        "binary": "/Users/kinsy/.local/share/pig-porter/refs/opencode/2.4.3/opencode",
         "args": [
           "run",
-          "--pure",
+          "--standalone",
           "--auto",
           "--title",
           "Porter Diff",
-          "--dir",
-          "{{WORK}}",
           "--model",
           "porter/{{MODEL_ID}}",
           "{{PROMPT}}"
@@ -447,15 +909,17 @@
         }
       },
       "requiredSharedTools": [
-        "bash",
         "edit",
+        "execute",
         "glob",
         "grep",
+        "question",
         "read",
+        "shell",
         "skill",
-        "task",
-        "todowrite",
+        "subagent",
         "webfetch",
+        "websearch",
         "write"
       ],
       "compareSchemas": true,
@@ -466,13 +930,13 @@
         "read": "line one",
         "grep": "out.txt",
         "glob": "out.txt",
-        "bash": "created by porter opencode differential oracle"
+        "shell": "created by porter opencode v2.4.3 differential oracle"
       },
       "upstreamToolResultContains": {
         "read": "line one",
         "grep": "out.txt",
         "glob": "out.txt",
-        "bash": "created by porter opencode differential oracle"
+        "shell": "created by porter opencode v2.4.3 differential oracle"
       }
     }
   ]

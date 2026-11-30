@@ -2,6 +2,7 @@ package pigopencode
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -35,35 +36,71 @@ type BuiltinAgentInfo struct {
 	Rules       []PermissionRule
 }
 
-// BuiltinAgents returns the built-in OpenCode v1.19.6 agents in canonical order.
+// PlanDirectory returns the OpenCode v2.4.3 plan directory (~/.opencode/plan).
+func PlanDirectory() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ".opencode/plan"
+	}
+	return filepath.Join(home, ".opencode", "plan")
+}
+
+// normalizePermissionKey maps v1 and v2 tool permission keys onto canonical v2 names
+// so both v1 (`bash`, `task`, `apply_patch`) and v2 (`shell`, `subagent`, `patch`)
+// rules match identically in either direction.
+func normalizePermissionKey(key string) string {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "bash", "shell":
+		return "shell"
+	case "task", "subagent":
+		return "subagent"
+	case "apply_patch", "patch":
+		return "patch"
+	default:
+		return strings.TrimSpace(key)
+	}
+}
+
+// BuiltinAgents returns the built-in OpenCode v2.4.3 agents.
 func BuiltinAgents() map[string]BuiltinAgentInfo {
 	defaults := defaultBasePermissionRules()
+	planDir := filepath.ToSlash(PlanDirectory())
 	return map[string]BuiltinAgentInfo{
 		"build": {
 			Name:        "build",
 			Description: "The default agent. Executes tools based on configured permissions.",
 			Mode:        "primary",
-			Rules:       append(cloneRules(defaults), PermissionRule{Permission: "question", Pattern: "*", Action: ActionAllow}),
+			Rules: append(cloneRules(defaults),
+				PermissionRule{Permission: "question", Pattern: "*", Action: ActionAllow},
+			),
 		},
 		"plan": {
 			Name:        "plan",
-			Description: "Plan mode. Disallows all edit tools.",
+			Description: "Read-only agent for exploring the codebase and planning work before implementation.",
 			Mode:        "primary",
 			Rules: append(cloneRules(defaults),
 				PermissionRule{Permission: "question", Pattern: "*", Action: ActionAllow},
 				PermissionRule{Permission: "edit", Pattern: "*", Action: ActionDeny},
+				PermissionRule{Permission: "edit", Pattern: planDir + "/*", Action: ActionAllow},
 				PermissionRule{Permission: "edit", Pattern: ".opencode/plans/*.md", Action: ActionAllow},
 				PermissionRule{Permission: "edit", Pattern: "**/.opencode/plans/*.md", Action: ActionAllow},
 				PermissionRule{Permission: "write", Pattern: "*", Action: ActionDeny},
+				PermissionRule{Permission: "write", Pattern: planDir + "/*", Action: ActionAllow},
 				PermissionRule{Permission: "write", Pattern: ".opencode/plans/*.md", Action: ActionAllow},
 				PermissionRule{Permission: "write", Pattern: "**/.opencode/plans/*.md", Action: ActionAllow},
+				PermissionRule{Permission: "patch", Pattern: "*", Action: ActionDeny},
+				PermissionRule{Permission: "patch", Pattern: planDir + "/*", Action: ActionAllow},
+				PermissionRule{Permission: "patch", Pattern: ".opencode/plans/*.md", Action: ActionAllow},
+				PermissionRule{Permission: "patch", Pattern: "**/.opencode/plans/*.md", Action: ActionAllow},
 			),
 		},
 		"general": {
 			Name:        "general",
-			Description: "General-purpose agent for researching complex questions and executing multi-step tasks.",
+			Description: "General-purpose agent for researching complex questions and executing multi-step tasks. Use this agent to execute multiple units of work in parallel.",
 			Mode:        "subagent",
 			Rules: append(cloneRules(defaults),
+				PermissionRule{Permission: "question", Pattern: "*", Action: ActionDeny},
+				PermissionRule{Permission: "subagent", Pattern: "*", Action: ActionDeny},
 				PermissionRule{Permission: "todowrite", Pattern: "*", Action: ActionDeny},
 			),
 		},
@@ -73,11 +110,17 @@ func BuiltinAgents() map[string]BuiltinAgentInfo {
 			Mode:        "subagent",
 			Rules: []PermissionRule{
 				{Permission: "*", Pattern: "*", Action: ActionDeny},
+				{Permission: "shell", Pattern: "*", Action: ActionAllow},
 				{Permission: "grep", Pattern: "*", Action: ActionAllow},
 				{Permission: "glob", Pattern: "*", Action: ActionAllow},
-				{Permission: "read", Pattern: "*", Action: ActionAllow},
-				{Permission: "bash", Pattern: "*", Action: ActionAllow},
 				{Permission: "webfetch", Pattern: "*", Action: ActionAllow},
+				{Permission: "websearch", Pattern: "*", Action: ActionAllow},
+				{Permission: "read", Pattern: "*", Action: ActionAllow},
+				{Permission: "read", Pattern: "*.env", Action: ActionAsk},
+				{Permission: "read", Pattern: "*.env.*", Action: ActionAsk},
+				{Permission: "read", Pattern: "*.env.example", Action: ActionAllow},
+				{Permission: "subagent", Pattern: "*", Action: ActionDeny},
+				{Permission: "external_directory", Pattern: "*", Action: ActionAllow},
 			},
 		},
 	}
@@ -102,14 +145,44 @@ func cloneRules(in []PermissionRule) []PermissionRule {
 	return out
 }
 
-// parsePermissionConfig converts a JSON-decoded permission value (string or map)
-// into an ordered list of PermissionRules.
+// parsePermissionConfig converts a JSON-decoded permission value (v1 string/map
+// or v2 array of {action, resource, effect}) into an ordered list of PermissionRules.
 func parsePermissionConfig(raw any) []PermissionRule {
 	var rules []PermissionRule
 	switch v := raw.(type) {
 	case string:
 		if act := normalizeAction(v); act != "" {
 			rules = append(rules, PermissionRule{Permission: "*", Pattern: "*", Action: act})
+		}
+	case []any:
+		// v2.4.3 array format: [{ "action": "shell", "resource": "*", "effect": "deny" }]
+		for _, item := range v {
+			obj, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			permStr, _ := obj["action"].(string)
+			if permStr == "" {
+				permStr, _ = obj["permission"].(string)
+			}
+			if permStr == "" {
+				permStr = "*"
+			}
+			resStr, _ := obj["resource"].(string)
+			if resStr == "" {
+				resStr, _ = obj["pattern"].(string)
+			}
+			if resStr == "" {
+				resStr = "*"
+			}
+			effStr, _ := obj["effect"].(string)
+			if act := normalizeAction(effStr); act != "" {
+				rules = append(rules, PermissionRule{
+					Permission: normalizePermissionKey(permStr),
+					Pattern:    expandHomePath(resStr),
+					Action:     act,
+				})
+			}
 		}
 	case map[string]any:
 		keys := make([]string, 0, len(v))
@@ -118,11 +191,12 @@ func parsePermissionConfig(raw any) []PermissionRule {
 		}
 		sort.Strings(keys)
 		for _, perm := range keys {
+			normPerm := normalizePermissionKey(perm)
 			val := v[perm]
 			switch pv := val.(type) {
 			case string:
 				if act := normalizeAction(pv); act != "" {
-					rules = append(rules, PermissionRule{Permission: perm, Pattern: "*", Action: act})
+					rules = append(rules, PermissionRule{Permission: normPerm, Pattern: "*", Action: act})
 				}
 			case map[string]any:
 				pkeys := make([]string, 0, len(pv))
@@ -134,7 +208,7 @@ func parsePermissionConfig(raw any) []PermissionRule {
 					if s, ok := pv[pat].(string); ok {
 						if act := normalizeAction(s); act != "" {
 							rules = append(rules, PermissionRule{
-								Permission: perm,
+								Permission: normPerm,
 								Pattern:    expandHomePath(pat),
 								Action:     act,
 							})
@@ -178,8 +252,13 @@ func NewPermissionEngine(agentName string, cfg *OpenCodeConfig) *PermissionEngin
 		if len(cfg.PermissionRules) > 0 {
 			rules = append(rules, cfg.PermissionRules...)
 		}
-		if custom, ok := cfg.CustomAgents[agentName]; ok && custom.Permission != nil {
-			rules = append(rules, parsePermissionConfig(custom.Permission)...)
+		if custom, ok := cfg.CustomAgents[agentName]; ok {
+			if custom.Permission != nil {
+				rules = append(rules, parsePermissionConfig(custom.Permission)...)
+			}
+			if custom.Permissions != nil {
+				rules = append(rules, parsePermissionConfig(custom.Permissions)...)
+			}
 		}
 	}
 	return &PermissionEngine{rules: rules}
@@ -191,12 +270,14 @@ func (pe *PermissionEngine) Evaluate(permission, pattern string) PermissionActio
 	if pe == nil {
 		return ActionAllow
 	}
+	normPerm := normalizePermissionKey(permission)
 	normalizedPattern := filepath.ToSlash(expandHomePath(pattern))
 	basePattern := filepath.Base(normalizedPattern)
 
 	matched := PermissionAction("")
 	for _, r := range pe.rules {
-		if !globMatch(r.Permission, permission) {
+		rulePerm := normalizePermissionKey(r.Permission)
+		if !globMatch(rulePerm, normPerm) {
 			continue
 		}
 		rulePat := filepath.ToSlash(expandHomePath(r.Pattern))
@@ -213,16 +294,21 @@ func (pe *PermissionEngine) Evaluate(permission, pattern string) PermissionActio
 // Check enforces permission for a tool invocation. If action is "deny", returns
 // an error. If action is "ask" and ctx has UI, prompts via ctx.Confirm.
 func (pe *PermissionEngine) Check(ctx sdk.Context, permission, pattern, agentName string) error {
-	// Plan mode additionally blocks mutating bash commands.
-	if agentName == "plan" && permission == "bash" && isMutatingBashCommand(pattern) {
-		return fmt.Errorf("permission denied in plan mode: mutating bash command %q is disallowed; switch to /build to make changes", truncateSingleLine(pattern, 80))
+	normPerm := normalizePermissionKey(permission)
+
+	// Plan mode additionally blocks mutating shell/bash commands.
+	if agentName == "plan" && normPerm == "shell" && isMutatingBashCommand(pattern) {
+		return fmt.Errorf("permission denied in plan mode: mutating shell command %q is disallowed; switch to /build to make changes", truncateSingleLine(pattern, 80))
 	}
 
-	action := pe.Evaluate(permission, pattern)
+	action := pe.Evaluate(normPerm, pattern)
 	switch action {
 	case ActionAllow:
 		return nil
 	case ActionDeny:
+		if agentName == "plan" && (normPerm == "edit" || normPerm == "write" || normPerm == "patch") {
+			return fmt.Errorf("Cannot use %s to modify files outside the Plan directory: %s", permission, PlanDirectory())
+		}
 		return fmt.Errorf("permission denied: %s on %q (agent: %s)", permission, truncateSingleLine(pattern, 80), agentName)
 	case ActionAsk:
 		if ctx.HasUI() {

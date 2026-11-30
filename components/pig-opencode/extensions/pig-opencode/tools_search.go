@@ -28,6 +28,11 @@ func (s *runtimeState) handleGlob(ctx sdk.Context, params map[string]any) (any, 
 	if p := strings.TrimSpace(sdk.Param[string](params, "path")); p != "" {
 		searchPath = resolveToolPath(cwd, p)
 	}
+	includeHidden := paramBool(params, "hidden", false)
+	limit := paramInt(params, "limit", maxGlobResults)
+	if limit <= 0 {
+		limit = maxGlobResults
+	}
 
 	if err := s.checkPermission(ctx, "glob", searchPath); err != nil {
 		return nil, sdk.NewToolError(err.Error())
@@ -46,10 +51,21 @@ func (s *runtimeState) handleGlob(ctx sdk.Context, params map[string]any) (any, 
 			return nil
 		}
 		name := d.Name()
-		if d.IsDir() {
-			if name == ".git" || name == "node_modules" {
-				return filepath.SkipDir
+		if path != searchPath {
+			if d.IsDir() {
+				if name == ".git" || name == "node_modules" {
+					return filepath.SkipDir
+				}
+				if !includeHidden && strings.HasPrefix(name, ".") {
+					return filepath.SkipDir
+				}
+				return nil
 			}
+			if !includeHidden && strings.HasPrefix(name, ".") {
+				return nil
+			}
+		}
+		if d.IsDir() {
 			return nil
 		}
 		rel, err := filepath.Rel(searchPath, path)
@@ -82,8 +98,8 @@ func (s *runtimeState) handleGlob(ctx sdk.Context, params map[string]any) (any, 
 	})
 
 	truncated := false
-	if len(matches) > maxGlobResults {
-		matches = matches[:maxGlobResults]
+	if len(matches) > limit {
+		matches = matches[:limit]
 		truncated = true
 	}
 
@@ -109,7 +125,21 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 	if pattern == "" {
 		return nil, sdk.NewToolError("pattern is required")
 	}
-	re, err := regexp.Compile(pattern)
+	literal := paramBool(params, "literal", false)
+	caseSensitive := paramBool(params, "caseSensitive", true)
+	limit := paramInt(params, "limit", maxGrepMatches)
+	if limit <= 0 {
+		limit = maxGrepMatches
+	}
+
+	expr := pattern
+	if literal {
+		expr = regexp.QuoteMeta(pattern)
+	}
+	if !caseSensitive {
+		expr = "(?i)" + expr
+	}
+	re, err := regexp.Compile(expr)
 	if err != nil {
 		return nil, sdk.NewToolError(fmt.Sprintf("invalid regex pattern %q: %v", pattern, err))
 	}
@@ -137,30 +167,8 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 	}
 	var allMatches []lineMatch
 
-	_ = filepath.WalkDir(searchPath, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == ".git" || name == "node_modules" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if len(includePatterns) > 0 {
-			rel, relErr := filepath.Rel(searchPath, path)
-			relSlash := name
-			if relErr == nil {
-				relSlash = filepath.ToSlash(rel)
-			}
-			if !matchesAnyGlob(includePatterns, relSlash) && !matchesAnyGlob(includePatterns, name) {
-				return nil
-			}
-		}
-
-		info, err := d.Info()
-		if err != nil || info.Size() > 5*1024*1024 {
+	searchFile := func(path string, info fs.FileInfo) error {
+		if info == nil || info.Size() > 5*1024*1024 {
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -169,24 +177,55 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 		}
 		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 		for idx, line := range lines {
-			if re.MatchString(line) {
-				txt := line
-				if len(txt) > defaultMaxLineChars {
-					txt = txt[:defaultMaxLineChars] + "..."
-				}
-				allMatches = append(allMatches, lineMatch{
-					path:  path,
-					line:  idx + 1,
-					text:  txt,
-					mtime: info.ModTime(),
-				})
-				if len(allMatches) >= maxGrepMatches*2 {
-					return filepath.SkipAll
-				}
+			locs := re.FindAllStringIndex(line, -1)
+			if len(locs) == 0 {
+				continue
+			}
+			txt := windowGrepLine(line, locs)
+			allMatches = append(allMatches, lineMatch{
+				path:  path,
+				line:  idx + 1,
+				text:  txt,
+				mtime: info.ModTime(),
+			})
+			if len(allMatches) >= limit*2 {
+				return filepath.SkipAll
 			}
 		}
 		return nil
-	})
+	}
+
+	if stat, err := os.Stat(searchPath); err == nil && !stat.IsDir() {
+		_ = searchFile(searchPath, stat)
+	} else {
+		_ = filepath.WalkDir(searchPath, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			name := d.Name()
+			if d.IsDir() {
+				if name == ".git" || name == "node_modules" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if len(includePatterns) > 0 {
+				rel, relErr := filepath.Rel(searchPath, path)
+				relSlash := name
+				if relErr == nil {
+					relSlash = filepath.ToSlash(rel)
+				}
+				if !matchesAnyGlob(includePatterns, relSlash) && !matchesAnyGlob(includePatterns, name) {
+					return nil
+				}
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			return searchFile(path, info)
+		})
+	}
 
 	if len(allMatches) == 0 {
 		return sdk.ToolResult{
@@ -206,23 +245,32 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 	})
 
 	truncated := false
-	if len(allMatches) > maxGrepMatches {
-		allMatches = allMatches[:maxGrepMatches]
+	if len(allMatches) > limit {
+		allMatches = allMatches[:limit]
 		truncated = true
 	}
 
+	maxBytes := s.maxOutputBytes()
 	var b strings.Builder
 	fmt.Fprintf(&b, "Found %d matches\n", len(allMatches))
 	currentFile := ""
+	shown := 0
 	for _, m := range allMatches {
+		var entry strings.Builder
 		if m.path != currentFile {
 			if currentFile != "" {
-				b.WriteByte('\n')
+				entry.WriteByte('\n')
 			}
-			currentFile = m.path
-			fmt.Fprintf(&b, "%s:\n", m.path)
+			fmt.Fprintf(&entry, "%s:\n", m.path)
 		}
-		fmt.Fprintf(&b, "  Line %d: %s\n", m.line, m.text)
+		fmt.Fprintf(&entry, "  Line %d: %s\n", m.line, m.text)
+		if b.Len()+entry.Len() > maxBytes && shown > 0 {
+			truncated = true
+			break
+		}
+		b.WriteString(entry.String())
+		currentFile = m.path
+		shown++
 	}
 	if truncated {
 		b.WriteString("\n(Results are truncated. Consider using a more specific path or pattern.)")
@@ -230,8 +278,47 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 
 	return sdk.ToolResult{
 		Content: strings.TrimRight(b.String(), "\n"),
-		Preview: fmt.Sprintf("%d match(es)", len(allMatches)),
+		Preview: fmt.Sprintf("%d match(es)", shown),
 	}, nil
+}
+
+// windowGrepLine centers long lines (> defaultMaxLineChars) around the first match
+// and annotates match count when >= 2 matches occur on the same line.
+func windowGrepLine(line string, locs [][]int) string {
+	if len(line) <= defaultMaxLineChars {
+		if len(locs) >= 2 {
+			return fmt.Sprintf("%s (%d matches)", line, len(locs))
+		}
+		return line
+	}
+	firstStart := locs[0][0]
+	firstEnd := locs[0][1]
+	center := (firstStart + firstEnd) / 2
+	half := defaultMaxLineChars / 2
+	start := center - half
+	end := center + half
+	if start < 0 {
+		start = 0
+		end = defaultMaxLineChars
+	}
+	if end > len(line) {
+		end = len(line)
+		start = end - defaultMaxLineChars
+		if start < 0 {
+			start = 0
+		}
+	}
+	window := line[start:end]
+	if start > 0 {
+		window = "..." + window
+	}
+	if end < len(line) {
+		window = window + "..."
+	}
+	if len(locs) >= 2 {
+		window = fmt.Sprintf("%s (%d matches)", window, len(locs))
+	}
+	return window
 }
 
 // expandBraces expands single-level brace expressions such as "*.{ts,tsx}".
