@@ -515,16 +515,15 @@
         {
           "name": "startup-opencode-v2-splash",
           "action": "wait_settle",
-          "ms": 5000,
+          "ms": 8000,
           "settleQuietMs": 550,
           "minWaitMs": 800,
-          "containsAny": [
-            "open code",
-            "Build",
-            "shift+tab",
-            "ctrl+p"
+          "waitFor": [
+            "Build"
           ],
           "contains": [
+            "PiG",
+            "pig-opencode",
             "Build"
           ],
           "requireTrueColor": true,
@@ -711,10 +710,14 @@
         {
           "name": "startup-pty-llm",
           "action": "wait_settle",
-          "ms": 5000,
+          "ms": 8000,
           "settleQuietMs": 550,
           "minWaitMs": 800,
+          "waitFor": [
+            "Build"
+          ],
           "contains": [
+            "PiG",
             "Build"
           ],
           "requireAlive": true

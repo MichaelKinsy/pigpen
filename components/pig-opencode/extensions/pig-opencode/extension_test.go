@@ -447,3 +447,42 @@ func TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy(t *testing.T) {
 		t.Fatalf("unexpected completion extraction: txt=%q calls=%v", txt, calls)
 	}
 }
+
+func TestBrandingLoginAndSpriteDefinitions(t *testing.T) {
+	login := OpenCodeLoginDefinition()
+	if len(login.Brand) != LoginBrandHeight {
+		t.Fatalf("brand height = %d, want %d", len(login.Brand), LoginBrandHeight)
+	}
+	for i, row := range login.Brand {
+		if len(row) != LoginBrandWidth {
+			t.Fatalf("brand row %d width = %d, want %d", i, len(row), LoginBrandWidth)
+		}
+	}
+	if len(login.Hero) != LoginHeroHeight {
+		t.Fatalf("hero height = %d, want %d", len(login.Hero), LoginHeroHeight)
+	}
+	for i, row := range login.Hero {
+		if len(row) != LoginHeroWidth {
+			t.Fatalf("hero row %d width = %d, want %d", i, len(row), LoginHeroWidth)
+		}
+	}
+	if len(login.Mascot) != LoginMascotHeight {
+		t.Fatalf("mascot height = %d, want %d", len(login.Mascot), LoginMascotHeight)
+	}
+	for i, row := range login.Mascot {
+		if len(row) != LoginMascotWidth {
+			t.Fatalf("mascot row %d width = %d, want %d", i, len(row), LoginMascotWidth)
+		}
+	}
+	if len(login.Palette) == 0 || len(login.Palette) > 32 {
+		t.Fatalf("unexpected login palette size: %d", len(login.Palette))
+	}
+	if login.Name != "pig-opencode" {
+		t.Fatalf("login name = %q, want pig-opencode", login.Name)
+	}
+
+	sprite := OpenCodeSpriteDefinition()
+	if sprite.ID != "pig-opencode" || len(sprite.Mascot) != LoginMascotHeight {
+		t.Fatalf("unexpected sprite definition: %+v", sprite)
+	}
+}

@@ -105,6 +105,10 @@ func Extension() *sdk.Extension {
 		state.registerConfiguredMCPServers(ctx, cfg)
 		state.registerConfiguredProviders(ctx, cfg)
 		state.syncActiveTools(ctx, "")
+		if ctx.HasUI() {
+			_ = ctx.RegisterSprite(OpenCodeSpriteDefinition())
+			_ = ctx.SetLogin(OpenCodeLoginDefinition())
+		}
 		state.publishStatus(ctx)
 		return nil, nil
 	})

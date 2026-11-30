@@ -11,16 +11,23 @@ import (
 	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
 )
 
-// Exact 4-row `open code` block logo from anomalyco/opencode v1.19.6
-// (packages/tui/src/logo.ts:1-4, component/logo.tsx:6-54).
+// 4-row PiG homage block wordmark (`pig` in PiG emerald + `opencode` in OpenCode
+// two-tone shadow-glyph style) plus a tiny pixel pig head emblem so pig-opencode
+// is unmistakably a PiG Piglet and never confused with upstream OpenCode's login.
 var (
-	logoLeft = [4]string{
+	logoPig = [4]string{
+		`              `,
+		`█▀▀█ ▀█▀ █▀▀▀ `,
+		`█__█ _█_ █_▀▀ `,
+		`█▀▀▀ ▀▀▀ ▀▀▀▀ `,
+	}
+	logoOpen = [4]string{
 		`                   `,
 		`█▀▀█ █▀▀█ █▀▀█ █▀▀▄`,
 		`█__█ █__█ █^^^ █__█`,
 		`▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀`,
 	}
-	logoRight = [4]string{
+	logoCode = [4]string{
 		`             ▄     `,
 		`█▀▀▀ █▀▀█ █▀▀█ █▀▀█`,
 		`█___ █__█ █__█ █^^^`,
@@ -28,6 +35,12 @@ var (
 	}
 )
 
+const (
+	pigEmeraldHex  = "#48A381"
+	pigEmeraldLite = "#64BE9E"
+	pigSnoutHex    = "#32775E"
+	pigBrandTag    = "PiG · pig-opencode (unofficial OpenCode v2.4.3 homage)"
+)
 var blockSpinnerFrames = []string{"▖", "▘", "▝", "▗"}
 
 type opencodeStatus struct {
@@ -311,11 +324,24 @@ func renderLogoHalf(row, fg, bg string, bold bool) string {
 }
 
 func (s *session) renderLogoLocked(cols int) []string {
-	out := make([]string, 0, 4)
+	out := make([]string, 0, 6)
+	useFull := cols >= 66
 	for i := range 4 {
-		left := renderLogoHalf(logoLeft[i], s.theme.TextMuted, s.theme.Background, false)
-		right := renderLogoHalf(logoRight[i], s.theme.Text, s.theme.Background, true)
-		combined := left + " " + right
+		var combined string
+		if useFull {
+			pigPart := renderLogoHalf(logoPig[i], pigEmeraldHex, s.theme.Background, true)
+			dot := "  "
+			if i == 2 {
+				dot = styleFg(pigEmeraldLite, "· ")
+			}
+			openPart := renderLogoHalf(logoOpen[i], s.theme.TextMuted, s.theme.Background, false)
+			codePart := renderLogoHalf(logoCode[i], s.theme.Text, s.theme.Background, true)
+			combined = pigPart + dot + openPart + " " + codePart
+		} else {
+			openPart := renderLogoHalf(logoOpen[i], s.theme.TextMuted, s.theme.Background, false)
+			codePart := renderLogoHalf(logoCode[i], s.theme.Text, s.theme.Background, true)
+			combined = openPart + " " + codePart
+		}
 		w := visibleWidth(combined)
 		pad := 0
 		if cols > w {
@@ -323,9 +349,13 @@ func (s *session) renderLogoLocked(cols int) []string {
 		}
 		out = append(out, strings.Repeat(" ", pad)+combined)
 	}
+	badge := styleFgBold(pigEmeraldHex, "PiG") + styleFg(s.theme.TextMuted, " · pig-opencode · unofficial OpenCode v2.4.3 homage")
+	if bw := visibleWidth(badge); bw <= cols {
+		pad := (cols - bw) / 2
+		out = append(out, "", strings.Repeat(" ", pad)+badge)
+	}
 	return out
 }
-
 func (s *session) renderSplashLocked(cols, rows int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
 	promptWidth := cols - 4
 	if promptWidth > 76 {
