@@ -41,6 +41,7 @@ const (
 	pigSnoutHex    = "#32775E"
 	pigBrandTag    = "PiG · pig-opencode (unofficial OpenCode v2.4.3 homage)"
 )
+
 var blockSpinnerFrames = []string{"▖", "▘", "▝", "▗"}
 
 type opencodeStatus struct {
