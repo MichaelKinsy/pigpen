@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-11-29",
   "entries": [
     {
       "id": "a2a",
@@ -428,6 +428,33 @@
         "Nothing starts by itself. The extension registers the /music command and the alt+m shortcut and no tool: no mpv or yt-dlp process, no network, no cookie access, no footer or widget and no timer before you type /music. The library reads your browser's cookies only after you say yes, once per browser. mpv and yt-dlp are not bundled: /music setup and /music doctor check the machine.",
         "A Piglet Binary builds locally from the staged manifest with PIG_SOURCE_ROOT set to a git checkout of the PiG source. No release is published; version 0.1.0 is a development default and only linux/amd64 has been built and run; linux/arm64, darwin/arm64, darwin/amd64 and windows/amd64 are listed in the manifest and compile-checked only; none is a support claim.",
         "Also selected by pig-with-batteries."
+      ]
+    },
+    {
+      "id": "pig-opencode",
+      "kind": "piglet",
+      "name": "pig-opencode",
+      "description": "An homage to Anomaly's OpenCode v1.19.6 on PiG: OpenCode's 10 wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents, slash commands, and native D91 TUI as a single fused Go binary. Unofficial; not affiliated with Anomaly.",
+      "maintainer": "MichaelKinsy",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/MichaelKinsy/pigpen",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
+        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-opencode"
+      },
+      "manifestSha256": "6f661e2526ea31e6c0bafd4ffaa75088fc1e66a0f36df30a2013ee94c979433a",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
+        "An unofficial Go homage to Anomaly's OpenCode v1.19.6 on PiG. Not affiliated with or endorsed by Anomaly. Pinned against anomalyco/opencode commit f4e363c8295fa90a03dddc451882fffe8fbce357; parity is a goal, not a promise. PARITY.md lists every ported, host-native, and out-of-scope surface.",
+        "Fuses into a single Go binary with zero PiG built-in tools: the model sees OpenCode's exact 10 wire tools (bash, read, write, edit, glob, grep, webfetch, todowrite, task, skill).",
+        "Drop-in read-only coexistence with ~/.config/opencode/opencode.json, project opencode.json, .opencode/ agents/commands, and AGENTS.md/CLAUDE.md instructions, paired with a native D91 TUI frontend."
       ]
     },
     {
