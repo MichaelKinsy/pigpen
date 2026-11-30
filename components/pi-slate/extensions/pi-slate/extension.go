@@ -371,14 +371,16 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 
 	if HasSurface(selected, "editor") {
 		_ = ctx.SetHiddenThinkingLabel("Thought")
-		// When fused into pig-slate with its native D91 frontend (PIG_SLATE_STOCK_TUI != "1"
-		// and running as a fused binary), leave PiG's native Editor + Footer intact so
-		// TuiSurface emits structured fe.Editor, fe.Footer, fe.Working, and dock.below
-		// slash-command autocomplete directly to the native Slate frontend.
-		// Under stock ANSI TUI (or when installed standalone as a Package), install SlateComposer.
+		// PiG's delegated SetEditorComponent suppresses native `/` and `@` autocomplete
+		// (`tui/editor_autocomplete_request.go:54` returns early when `e.forwards()` is true).
+		// Under the fused native D91 Slate frontend (`PIG_SLATE_NATIVE_FRONTEND=1`),
+		// the frontend renders Slate's full bordered composer + animations + autocomplete
+		// directly around PiG's native Editor. Under stock ANSI TUI, keep PiG's native
+		// Editor intact by default so slash-command and @-file hinting never disappear;
+		// users can opt into the delegated SlateComposer via PIG_SLATE_CUSTOM_EDITOR=1.
 		if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
 			s.diag.Set("surface-host", "active", "Native Slate D91 frontend owns bordered composer, autocomplete hints, and split sidebar.")
-		} else {
+		} else if os.Getenv("PIG_SLATE_CUSTOM_EDITOR") == "1" {
 			err := ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
 				return NewSlateComposer(base, func() ComposerSnapshot {
 					return s.composerSnapshot()
@@ -391,8 +393,10 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 			if err != nil {
 				s.diag.Set("surface-host", "fallback", "Native editor retained; custom editor unavailable in current mode.")
 			} else {
-				s.diag.Set("surface-host", "active", "Slate composer border, progress animations, and selection mounted.")
+				s.diag.Set("surface-host", "active", "Delegated SlateComposer mounted (PIG_SLATE_CUSTOM_EDITOR=1).")
 			}
+		} else {
+			s.diag.Set("surface-host", "active", "Native editor retained in stock TUI mode to preserve / and @ autocomplete hinting.")
 		}
 	}
 
@@ -489,6 +493,20 @@ func (s *slateState) composerSnapshot() ComposerSnapshot {
 
 func (s *slateState) applyPatch(ctx sdk.Context, patch map[string]any, message string) {
 	cfgPath := s.resolveConfigPath(ctx)
+	// When saving for the first time under the fused native D91 frontend, preserve
+	// the visible sidebar (`focused: false`) unless the patch explicitly sets `focused`.
+	if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
+		if _, hasFocused := patch["focused"]; !hasFocused {
+			if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+				cp := make(map[string]any, len(patch)+1)
+				for k, v := range patch {
+					cp[k] = v
+				}
+				cp["focused"] = false
+				patch = cp
+			}
+		}
+	}
 	next, warning, err := SaveConfigPatch(cfgPath, patch)
 	if err != nil {
 		ctx.Notify(fmt.Sprintf("Could not save Slate settings: %v", err), "error")
