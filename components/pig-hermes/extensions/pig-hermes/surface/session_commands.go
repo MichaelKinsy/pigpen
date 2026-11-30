@@ -204,6 +204,24 @@ func (s *state) cmdSessions(ctx sdk.Context, args string) error {
 		}
 		return nil
 	}
+	// Interactive FloatBox Session Switcher when invoked bare (`/sessions`) with UI.
+	if strings.TrimSpace(args) == "" && safeHasUI(ctx) {
+		options := make([]string, 0, len(items))
+		for _, it := range items {
+			options = append(options, fmt.Sprintf("%s [%s · %d msgs] — %s", it.ID, it.Source, it.MessageCount, it.Title))
+		}
+		if picked, ok, err := ctx.Select(fmt.Sprintf("Hermes Sessions (%d) — select to inspect", len(items)), options); err == nil && ok {
+			if pickedStr, _ := picked.(string); pickedStr != "" {
+				id := strings.TrimSpace(strings.SplitN(pickedStr, " [", 2)[0])
+				for _, it := range items {
+					if it.ID == id {
+						s.show(ctx, fmt.Sprintf("Session %s [%s]\n  Title   : %s\n  Messages: %d\n  Updated : %s\n\nResume with `/resume` or `pig-hermes --resume %s`.", it.ID, it.Source, it.Title, it.MessageCount, it.UpdatedAt, it.ID))
+						return nil
+					}
+				}
+			}
+		}
+	}
 
 	var b strings.Builder
 	if query != "" {

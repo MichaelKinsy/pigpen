@@ -260,3 +260,38 @@ func TestSoftWrappingComposerCursorTracking(t *testing.T) {
 		t.Fatalf("wrapped composer lost text: got %q, want %q", combined.String(), longText)
 	}
 }
+
+func TestHelpHintBoxAndStartupResourcePanel(t *testing.T) {
+	var buf bytes.Buffer
+	sess, err := Frontend().Open(fe.Env{Out: &buf, Columns: 90})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "res", Index: 0, Node: fe.Lines{Lines: []string{
+				"[Context]",
+				"  AGENTS.md",
+				"[Skills]",
+				"  commit, code-review",
+				"[Extensions]",
+				"  builtin:piglet",
+			}}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "?", Cursor: 1, Sendable: true}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	plain := stripANSI(buf.String())
+	if !strings.Contains(plain, "╭── ☤ Session Context") || !strings.Contains(plain, "AGENTS.md") {
+		t.Fatalf("expected rounded Session Context welcome panel, got:\n%s", plain)
+	}
+	if !strings.Contains(plain, "╭── ☤ Help") || !strings.Contains(plain, "Quick Help") || !strings.Contains(plain, "/skills") {
+		t.Fatalf("expected rounded ? HelpHint box above composer, got:\n%s", plain)
+	}
+	if strings.LastIndex(plain, "╰") > strings.LastIndex(plain, "❯ ?") {
+		t.Fatalf("expected HelpHint box above ❯ ? composer:\n%s", plain)
+	}
+}

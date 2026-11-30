@@ -672,13 +672,16 @@ func (s *session) buildScreenLines() []string {
 	p := s.theme
 
 	var out []string
-
-	// 1. Main transcript region
+	// 1. Main transcript region (style PiG's startup [Context]/[Skills]/[Prompts]/[Extensions]
+	//    resource dump inside Hermes's rounded ╭───╮ panel).
 	for _, entry := range s.mainNodes {
+		if lNode, ok := entry.node.(fe.Lines); ok && isStartupResourceDump(lNode.Lines) {
+			out = append(out, renderStartupResourcePanel(lNode.Lines, width, p)...)
+			continue
+		}
 		lines := renderMainNode(entry.node, width, p)
 		out = append(out, lines...)
 	}
-
 	// Extract dock parts
 	var (
 		aboveLines []string
@@ -750,6 +753,11 @@ func (s *session) buildScreenLines() []string {
 		out = append(out, renderCompletionsFloatBox(completions, width, p, isSlash)...)
 	}
 
+	// Hermes `?` Quick HelpHint rounded box above composer (matching ui-tui/src/components/helpHint.tsx)
+	if len(completions) == 0 && selector == nil && settings == nil && editor != nil && editor.Text == "?" {
+		out = append(out, renderHelpHintBox(width, p)...)
+	}
+
 	// Collect any non-empty extension footer/status lines from trailingBelow.
 	var extFooterLines []string
 	for _, l := range trailingBelow {
@@ -785,6 +793,99 @@ func (s *session) buildScreenLines() []string {
 		out = append(out, extFooterLines[1:]...)
 	}
 	return out
+}
+
+// isStartupResourceDump detects PiG's startup [Context]/[Skills]/[Prompts]/[Extensions]
+// text block so the Hermes frontend can frame it inside a rounded ╭───╮ panel.
+func isStartupResourceDump(lines []string) bool {
+	hits := 0
+	for _, l := range lines {
+		plain := strings.TrimSpace(stripANSI(l))
+		switch plain {
+		case "[Context]", "[Skills]", "[Prompts]", "[Extensions]", "[Themes]":
+			hits++
+		}
+	}
+	return hits >= 2
+}
+
+func renderStartupResourcePanel(lines []string, width int, p palette) []string {
+	var inner []string
+	innerW := width - 6
+	if innerW < 20 {
+		innerW = 20
+	}
+	for _, l := range lines {
+		plain := strings.TrimRight(stripANSI(l), " \t")
+		trimmed := strings.TrimSpace(plain)
+		if trimmed == "" {
+			if len(inner) > 0 && inner[len(inner)-1] != "" {
+				inner = append(inner, "")
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+			label := strings.TrimSuffix(strings.TrimPrefix(trimmed, "["), "]")
+			inner = append(inner, fgBold(p.label, label))
+			continue
+		}
+		for _, w := range wrapPlainWords(trimmed, innerW-2) {
+			inner = append(inner, "  "+fg(p.muted, w))
+		}
+	}
+	for len(inner) > 0 && inner[len(inner)-1] == "" {
+		inner = inner[:len(inner)-1]
+	}
+	if len(inner) == 0 {
+		return lines
+	}
+	return append(renderRoundedBox("☤ Session Context", inner, width, p.border, p.primary), "")
+}
+
+// renderHelpHintBox renders Hermes's `?` quick help card (matching
+// ui-tui/src/components/helpHint.tsx) in a rounded primary-colored box above
+// the composer.
+func renderHelpHintBox(width int, p palette) []string {
+	commands := [][2]string{
+		{"/model", "Switch model / reasoning level"},
+		{"/skills", "Open interactive Skills Hub"},
+		{"/plugins", "Open interactive Plugins Hub"},
+		{"/sessions", "Browse PiG + Hermes sessions"},
+		{"/skin", "Switch Hermes TUI skin (9 built-ins)"},
+		{"/status", "Show session, memory & token gauges"},
+		{"/quit", "Exit session cleanly"},
+	}
+	hotkeys := [][2]string{
+		{"Ctrl+L", "Open model selector"},
+		{"Ctrl+O", "Expand / collapse tool output & diffs"},
+		{"Ctrl+T", "Toggle thinking blocks"},
+		{"Esc", "Interrupt run / dismiss popup"},
+		{"!cmd", "Run shell command directly"},
+		{"@path", "Attach file with fuzzy completion"},
+	}
+
+	const colW = 12
+	inner := []string{
+		fgBold(p.primary, "Quick Help") + fg(p.muted, "  (clear `?` or press Esc to close)"),
+		"",
+		fgBold(p.accent, "Commands"),
+	}
+	for _, kv := range commands {
+		pad := colW - visibleWidth(kv[0])
+		if pad < 1 {
+			pad = 1
+		}
+		inner = append(inner, fg(p.label, kv[0])+strings.Repeat(" ", pad)+fg(p.muted, kv[1]))
+	}
+	inner = append(inner, "", fgBold(p.accent, "Hotkeys"))
+	for _, kv := range hotkeys {
+		pad := colW - visibleWidth(kv[0])
+		if pad < 1 {
+			pad = 1
+		}
+		inner = append(inner, fg(p.label, kv[0])+strings.Repeat(" ", pad)+fg(p.muted, kv[1]))
+	}
+	return renderRoundedBox("☤ Help", inner, width, p.primary, p.primary)
 }
 
 // renderMergedExtStatusRule formats pig-hermes's extension footer line into

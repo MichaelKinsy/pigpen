@@ -574,6 +574,34 @@ func (s *state) cmdSkills(ctx sdk.Context, args string) error {
 			s.show(ctx, fmt.Sprintf("No skills found in %s", s.paths.SkillsDir))
 			return nil
 		}
+		// Interactive FloatBox Skills Hub when invoked bare (`/skills`) with UI.
+		if len(fields) == 0 && safeHasUI(ctx) {
+			options := make([]string, 0, len(skills))
+			for _, sk := range skills {
+				if sk.Description != "" {
+					options = append(options, fmt.Sprintf("%s — %s", sk.Name, sk.Description))
+				} else {
+					options = append(options, sk.Name)
+				}
+			}
+			if picked, ok, err := ctx.Select(fmt.Sprintf("Hermes Skills Hub (%d) — select to inspect", len(skills)), options); err == nil && ok {
+				pickedStr, _ := picked.(string)
+				if pickedStr != "" {
+					name := strings.TrimSpace(strings.SplitN(pickedStr, " — ", 2)[0])
+					for _, sk := range skills {
+						if strings.EqualFold(sk.Name, name) {
+							if raw, rerr := os.ReadFile(sk.Path); rerr == nil {
+								s.show(ctx, string(raw))
+							} else {
+								s.show(ctx, fmt.Sprintf("failed to read skill %q: %v", name, rerr))
+							}
+							return nil
+						}
+					}
+					return nil
+				}
+			}
+		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "Hermes Skills (%d)\n", len(skills))
 		for _, sk := range skills {
@@ -585,7 +613,6 @@ func (s *state) cmdSkills(ctx sdk.Context, args string) error {
 		}
 		s.show(ctx, strings.TrimRight(b.String(), "\n"))
 		return nil
-
 	case "search":
 		if len(fields) < 2 {
 			s.show(ctx, "usage: /skills search <query>")

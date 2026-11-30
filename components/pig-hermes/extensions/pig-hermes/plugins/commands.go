@@ -44,7 +44,40 @@ func registerSlashCommand(ext *sdk.Extension, mgr *Manager) {
 				p = paths.ResolveProfilePaths("")
 			}
 			cwd := safeCwd(ctx)
-			out, err := executePluginCommand(p, cwd, mgr, strings.Fields(args))
+			fields := strings.Fields(args)
+			// Interactive FloatBox Plugins Hub when invoked bare (`/plugins`) with UI.
+			if len(fields) == 0 && ctx.HasUI() {
+				if infos, err := ListPlugins(p, cwd); err == nil && len(infos) > 0 {
+					infos = mergeRuntimeInfos(infos, mgr)
+					options := make([]string, 0, len(infos))
+					for _, info := range infos {
+						stateLabel := "disabled"
+						if info.LoadError != "" {
+							stateLabel = "error"
+						} else if info.Loaded {
+							stateLabel = "loaded"
+						} else if info.Gate.Enabled {
+							stateLabel = "enabled"
+						}
+						desc := strings.TrimSpace(info.Manifest.Description)
+						if desc != "" {
+							options = append(options, fmt.Sprintf("%s [%s] — %s", info.Manifest.CanonicalKey(), stateLabel, desc))
+						} else {
+							options = append(options, fmt.Sprintf("%s [%s]", info.Manifest.CanonicalKey(), stateLabel))
+						}
+					}
+					if picked, ok, serr := ctx.Select(fmt.Sprintf("Hermes Plugins Hub (%d) — select to inspect", len(infos)), options); serr == nil && ok {
+						if pickedStr, _ := picked.(string); pickedStr != "" {
+							key := strings.TrimSpace(strings.SplitN(pickedStr, " [", 2)[0])
+							if info, ierr := InspectPlugin(p, cwd, key); ierr == nil {
+								showPluginMessage(ctx, formatPluginInfo(*info))
+								return nil
+							}
+						}
+					}
+				}
+			}
+			out, err := executePluginCommand(p, cwd, mgr, fields)
 			if err != nil {
 				showPluginMessage(ctx, fmt.Sprintf("plugins: %v", err))
 				return nil
