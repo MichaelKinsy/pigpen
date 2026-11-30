@@ -38,7 +38,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   # The PiG release these jobs target is scripts/pig-requirement.json (`release`); a test keeps this commit equal to it.
-  PIG_COMMIT: '73585394f40cde45fd40889db265179ac3c2af99' # PiG v0.8.0
+  PIG_COMMIT: '3a5a35ae8ae17f89288fbcc2fc5ed3397357e7ee' # PiG v0.9.0
 jobs:
   validate:
     runs-on: ubuntu-24.04
