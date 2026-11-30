@@ -572,6 +572,7 @@ func (s *runtimeState) collectUpwardInstructions(filePath string) string {
 	s.mu.RUnlock()
 	return s.discoverUpwardAgentsMD(filePath, cwd)
 }
+
 // discoverUpwardAgentsMD walks from filepath.Dir(filePath) up to cwd looking for
 // any AGENTS.md (preferred over CLAUDE.md per directory) not yet seen in this session,
 // and returns a <system-reminder> block.
