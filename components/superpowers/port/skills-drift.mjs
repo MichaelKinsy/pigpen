@@ -24,10 +24,14 @@ function files(directory) {
 
 const executable = (path) => (lstatSync(path).mode & 0o111) !== 0;
 
+// Text compared as content, not as a checkout: a Windows working tree (core.autocrlf) has CRLF
+// where the repository has LF, so byte- and prefix-comparisons must not depend on that.
+const lf = (data) => data.toString('utf8').replace(/\r\n/g, '\n');
+
 /** What port/adapt.py makes of one oracle file: the Skill name prefix and the `superpowers:<skill>` references. */
 export function adapt(name, rel, data, names) {
   if (!/\.(md|txt)$/.test(rel)) return { data, rename: 0, refs: 0 };
-  let text = data.toString('utf8');
+  let text = lf(data);
   let rename = 0;
   if (rel === 'SKILL.md') {
     const head = `---\nname: ${name}\n`;
@@ -65,7 +69,7 @@ export function check({ root, upstream } = {}) {
       renamed += made.rename;
       if (made.refs) { perFile.push(`${rel}: ${made.refs}`); total += made.refs; }
       if (!existsSync(target)) { problems.push(`${PREFIX}${name}/${rel}: missing (the original has ${name}/${rel})`); continue; }
-      if (!readFileSync(target).equals(made.data)) problems.push(`${PREFIX}${name}/${rel}: differs from the original by more than the recorded adaptations`);
+      if (lf(readFileSync(target)) !== lf(made.data)) problems.push(`${PREFIX}${name}/${rel}: differs from the original by more than the recorded adaptations`);
       if (executable(target) !== executable(source)) problems.push(`${PREFIX}${name}/${rel}: executable bit differs from the original`);
     }
     rows.push(`| \`${name}\` | \`${PREFIX}${name}\` | ${renamed ? 'changed' : '-'} | ${perFile.join('; ') || '-'} |`);
@@ -73,11 +77,11 @@ export function check({ root, upstream } = {}) {
   for (const rel of files(shipped)) if (!expectedFiles.has(rel)) problems.push(`${rel}: not in the original (nothing adds files to a Skill)`);
 
   // port/ADAPTATIONS.md is written by port/adapt.py: its table and total must be the ones computed here.
-  const adaptations = readFileSync(join(component, 'port', 'ADAPTATIONS.md'), 'utf8');
+  const adaptations = lf(readFileSync(join(component, 'port', 'ADAPTATIONS.md')));
   for (const row of rows) if (!adaptations.includes(`${row}\n`)) problems.push(`port/ADAPTATIONS.md: row out of date: ${row}`);
   if (!adaptations.includes(`\n${total} references rewritten in total.\n`)) problems.push(`port/ADAPTATIONS.md: the reference total is not ${total}`);
   if (!adaptations.includes(`\`${pinned}\``)) problems.push(`port/ADAPTATIONS.md: does not name the pinned commit ${pinned}`);
-  const credits = readFileSync(join(component, 'CREDITS.md'), 'utf8');
+  const credits = lf(readFileSync(join(component, 'CREDITS.md')));
   if (!credits.includes(pinned)) problems.push(`CREDITS.md: does not name the pinned commit ${pinned}`);
   if (!credits.includes(`the ${total} references`)) problems.push(`CREDITS.md: does not say ${total} references are rewritten`);
 
