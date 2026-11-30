@@ -23,12 +23,12 @@ import (
 // Exported type aliases so companion CLI module cmd/porter can call pig-porter
 // without importing internal/ packages across the Go module boundary.
 type (
-	RunOptions   = runner.RunOptions
-	SuiteReport  = runner.SuiteReport
-	RefViolation = allowlist.RefViolation
-	PinOptions   = pin.PinOptions
-	PinManifest  = pin.Manifest
-	VersionDiff  = pin.VersionDiff
+	RunOptions    = runner.RunOptions
+	SuiteReport   = runner.SuiteReport
+	RefViolation  = allowlist.RefViolation
+	PinOptions    = pin.PinOptions
+	PinManifest   = pin.Manifest
+	VersionDiff   = pin.VersionDiff
 	PortMapReport = portmap.Report
 )
 
