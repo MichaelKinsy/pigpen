@@ -27,7 +27,10 @@
   },
   "files": [
     "extensions",
+    "library",
     "port",
+    "doc.go",
+    "go.mod",
     "README.md",
     "LICENSE",
     "CREDITS.md",
