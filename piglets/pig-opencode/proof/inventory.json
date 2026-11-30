@@ -1,0 +1,1715 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "name": "opencode",
+    "version": "2.4.3",
+    "repoUrl": "https://github.com/anomalyco/opencode",
+    "commit": "4e517ca4987fd57daffef1b47dd16c31c165b114",
+    "extractedAt": "2026-11-30",
+    "extractor": "opencode-v2.4.3-source+live-wire"
+  },
+  "items": [
+    {
+      "id": "tool:automation_create",
+      "category": "tool",
+      "name": "automation_create",
+      "description": "Create a scheduled or triggered automation",
+      "upstreamRef": "packages/core/src/tool/plugin/automation.ts:87",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:automation_delete",
+      "category": "tool",
+      "name": "automation_delete",
+      "description": "Delete an automation permanently",
+      "upstreamRef": "packages/core/src/tool/plugin/automation.ts:143",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:automation_list",
+      "category": "tool",
+      "name": "automation_list",
+      "description": "List this project's automations with status and next run",
+      "upstreamRef": "packages/core/src/tool/plugin/automation.ts:99",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:automation_pause",
+      "category": "tool",
+      "name": "automation_pause",
+      "description": "Pause an existing automation",
+      "upstreamRef": "packages/core/src/tool/plugin/automation.ts:116",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:automation_resume",
+      "category": "tool",
+      "name": "automation_resume",
+      "description": "Resume a paused automation",
+      "upstreamRef": "packages/core/src/tool/plugin/automation.ts:129",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:cd",
+      "category": "tool",
+      "name": "cd",
+      "description": "Change the session's working directory",
+      "upstreamRef": "packages/core/src/tool/plugin/cd.ts:36",
+      "tags": [
+        "builtin"
+      ]
+    },
+    {
+      "id": "tool:edit",
+      "category": "tool",
+      "name": "edit",
+      "description": "Perform exact string replacements in files",
+      "upstreamRef": "packages/core/src/tool/plugin/edit.ts:19",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:execute",
+      "category": "tool",
+      "name": "execute",
+      "description": "Execute a Code Mode script with access to namespaced tools",
+      "upstreamRef": "packages/core/src/codemode/tool.ts:182",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:generate_image",
+      "category": "tool",
+      "name": "generate_image",
+      "description": "Generate images using configured media models",
+      "upstreamRef": "packages/core/src/tool/plugin/image-generate.ts:27",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:generate_video",
+      "category": "tool",
+      "name": "generate_video",
+      "description": "Generate videos using configured media models",
+      "upstreamRef": "packages/core/src/tool/plugin/video-generate.ts:26",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:glob",
+      "category": "tool",
+      "name": "glob",
+      "description": "Search file paths using glob patterns",
+      "upstreamRef": "packages/core/src/tool/plugin/glob.ts:16",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:grep",
+      "category": "tool",
+      "name": "grep",
+      "description": "Search file contents using ripgrep regex or literal patterns",
+      "upstreamRef": "packages/core/src/tool/plugin/grep.ts:17",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:list_mcp_events",
+      "category": "tool",
+      "name": "list_mcp_events",
+      "description": "List events exposed by connected MCP servers",
+      "upstreamRef": "packages/core/src/tool/plugin/mcp-events.ts:33",
+      "tags": [
+        "codemode",
+        "mcp"
+      ]
+    },
+    {
+      "id": "tool:machine_copy",
+      "category": "tool",
+      "name": "machine_copy",
+      "description": "Copy a file directly between two machines",
+      "upstreamRef": "packages/core/src/tool/plugin/machine.ts:99",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:machine_forward",
+      "category": "tool",
+      "name": "machine_forward",
+      "description": "Forward a loopback port between two machines",
+      "upstreamRef": "packages/core/src/tool/plugin/machine.ts:117",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:machine_list",
+      "category": "tool",
+      "name": "machine_list",
+      "description": "List connected remote machines and their status",
+      "upstreamRef": "packages/core/src/tool/plugin/machine.ts:90",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:machine_move",
+      "category": "tool",
+      "name": "machine_move",
+      "description": "Move a file directly between two machines",
+      "upstreamRef": "packages/core/src/tool/plugin/machine.ts:108",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:machine_unforward",
+      "category": "tool",
+      "name": "machine_unforward",
+      "description": "Stop a previously created machine port forward",
+      "upstreamRef": "packages/core/src/tool/plugin/machine.ts:138",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_artifact_create",
+      "category": "tool",
+      "name": "opencode_artifact_create",
+      "description": "Create a stored artifact with files and metadata",
+      "upstreamRef": "packages/core/src/tool/plugin/artifact.ts:70",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_artifact_delete",
+      "category": "tool",
+      "name": "opencode_artifact_delete",
+      "description": "Delete a stored artifact",
+      "upstreamRef": "packages/core/src/tool/plugin/artifact.ts:133",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_artifact_read",
+      "category": "tool",
+      "name": "opencode_artifact_read",
+      "description": "Read an artifact's metadata and file contents",
+      "upstreamRef": "packages/core/src/tool/plugin/artifact.ts:94",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_artifact_update",
+      "category": "tool",
+      "name": "opencode_artifact_update",
+      "description": "Replace an existing artifact's files at the same ID",
+      "upstreamRef": "packages/core/src/tool/plugin/artifact.ts:110",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_list_mcp_resources",
+      "category": "tool",
+      "name": "opencode_list_mcp_resources",
+      "description": "List resources exposed by connected MCP servers",
+      "upstreamRef": "packages/core/src/tool/plugin/mcp-resource.ts:19",
+      "tags": [
+        "codemode",
+        "mcp"
+      ]
+    },
+    {
+      "id": "tool:opencode_models",
+      "category": "tool",
+      "name": "opencode_models",
+      "description": "List available models and providers",
+      "upstreamRef": "packages/core/src/tool/plugin/opencode.ts:236",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_read_mcp_resource",
+      "category": "tool",
+      "name": "opencode_read_mcp_resource",
+      "description": "Read one MCP resource by URI",
+      "upstreamRef": "packages/core/src/tool/plugin/mcp-resource.ts:49",
+      "tags": [
+        "codemode",
+        "mcp"
+      ]
+    },
+    {
+      "id": "tool:opencode_session_interrupt",
+      "category": "tool",
+      "name": "opencode_session_interrupt",
+      "description": "Interrupt a running session and its background tasks",
+      "upstreamRef": "packages/core/src/tool/plugin/session-interrupt.ts:37",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_session_move",
+      "category": "tool",
+      "name": "opencode_session_move",
+      "description": "Move a session to another project or worktree",
+      "upstreamRef": "packages/core/src/tool/plugin/opencode.ts:143",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_session_read",
+      "category": "tool",
+      "name": "opencode_session_read",
+      "description": "Read messages from a past session including pre-compaction history",
+      "upstreamRef": "packages/core/src/tool/plugin/session-search.ts:79",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_session_rename",
+      "category": "tool",
+      "name": "opencode_session_rename",
+      "description": "Rename the current OpenCode session",
+      "upstreamRef": "packages/core/src/tool/plugin/opencode.ts:123",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_session_search",
+      "category": "tool",
+      "name": "opencode_session_search",
+      "description": "Search past sessions across the project or workspace",
+      "upstreamRef": "packages/core/src/tool/plugin/session-search.ts:64",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_worktree_create",
+      "category": "tool",
+      "name": "opencode_worktree_create",
+      "description": "Create a new git worktree for the project",
+      "upstreamRef": "packages/core/src/tool/plugin/opencode.ts:180",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_worktree_list",
+      "category": "tool",
+      "name": "opencode_worktree_list",
+      "description": "List git worktrees for the project",
+      "upstreamRef": "packages/core/src/tool/plugin/opencode.ts:194",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:opencode_worktree_remove",
+      "category": "tool",
+      "name": "opencode_worktree_remove",
+      "description": "Remove a git worktree from the project",
+      "upstreamRef": "packages/core/src/tool/plugin/opencode.ts:206",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:patch",
+      "category": "tool",
+      "name": "patch",
+      "description": "Apply unified/multi-file patches to the workspace",
+      "upstreamRef": "packages/core/src/tool/plugin/patch.ts:20",
+      "tags": [
+        "builtin"
+      ]
+    },
+    {
+      "id": "tool:question",
+      "category": "tool",
+      "name": "question",
+      "description": "Ask the user structured questions during execution",
+      "upstreamRef": "packages/core/src/tool/plugin/question.ts:10",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:read",
+      "category": "tool",
+      "name": "read",
+      "description": "Read files and directories from the local filesystem",
+      "upstreamRef": "packages/core/src/tool/plugin/read.ts:18",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:return_result",
+      "category": "tool",
+      "name": "return_result",
+      "description": "Return structured final result to a calling Code Mode script",
+      "upstreamRef": "packages/core/src/tool/plugin/codemode-agents.ts:59",
+      "tags": [
+        "codemode"
+      ]
+    },
+    {
+      "id": "tool:shell",
+      "category": "tool",
+      "name": "shell",
+      "description": "Execute shell commands in the session working directory",
+      "upstreamRef": "packages/core/src/tool/plugin/shell.ts:27",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:skill",
+      "category": "tool",
+      "name": "skill",
+      "description": "Load a named skill's instructions and resources",
+      "upstreamRef": "packages/core/src/tool/plugin/skill.ts:10",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:subagent",
+      "category": "tool",
+      "name": "subagent",
+      "description": "Launch a specialized subagent session for delegated tasks",
+      "upstreamRef": "packages/core/src/tool/plugin/subagent.ts:17",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:todowrite",
+      "category": "tool",
+      "name": "todowrite",
+      "description": "Create and manage a structured task list for the session",
+      "upstreamRef": "packages/core/src/tool/plugin/todo.ts:10",
+      "tags": [
+        "builtin"
+      ]
+    },
+    {
+      "id": "tool:webfetch",
+      "category": "tool",
+      "name": "webfetch",
+      "description": "Fetch and convert web page content by URL",
+      "upstreamRef": "packages/core/src/tool/plugin/webfetch.ts:13",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:websearch",
+      "category": "tool",
+      "name": "websearch",
+      "description": "Search the web for up-to-date information",
+      "upstreamRef": "packages/core/src/tool/plugin/websearch.ts:13",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "tool:write",
+      "category": "tool",
+      "name": "write",
+      "description": "Write or overwrite files on the local filesystem",
+      "upstreamRef": "packages/core/src/tool/plugin/write.ts:15",
+      "required": true,
+      "tags": [
+        "wire-default"
+      ]
+    },
+    {
+      "id": "cmd:/agents",
+      "category": "command",
+      "name": "/agents",
+      "description": "Select or inspect available agents",
+      "upstreamRef": "packages/tui/src/app.tsx:973",
+      "required": true
+    },
+    {
+      "id": "cmd:/automation",
+      "category": "command",
+      "name": "/automation",
+      "description": "Create, list, pause, resume, or delete project automations",
+      "upstreamRef": "packages/core/src/tool/plugin/automation.ts:161"
+    },
+    {
+      "id": "cmd:/btw",
+      "category": "command",
+      "name": "/btw",
+      "description": "Ask a quick side question without altering main context",
+      "upstreamRef": "packages/tui/src/feature-plugins/prompt/btw.tsx:58"
+    },
+    {
+      "id": "cmd:/cd",
+      "category": "command",
+      "name": "/cd",
+      "description": "Change the session working directory",
+      "upstreamRef": "packages/tui/src/component/prompt/index.tsx:273"
+    },
+    {
+      "id": "cmd:/clear",
+      "category": "command",
+      "name": "/clear",
+      "description": "Clear the current session and start fresh",
+      "upstreamRef": "packages/tui/src/app.tsx:825",
+      "required": true
+    },
+    {
+      "id": "cmd:/compact",
+      "category": "command",
+      "name": "/compact",
+      "description": "Compact the current session context",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1232",
+      "required": true
+    },
+    {
+      "id": "cmd:/connect",
+      "category": "command",
+      "name": "/connect",
+      "description": "Connect or authenticate a provider (aliases: /login, /auth)",
+      "upstreamRef": "packages/tui/src/app.tsx:1065"
+    },
+    {
+      "id": "cmd:/copy",
+      "category": "command",
+      "name": "/copy",
+      "description": "Copy the last assistant message to clipboard",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1409"
+    },
+    {
+      "id": "cmd:/debug",
+      "category": "command",
+      "name": "/debug",
+      "description": "Open debug diagnostics",
+      "upstreamRef": "packages/tui/src/app.tsx:1165"
+    },
+    {
+      "id": "cmd:/diff",
+      "category": "command",
+      "name": "/diff",
+      "description": "Open the git diff viewer",
+      "upstreamRef": "packages/tui/src/feature-plugins/system/diff-viewer.tsx:1319"
+    },
+    {
+      "id": "cmd:/editor",
+      "category": "command",
+      "name": "/editor",
+      "description": "Open the current prompt in an external editor",
+      "upstreamRef": "packages/tui/src/component/prompt/index.tsx:582"
+    },
+    {
+      "id": "cmd:/exit",
+      "category": "command",
+      "name": "/exit",
+      "description": "Exit the TUI (aliases: /quit, /q)",
+      "upstreamRef": "packages/tui/src/app.tsx:1223",
+      "required": true
+    },
+    {
+      "id": "cmd:/export",
+      "category": "command",
+      "name": "/export",
+      "description": "Export the session transcript",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1482"
+    },
+    {
+      "id": "cmd:/find",
+      "category": "command",
+      "name": "/find",
+      "description": "Search messages in the current session",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1202"
+    },
+    {
+      "id": "cmd:/fork",
+      "category": "command",
+      "name": "/fork",
+      "description": "Fork the current session from a message",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1215"
+    },
+    {
+      "id": "cmd:/help",
+      "category": "command",
+      "name": "/help",
+      "description": "Show help and keybindings",
+      "upstreamRef": "packages/tui/src/app.tsx:1205",
+      "required": true
+    },
+    {
+      "id": "cmd:/highlights",
+      "category": "command",
+      "name": "/highlights",
+      "description": "Show release highlights",
+      "upstreamRef": "packages/tui/src/app.tsx:1080"
+    },
+    {
+      "id": "cmd:/init",
+      "category": "command",
+      "name": "/init",
+      "description": "Guided AGENTS.md setup for the repository",
+      "upstreamRef": "packages/core/src/plugin/command.ts:30",
+      "required": true
+    },
+    {
+      "id": "cmd:/mcps",
+      "category": "command",
+      "name": "/mcps",
+      "description": "Manage and inspect MCP servers",
+      "upstreamRef": "packages/tui/src/app.tsx:991"
+    },
+    {
+      "id": "cmd:/models",
+      "category": "command",
+      "name": "/models",
+      "description": "Select or inspect available models",
+      "upstreamRef": "packages/tui/src/app.tsx:928",
+      "required": true
+    },
+    {
+      "id": "cmd:/new",
+      "category": "command",
+      "name": "/new",
+      "description": "Start a new session",
+      "upstreamRef": "packages/tui/src/app.tsx:799",
+      "required": true
+    },
+    {
+      "id": "cmd:/open",
+      "category": "command",
+      "name": "/open",
+      "description": "Open recent projects and sessions (aliases: /projects, /project)",
+      "upstreamRef": "packages/tui/src/app.tsx:852"
+    },
+    {
+      "id": "cmd:/pair",
+      "category": "command",
+      "name": "/pair",
+      "description": "Pair with OpenCode web interface (alias: /web)",
+      "upstreamRef": "packages/tui/src/app.tsx:1119"
+    },
+    {
+      "id": "cmd:/plugins",
+      "category": "command",
+      "name": "/plugins",
+      "description": "Inspect and manage loaded plugins",
+      "upstreamRef": "packages/tui/src/feature-plugins/system/plugins.tsx:340"
+    },
+    {
+      "id": "cmd:/redo",
+      "category": "command",
+      "name": "/redo",
+      "description": "Redo a previously undone turn",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1284",
+      "required": true
+    },
+    {
+      "id": "cmd:/reload",
+      "category": "command",
+      "name": "/reload",
+      "description": "Reload configuration and plugins",
+      "upstreamRef": "packages/tui/src/app.tsx:1149"
+    },
+    {
+      "id": "cmd:/rename",
+      "category": "command",
+      "name": "/rename",
+      "description": "Rename the current session",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1177"
+    },
+    {
+      "id": "cmd:/restart",
+      "category": "command",
+      "name": "/restart",
+      "description": "Restart the OpenCode server/runtime",
+      "upstreamRef": "packages/tui/src/app.tsx:1130"
+    },
+    {
+      "id": "cmd:/review",
+      "category": "command",
+      "name": "/review",
+      "description": "Review code changes in the repository",
+      "upstreamRef": "packages/core/src/plugin/command.ts:43",
+      "required": true
+    },
+    {
+      "id": "cmd:/sessions",
+      "category": "command",
+      "name": "/sessions",
+      "description": "List and switch sessions (aliases: /resume, /continue)",
+      "upstreamRef": "packages/tui/src/app.tsx:789",
+      "required": true
+    },
+    {
+      "id": "cmd:/settings",
+      "category": "command",
+      "name": "/settings",
+      "description": "Open TUI settings dialog",
+      "upstreamRef": "packages/tui/src/app.tsx:1090"
+    },
+    {
+      "id": "cmd:/skills",
+      "category": "command",
+      "name": "/skills",
+      "description": "Browse and invoke available skills",
+      "upstreamRef": "packages/tui/src/component/prompt/index.tsx:615"
+    },
+    {
+      "id": "cmd:/speed",
+      "category": "command",
+      "name": "/speed",
+      "description": "Toggle fast/speed mode (alias: /fast)",
+      "upstreamRef": "packages/tui/src/app.tsx:1045"
+    },
+    {
+      "id": "cmd:/stats",
+      "category": "command",
+      "name": "/stats",
+      "description": "Show session and workspace statistics",
+      "upstreamRef": "packages/tui/src/feature-plugins/system/stats.tsx:200"
+    },
+    {
+      "id": "cmd:/status",
+      "category": "command",
+      "name": "/status",
+      "description": "View OpenCode server, provider, and session status",
+      "upstreamRef": "packages/tui/src/app.tsx:1099",
+      "required": true
+    },
+    {
+      "id": "cmd:/terminal",
+      "category": "command",
+      "name": "/terminal",
+      "description": "Toggle the integrated terminal pane",
+      "upstreamRef": "packages/tui/src/component/session-frame.tsx:250"
+    },
+    {
+      "id": "cmd:/themes",
+      "category": "command",
+      "name": "/themes",
+      "description": "Select a TUI color theme",
+      "upstreamRef": "packages/tui/src/app.tsx:1174",
+      "required": true
+    },
+    {
+      "id": "cmd:/timeline",
+      "category": "command",
+      "name": "/timeline",
+      "description": "Show session message timeline",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1192"
+    },
+    {
+      "id": "cmd:/undo",
+      "category": "command",
+      "name": "/undo",
+      "description": "Undo the last user turn and revert file changes",
+      "upstreamRef": "packages/tui/src/routes/session/index.tsx:1256",
+      "required": true
+    },
+    {
+      "id": "cmd:/update",
+      "category": "command",
+      "name": "/update",
+      "description": "Check for and apply OpenCode updates",
+      "upstreamRef": "packages/tui/src/app.tsx:1110"
+    },
+    {
+      "id": "cmd:/usage",
+      "category": "command",
+      "name": "/usage",
+      "description": "Show token and cost usage",
+      "upstreamRef": "packages/tui/src/app.tsx:982"
+    },
+    {
+      "id": "cmd:/variants",
+      "category": "command",
+      "name": "/variants",
+      "description": "Select model reasoning variant/effort (aliases: /thinking, /effort)",
+      "upstreamRef": "packages/tui/src/app.tsx:1018"
+    },
+    {
+      "id": "cmd:/worktrees",
+      "category": "command",
+      "name": "/worktrees",
+      "description": "Manage git worktrees for the project",
+      "upstreamRef": "packages/tui/src/component/prompt/index.tsx:654"
+    },
+    {
+      "id": "key:!",
+      "category": "keybind",
+      "name": "!",
+      "description": "Enter shell command mode from empty prompt",
+      "upstreamRef": "packages/tui/src/component/prompt/index.tsx:1022",
+      "required": true
+    },
+    {
+      "id": "key:<leader>a",
+      "category": "keybind",
+      "name": "<leader>a",
+      "description": "List agents",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:176"
+    },
+    {
+      "id": "key:<leader>b",
+      "category": "keybind",
+      "name": "<leader>b",
+      "description": "Toggle session sidebar",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:96"
+    },
+    {
+      "id": "key:<leader>c",
+      "category": "keybind",
+      "name": "<leader>c",
+      "description": "Compact the session",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:131"
+    },
+    {
+      "id": "key:<leader>e",
+      "category": "keybind",
+      "name": "<leader>e",
+      "description": "Open external editor",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:92"
+    },
+    {
+      "id": "key:<leader>f",
+      "category": "keybind",
+      "name": "<leader>f",
+      "description": "Find in session",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:122"
+    },
+    {
+      "id": "key:<leader>g",
+      "category": "keybind",
+      "name": "<leader>g",
+      "description": "Show session timeline",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:121"
+    },
+    {
+      "id": "key:<leader>l",
+      "category": "keybind",
+      "name": "<leader>l",
+      "description": "List all sessions",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:111"
+    },
+    {
+      "id": "key:<leader>m",
+      "category": "keybind",
+      "name": "<leader>m",
+      "description": "List available models",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:168"
+    },
+    {
+      "id": "key:<leader>n",
+      "category": "keybind",
+      "name": "<leader>n",
+      "description": "Create a new session",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:110"
+    },
+    {
+      "id": "key:<leader>r",
+      "category": "keybind",
+      "name": "<leader>r",
+      "description": "Redo undone message",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:199"
+    },
+    {
+      "id": "key:<leader>t",
+      "category": "keybind",
+      "name": "<leader>t",
+      "description": "Toggle terminal pane",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:100"
+    },
+    {
+      "id": "key:<leader>u",
+      "category": "keybind",
+      "name": "<leader>u",
+      "description": "Undo last message",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:198"
+    },
+    {
+      "id": "key:<leader>x",
+      "category": "keybind",
+      "name": "<leader>x",
+      "description": "Export session to editor",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:106"
+    },
+    {
+      "id": "key:<leader>y",
+      "category": "keybind",
+      "name": "<leader>y",
+      "description": "Copy message to clipboard",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:197"
+    },
+    {
+      "id": "key:ctrl+b",
+      "category": "keybind",
+      "name": "ctrl+b",
+      "description": "Background blocking session tools",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:130"
+    },
+    {
+      "id": "key:ctrl+o",
+      "category": "keybind",
+      "name": "ctrl+o",
+      "description": "Open recent sessions and projects",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:112"
+    },
+    {
+      "id": "key:ctrl+p",
+      "category": "keybind",
+      "name": "ctrl+p",
+      "description": "Open the command palette",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:57",
+      "required": true
+    },
+    {
+      "id": "key:ctrl+t",
+      "category": "keybind",
+      "name": "ctrl+t",
+      "description": "Cycle model reasoning variants",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:179"
+    },
+    {
+      "id": "key:ctrl+x",
+      "category": "keybind",
+      "name": "ctrl+x",
+      "description": "Leader key for keybind combinations",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:46",
+      "required": true
+    },
+    {
+      "id": "key:escape",
+      "category": "keybind",
+      "name": "escape",
+      "description": "Interrupt current session",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:129",
+      "required": true
+    },
+    {
+      "id": "key:f2",
+      "category": "keybind",
+      "name": "f2",
+      "description": "Cycle to next recently used model",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:169"
+    },
+    {
+      "id": "key:shift+tab",
+      "category": "keybind",
+      "name": "shift+tab",
+      "description": "Cycle to the next primary agent",
+      "upstreamRef": "packages/tui/src/config/keybind.ts:177",
+      "required": true
+    },
+    {
+      "id": "cfg:agents",
+      "category": "config",
+      "name": "agents",
+      "description": "Custom and overridden agent definitions",
+      "upstreamRef": "packages/schema/src/config.ts:68",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:automations",
+      "category": "config",
+      "name": "automations",
+      "description": "Enable or disable scheduled automations",
+      "upstreamRef": "packages/schema/src/config.ts:58",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:commands",
+      "category": "config",
+      "name": "commands",
+      "description": "Custom slash command definitions",
+      "upstreamRef": "packages/schema/src/config.ts:98",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:compaction",
+      "category": "config",
+      "name": "compaction",
+      "description": "Context compaction thresholds and behavior",
+      "upstreamRef": "packages/schema/src/config.ts:92",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:default_agent",
+      "category": "config",
+      "name": "default_agent",
+      "description": "Default primary agent ID",
+      "upstreamRef": "packages/schema/src/config.ts:36",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:enterprise",
+      "category": "config",
+      "name": "enterprise",
+      "description": "Enterprise server URL configuration",
+      "upstreamRef": "packages/schema/src/config.ts:45",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:experimental",
+      "category": "config",
+      "name": "experimental",
+      "description": "Experimental feature flags",
+      "upstreamRef": "packages/schema/src/config.ts:120",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:formatter",
+      "category": "config",
+      "name": "formatter",
+      "description": "Code formatter commands by file type",
+      "upstreamRef": "packages/schema/src/config.ts:77",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:instructions",
+      "category": "config",
+      "name": "instructions",
+      "description": "Additional instruction file paths or globs",
+      "upstreamRef": "packages/schema/src/config.ts:101",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:lsp",
+      "category": "config",
+      "name": "lsp",
+      "description": "Language Server Protocol server configurations",
+      "upstreamRef": "packages/schema/src/config.ts:80",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:mcp",
+      "category": "config",
+      "name": "mcp",
+      "description": "Model Context Protocol server definitions",
+      "upstreamRef": "packages/schema/src/config.ts:89",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:media",
+      "category": "config",
+      "name": "media",
+      "description": "Image and video generation model settings",
+      "upstreamRef": "packages/schema/src/config.ts:83",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:model",
+      "category": "config",
+      "name": "model",
+      "description": "Default model selection",
+      "upstreamRef": "packages/schema/src/config.ts:33",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:path:agents-dir",
+      "category": "config",
+      "name": ".opencode/agents/**/*.md",
+      "description": "Drop-in markdown agent definitions",
+      "upstreamRef": "packages/core/src/config/plugin/agent.ts:27",
+      "required": true,
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:path:cli.json",
+      "category": "config",
+      "name": "~/.config/opencode/cli.json",
+      "description": "TUI and CLI preferences, theme, and keybind overrides",
+      "upstreamRef": "packages/cli/src/config/config.ts:31",
+      "required": true,
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:path:commands-dir",
+      "category": "config",
+      "name": ".opencode/commands/**/*.md",
+      "description": "Drop-in markdown slash command definitions",
+      "upstreamRef": "packages/core/src/config/plugin/command.ts:119",
+      "required": true,
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:path:instructions",
+      "category": "config",
+      "name": "AGENTS.md / CLAUDE.md",
+      "description": "Global and project instruction markdown files",
+      "upstreamRef": "packages/core/src/config/plugin/instruction.ts:41",
+      "required": true,
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:path:opencode.json",
+      "category": "config",
+      "name": "~/.config/opencode/opencode.json{,c}",
+      "description": "Global and project OpenCode JSON/JSONC config files",
+      "upstreamRef": "packages/core/src/config/discovery.ts:13",
+      "required": true,
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:path:plan-dir",
+      "category": "config",
+      "name": "~/.opencode/plan",
+      "description": "Plan mode persistent plan documents directory",
+      "upstreamRef": "packages/core/src/plugin/plan.ts:26",
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:path:skills-dir",
+      "category": "config",
+      "name": ".opencode/skills/**/SKILL.md",
+      "description": "Drop-in skill packages with SKILL.md",
+      "upstreamRef": "packages/core/src/config/plugin/skill-scan.ts:29",
+      "required": true,
+      "tags": [
+        "dropin-path"
+      ]
+    },
+    {
+      "id": "cfg:permissions",
+      "category": "config",
+      "name": "permissions",
+      "description": "Tool and action permission ruleset",
+      "upstreamRef": "packages/schema/src/config.ts:62",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:plugins",
+      "category": "config",
+      "name": "plugins",
+      "description": "Server and core plugin list",
+      "upstreamRef": "packages/schema/src/config.ts:110",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:policies",
+      "category": "config",
+      "name": "policies",
+      "description": "Enterprise/workspace policy rules",
+      "upstreamRef": "packages/schema/src/config.ts:65",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:providers",
+      "category": "config",
+      "name": "providers",
+      "description": "LLM provider credentials, endpoints, and model overrides",
+      "upstreamRef": "packages/schema/src/config.ts:119",
+      "required": true,
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:references",
+      "category": "config",
+      "name": "references",
+      "description": "External reference sources configuration",
+      "upstreamRef": "packages/schema/src/config.ts:104",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:share",
+      "category": "config",
+      "name": "share",
+      "description": "Session sharing mode (manual, auto, disabled)",
+      "upstreamRef": "packages/schema/src/config.ts:42",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:shell",
+      "category": "config",
+      "name": "shell",
+      "description": "Default shell binary path",
+      "upstreamRef": "packages/schema/src/config.ts:30",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:skills",
+      "category": "config",
+      "name": "skills",
+      "description": "Additional skill discovery paths",
+      "upstreamRef": "packages/schema/src/config.ts:95",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:snapshots",
+      "category": "config",
+      "name": "snapshots",
+      "description": "Enable or disable git snapshot tracking for undo/redo",
+      "upstreamRef": "packages/schema/src/config.ts:71",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:timezone",
+      "category": "config",
+      "name": "timezone",
+      "description": "IANA timezone override",
+      "upstreamRef": "packages/schema/src/config.ts:55",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:tool_output",
+      "category": "config",
+      "name": "tool_output",
+      "description": "Tool output truncation and spill settings",
+      "upstreamRef": "packages/schema/src/config.ts:86",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:update",
+      "category": "config",
+      "name": "update",
+      "description": "Auto-update behavior (disable, notify, auto)",
+      "upstreamRef": "packages/schema/src/config.ts:39",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:username",
+      "category": "config",
+      "name": "username",
+      "description": "Display username override",
+      "upstreamRef": "packages/schema/src/config.ts:52",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:warming",
+      "category": "config",
+      "name": "warming",
+      "description": "Prompt cache warming configuration",
+      "upstreamRef": "packages/schema/src/config.ts:116",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:watcher",
+      "category": "config",
+      "name": "watcher",
+      "description": "Filesystem watcher ignore patterns and settings",
+      "upstreamRef": "packages/schema/src/config.ts:74",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:websearch",
+      "category": "config",
+      "name": "websearch",
+      "description": "Web search provider selection",
+      "upstreamRef": "packages/schema/src/config.ts:107",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "cfg:worktree",
+      "category": "config",
+      "name": "worktree",
+      "description": "Git worktree management settings",
+      "upstreamRef": "packages/schema/src/config.ts:113",
+      "tags": [
+        "schema-key"
+      ]
+    },
+    {
+      "id": "agent:build",
+      "category": "agent",
+      "name": "build",
+      "description": "The default primary agent. Executes tools based on configured permissions.",
+      "upstreamRef": "packages/core/src/plugin/agent.ts:56",
+      "required": true
+    },
+    {
+      "id": "agent:compaction",
+      "category": "agent",
+      "name": "compaction",
+      "description": "Internal agent for compacting conversation history.",
+      "upstreamRef": "packages/core/src/plugin/agent.ts:96"
+    },
+    {
+      "id": "agent:explore",
+      "category": "agent",
+      "name": "explore",
+      "description": "Fast read-only subagent specialized for exploring codebases.",
+      "upstreamRef": "packages/core/src/plugin/agent.ts:74",
+      "required": true
+    },
+    {
+      "id": "agent:general",
+      "category": "agent",
+      "name": "general",
+      "description": "General-purpose subagent for complex multi-step tasks.",
+      "upstreamRef": "packages/core/src/plugin/agent.ts:63",
+      "required": true
+    },
+    {
+      "id": "agent:plan",
+      "category": "agent",
+      "name": "plan",
+      "description": "Read-only primary agent for exploring the codebase and planning work before implementation.",
+      "upstreamRef": "packages/core/src/plugin/plan.ts:28",
+      "required": true
+    },
+    {
+      "id": "agent:summary",
+      "category": "agent",
+      "name": "summary",
+      "description": "Internal agent for summarizing session changes.",
+      "upstreamRef": "packages/core/src/plugin/agent.ts:110"
+    },
+    {
+      "id": "agent:title",
+      "category": "agent",
+      "name": "title",
+      "description": "Internal agent for generating concise session titles.",
+      "upstreamRef": "packages/core/src/plugin/agent.ts:102"
+    },
+    {
+      "id": "theme:alabaster",
+      "category": "theme",
+      "name": "alabaster",
+      "description": "Built-in OpenCode UI theme 'alabaster'",
+      "upstreamRef": "packages/ui/src/theme/themes/alabaster.json:1"
+    },
+    {
+      "id": "theme:amoled",
+      "category": "theme",
+      "name": "amoled",
+      "description": "Built-in OpenCode UI theme 'amoled'",
+      "upstreamRef": "packages/ui/src/theme/themes/amoled.json:1"
+    },
+    {
+      "id": "theme:aura",
+      "category": "theme",
+      "name": "aura",
+      "description": "Built-in OpenCode UI theme 'aura'",
+      "upstreamRef": "packages/ui/src/theme/themes/aura.json:1"
+    },
+    {
+      "id": "theme:ayu",
+      "category": "theme",
+      "name": "ayu",
+      "description": "Built-in OpenCode UI theme 'ayu'",
+      "upstreamRef": "packages/ui/src/theme/themes/ayu.json:1"
+    },
+    {
+      "id": "theme:carbonfox",
+      "category": "theme",
+      "name": "carbonfox",
+      "description": "Built-in OpenCode UI theme 'carbonfox'",
+      "upstreamRef": "packages/ui/src/theme/themes/carbonfox.json:1"
+    },
+    {
+      "id": "theme:catppuccin",
+      "category": "theme",
+      "name": "catppuccin",
+      "description": "Built-in OpenCode UI theme 'catppuccin'",
+      "upstreamRef": "packages/ui/src/theme/themes/catppuccin.json:1"
+    },
+    {
+      "id": "theme:catppuccin-frappe",
+      "category": "theme",
+      "name": "catppuccin-frappe",
+      "description": "Built-in OpenCode UI theme 'catppuccin-frappe'",
+      "upstreamRef": "packages/ui/src/theme/themes/catppuccin-frappe.json:1"
+    },
+    {
+      "id": "theme:catppuccin-macchiato",
+      "category": "theme",
+      "name": "catppuccin-macchiato",
+      "description": "Built-in OpenCode UI theme 'catppuccin-macchiato'",
+      "upstreamRef": "packages/ui/src/theme/themes/catppuccin-macchiato.json:1"
+    },
+    {
+      "id": "theme:cobalt2",
+      "category": "theme",
+      "name": "cobalt2",
+      "description": "Built-in OpenCode UI theme 'cobalt2'",
+      "upstreamRef": "packages/ui/src/theme/themes/cobalt2.json:1"
+    },
+    {
+      "id": "theme:cursor",
+      "category": "theme",
+      "name": "cursor",
+      "description": "Built-in OpenCode UI theme 'cursor'",
+      "upstreamRef": "packages/ui/src/theme/themes/cursor.json:1"
+    },
+    {
+      "id": "theme:cyberdream",
+      "category": "theme",
+      "name": "cyberdream",
+      "description": "Built-in OpenCode UI theme 'cyberdream'",
+      "upstreamRef": "packages/ui/src/theme/themes/cyberdream.json:1"
+    },
+    {
+      "id": "theme:dracula",
+      "category": "theme",
+      "name": "dracula",
+      "description": "Built-in OpenCode UI theme 'dracula'",
+      "upstreamRef": "packages/ui/src/theme/themes/dracula.json:1"
+    },
+    {
+      "id": "theme:dune",
+      "category": "theme",
+      "name": "dune",
+      "description": "Built-in OpenCode UI theme 'dune'",
+      "upstreamRef": "packages/ui/src/theme/themes/dune.json:1"
+    },
+    {
+      "id": "theme:eink",
+      "category": "theme",
+      "name": "eink",
+      "description": "Built-in OpenCode UI theme 'eink'",
+      "upstreamRef": "packages/ui/src/theme/themes/eink.json:1"
+    },
+    {
+      "id": "theme:espresso",
+      "category": "theme",
+      "name": "espresso",
+      "description": "Built-in OpenCode UI theme 'espresso'",
+      "upstreamRef": "packages/ui/src/theme/themes/espresso.json:1"
+    },
+    {
+      "id": "theme:everforest",
+      "category": "theme",
+      "name": "everforest",
+      "description": "Built-in OpenCode UI theme 'everforest'",
+      "upstreamRef": "packages/ui/src/theme/themes/everforest.json:1"
+    },
+    {
+      "id": "theme:flexoki",
+      "category": "theme",
+      "name": "flexoki",
+      "description": "Built-in OpenCode UI theme 'flexoki'",
+      "upstreamRef": "packages/ui/src/theme/themes/flexoki.json:1"
+    },
+    {
+      "id": "theme:github",
+      "category": "theme",
+      "name": "github",
+      "description": "Built-in OpenCode UI theme 'github'",
+      "upstreamRef": "packages/ui/src/theme/themes/github.json:1"
+    },
+    {
+      "id": "theme:gruvbox",
+      "category": "theme",
+      "name": "gruvbox",
+      "description": "Built-in OpenCode UI theme 'gruvbox'",
+      "upstreamRef": "packages/ui/src/theme/themes/gruvbox.json:1"
+    },
+    {
+      "id": "theme:kanagawa",
+      "category": "theme",
+      "name": "kanagawa",
+      "description": "Built-in OpenCode UI theme 'kanagawa'",
+      "upstreamRef": "packages/ui/src/theme/themes/kanagawa.json:1"
+    },
+    {
+      "id": "theme:lucent-orng",
+      "category": "theme",
+      "name": "lucent-orng",
+      "description": "Built-in OpenCode UI theme 'lucent-orng'",
+      "upstreamRef": "packages/ui/src/theme/themes/lucent-orng.json:1"
+    },
+    {
+      "id": "theme:material",
+      "category": "theme",
+      "name": "material",
+      "description": "Built-in OpenCode UI theme 'material'",
+      "upstreamRef": "packages/ui/src/theme/themes/material.json:1"
+    },
+    {
+      "id": "theme:matrix",
+      "category": "theme",
+      "name": "matrix",
+      "description": "Built-in OpenCode UI theme 'matrix'",
+      "upstreamRef": "packages/ui/src/theme/themes/matrix.json:1"
+    },
+    {
+      "id": "theme:mercury",
+      "category": "theme",
+      "name": "mercury",
+      "description": "Built-in OpenCode UI theme 'mercury'",
+      "upstreamRef": "packages/ui/src/theme/themes/mercury.json:1"
+    },
+    {
+      "id": "theme:modus",
+      "category": "theme",
+      "name": "modus",
+      "description": "Built-in OpenCode UI theme 'modus'",
+      "upstreamRef": "packages/ui/src/theme/themes/modus.json:1"
+    },
+    {
+      "id": "theme:monokai",
+      "category": "theme",
+      "name": "monokai",
+      "description": "Built-in OpenCode UI theme 'monokai'",
+      "upstreamRef": "packages/ui/src/theme/themes/monokai.json:1"
+    },
+    {
+      "id": "theme:nightowl",
+      "category": "theme",
+      "name": "nightowl",
+      "description": "Built-in OpenCode UI theme 'nightowl'",
+      "upstreamRef": "packages/ui/src/theme/themes/nightowl.json:1"
+    },
+    {
+      "id": "theme:nord",
+      "category": "theme",
+      "name": "nord",
+      "description": "Built-in OpenCode UI theme 'nord'",
+      "upstreamRef": "packages/ui/src/theme/themes/nord.json:1"
+    },
+    {
+      "id": "theme:oc-2",
+      "category": "theme",
+      "name": "oc-2",
+      "description": "Built-in OpenCode UI theme 'oc-2'",
+      "upstreamRef": "packages/ui/src/theme/themes/oc-2.json:1"
+    },
+    {
+      "id": "theme:one-dark",
+      "category": "theme",
+      "name": "one-dark",
+      "description": "Built-in OpenCode UI theme 'one-dark'",
+      "upstreamRef": "packages/ui/src/theme/themes/one-dark.json:1"
+    },
+    {
+      "id": "theme:onedarkpro",
+      "category": "theme",
+      "name": "onedarkpro",
+      "description": "Built-in OpenCode UI theme 'onedarkpro'",
+      "upstreamRef": "packages/ui/src/theme/themes/onedarkpro.json:1"
+    },
+    {
+      "id": "theme:orng",
+      "category": "theme",
+      "name": "orng",
+      "description": "Built-in OpenCode UI theme 'orng'",
+      "upstreamRef": "packages/ui/src/theme/themes/orng.json:1"
+    },
+    {
+      "id": "theme:osaka-jade",
+      "category": "theme",
+      "name": "osaka-jade",
+      "description": "Built-in OpenCode UI theme 'osaka-jade'",
+      "upstreamRef": "packages/ui/src/theme/themes/osaka-jade.json:1"
+    },
+    {
+      "id": "theme:oxocarbon",
+      "category": "theme",
+      "name": "oxocarbon",
+      "description": "Built-in OpenCode UI theme 'oxocarbon'",
+      "upstreamRef": "packages/ui/src/theme/themes/oxocarbon.json:1"
+    },
+    {
+      "id": "theme:palenight",
+      "category": "theme",
+      "name": "palenight",
+      "description": "Built-in OpenCode UI theme 'palenight'",
+      "upstreamRef": "packages/ui/src/theme/themes/palenight.json:1"
+    },
+    {
+      "id": "theme:poimandres",
+      "category": "theme",
+      "name": "poimandres",
+      "description": "Built-in OpenCode UI theme 'poimandres'",
+      "upstreamRef": "packages/ui/src/theme/themes/poimandres.json:1"
+    },
+    {
+      "id": "theme:rosepine",
+      "category": "theme",
+      "name": "rosepine",
+      "description": "Built-in OpenCode UI theme 'rosepine'",
+      "upstreamRef": "packages/ui/src/theme/themes/rosepine.json:1"
+    },
+    {
+      "id": "theme:sakura",
+      "category": "theme",
+      "name": "sakura",
+      "description": "Built-in OpenCode UI theme 'sakura'",
+      "upstreamRef": "packages/ui/src/theme/themes/sakura.json:1"
+    },
+    {
+      "id": "theme:shadesofpurple",
+      "category": "theme",
+      "name": "shadesofpurple",
+      "description": "Built-in OpenCode UI theme 'shadesofpurple'",
+      "upstreamRef": "packages/ui/src/theme/themes/shadesofpurple.json:1"
+    },
+    {
+      "id": "theme:solarized",
+      "category": "theme",
+      "name": "solarized",
+      "description": "Built-in OpenCode UI theme 'solarized'",
+      "upstreamRef": "packages/ui/src/theme/themes/solarized.json:1"
+    },
+    {
+      "id": "theme:synthwave84",
+      "category": "theme",
+      "name": "synthwave84",
+      "description": "Built-in OpenCode UI theme 'synthwave84'",
+      "upstreamRef": "packages/ui/src/theme/themes/synthwave84.json:1"
+    },
+    {
+      "id": "theme:tokyonight",
+      "category": "theme",
+      "name": "tokyonight",
+      "description": "Built-in OpenCode UI theme 'tokyonight'",
+      "upstreamRef": "packages/ui/src/theme/themes/tokyonight.json:1"
+    },
+    {
+      "id": "theme:vercel",
+      "category": "theme",
+      "name": "vercel",
+      "description": "Built-in OpenCode UI theme 'vercel'",
+      "upstreamRef": "packages/ui/src/theme/themes/vercel.json:1"
+    },
+    {
+      "id": "theme:vesper",
+      "category": "theme",
+      "name": "vesper",
+      "description": "Built-in OpenCode UI theme 'vesper'",
+      "upstreamRef": "packages/ui/src/theme/themes/vesper.json:1"
+    },
+    {
+      "id": "theme:vscode",
+      "category": "theme",
+      "name": "vscode",
+      "description": "Built-in OpenCode UI theme 'vscode'",
+      "upstreamRef": "packages/ui/src/theme/themes/vscode.json:1"
+    },
+    {
+      "id": "theme:witchhazel",
+      "category": "theme",
+      "name": "witchhazel",
+      "description": "Built-in OpenCode UI theme 'witchhazel'",
+      "upstreamRef": "packages/ui/src/theme/themes/witchhazel.json:1"
+    },
+    {
+      "id": "theme:zenburn",
+      "category": "theme",
+      "name": "zenburn",
+      "description": "Built-in OpenCode UI theme 'zenburn'",
+      "upstreamRef": "packages/ui/src/theme/themes/zenburn.json:1"
+    }
+  ]
+}
