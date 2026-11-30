@@ -1,6 +1,7 @@
 package mockllm
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -251,7 +252,19 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawBytes, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
+	var bodyReader io.Reader = r.Body
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Content-Encoding")), "gzip") {
+		gz, gzErr := gzip.NewReader(r.Body)
+		if gzErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": map[string]any{"message": fmt.Sprintf("open gzip request body: %v", gzErr)},
+			})
+			return
+		}
+		defer gz.Close()
+		bodyReader = gz
+	}
+	rawBytes, err := io.ReadAll(io.LimitReader(bodyReader, 32<<20))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": map[string]any{"message": fmt.Sprintf("read request body: %v", err)},
