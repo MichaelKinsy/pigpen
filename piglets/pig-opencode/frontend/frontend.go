@@ -75,6 +75,7 @@ func (f *opencodeFrontend) Open(env fe.Env) (fe.Session, error) {
 		dockNodes: make([]treeNode, 0, 6),
 		overlays:  make([]treeNode, 0, 2),
 	}
+	s.enterAltScreenLocked()
 	s.stopResize = watchResize(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -86,6 +87,7 @@ func (f *opencodeFrontend) Open(env fe.Env) (fe.Session, error) {
 			s.cols = c
 			s.rows = r
 			if changed && len(s.prevLines) > 0 {
+				s.prevLines = nil
 				_ = s.paintLocked()
 			}
 		}
@@ -146,15 +148,14 @@ type session struct {
 	dockNodes []treeNode
 	overlays  []treeNode
 
-	// Terminal differential renderer state (inline scrolling renderer).
+	// Fullscreen alternate-screen differential renderer state.
 	prevLines   []string
 	prevWidth   int
-	prevCursorR int // row index within prevLines where terminal cursor sits
+	prevHeight  int
+	inAltScr    bool
 	suspended   bool
 	closed      bool
 	stopResize  func()
-
-	// Busy working indicator ticker.
 	spinFrame   int
 	spinRunning bool
 	spinCancel  chan struct{}
@@ -170,8 +171,43 @@ type session struct {
 	form formState
 }
 
-// Compile-time check that *session implements fe.StructuredTranscriptSession.
-var _ fe.StructuredTranscriptSession = (*session)(nil)
+// Compile-time checks for D91 StructuredTranscriptSession and ScreenSession.
+var (
+	_ fe.StructuredTranscriptSession = (*session)(nil)
+	_ fe.ScreenSession               = (*session)(nil)
+)
+
+func (s *session) Screen() (fe.Screen, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.suspended {
+		return fe.Screen{}, false
+	}
+	cols, rows := s.cols, s.rows
+	if cols <= 0 {
+		cols = 80
+	}
+	if rows <= 0 {
+		rows = 24
+	}
+	return fe.Screen{Columns: cols, Rows: rows}, true
+}
+
+func (s *session) enterAltScreenLocked() {
+	if s.inAltScr || s.env.Out == nil {
+		return
+	}
+	_, _ = io.WriteString(s.env.Out, "\x1b[?1049h\x1b[2J\x1b[H")
+	s.inAltScr = true
+}
+
+func (s *session) leaveAltScreenLocked() {
+	if !s.inAltScr || s.env.Out == nil {
+		return
+	}
+	_, _ = io.WriteString(s.env.Out, "\x1b[?25h\x1b[?1049l")
+	s.inAltScr = false
+}
 
 func (s *session) StructuredTranscript() fe.StructuredTranscriptOptions {
 	return fe.StructuredTranscriptOptions{
@@ -607,17 +643,8 @@ func (s *session) Suspend() {
 	defer s.mu.Unlock()
 	s.stopSpinnerLocked()
 	s.suspended = true
-	if len(s.prevLines) > 0 && s.env.Out != nil {
-		moveDown := len(s.prevLines) - 1 - s.prevCursorR
-		var b strings.Builder
-		if moveDown > 0 {
-			fmt.Fprintf(&b, "\x1b[%dB", moveDown)
-		}
-		b.WriteString("\r\n\x1b[?25h")
-		_, _ = io.WriteString(s.env.Out, b.String())
-		s.prevLines = nil
-		s.prevCursorR = 0
-	}
+	s.leaveAltScreenLocked()
+	s.prevLines = nil
 }
 
 func (s *session) Resume() {
@@ -628,7 +655,7 @@ func (s *session) Resume() {
 	}
 	s.suspended = false
 	s.prevLines = nil
-	s.prevCursorR = 0
+	s.enterAltScreenLocked()
 	_ = s.paintLocked()
 }
 
@@ -644,20 +671,10 @@ func (s *session) Close() error {
 		s.stopResize = nil
 	}
 	s.stopSpinnerLocked()
-	if len(s.prevLines) > 0 && s.env.Out != nil {
-		moveDown := len(s.prevLines) - 1 - s.prevCursorR
-		var b strings.Builder
-		if moveDown > 0 {
-			fmt.Fprintf(&b, "\x1b[%dB", moveDown)
-		}
-		b.WriteString("\r\n\x1b[?25h")
-		_, _ = io.WriteString(s.env.Out, b.String())
-		s.prevLines = nil
-		s.prevCursorR = 0
-	}
+	s.leaveAltScreenLocked()
+	s.prevLines = nil
 	return nil
 }
-
 func (s *session) Apply(frame fe.Frame) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -798,8 +815,8 @@ func (s *session) stopSpinnerLocked() {
 	}
 }
 
-// paintLocked renders the current tree and writes a DEC 2026 synchronized
-// differential update to s.env.Out.
+// paintLocked renders the current tree to the full alternate-screen viewport
+// using DEC 2026 synchronized updates and row-level differential painting.
 func (s *session) paintLocked() error {
 	if s.env.Out == nil {
 		return nil
@@ -813,28 +830,23 @@ func (s *session) paintLocked() error {
 		rows = 24
 	}
 
-	lines := s.composeFrameLocked(cols, rows)
+	s.enterAltScreenLocked()
 
-	// Tall-transcript viewport clamping so cursor movement and live typing
-	// never drift out of the terminal viewport.
-	maxView := rows
-	if maxView < 6 {
-		maxView = 6
+	lines := s.composeFrameLocked(cols, rows)
+	if len(lines) > rows {
+		lines = lines[len(lines)-rows:]
 	}
-	if len(lines) > maxView {
-		lines = lines[len(lines)-maxView:]
+	for len(lines) < rows {
+		lines = append(lines, "")
 	}
 
 	var b strings.Builder
 	// DEC 2026 synchronized update begin + hide cursor during paint.
 	b.WriteString("\x1b[?2026h\x1b[?25l")
 
-	fullRedraw := len(s.prevLines) == 0 || s.prevWidth != cols
+	fullRedraw := len(s.prevLines) != rows || s.prevWidth != cols || s.prevHeight != rows
 	if fullRedraw {
-		if len(s.prevLines) > 0 && s.prevCursorR > 0 {
-			fmt.Fprintf(&b, "\x1b[%dA", s.prevCursorR)
-		}
-		b.WriteString("\r")
+		b.WriteString("\x1b[2J\x1b[H")
 		for i, line := range lines {
 			if i > 0 {
 				b.WriteString("\r\n")
@@ -842,75 +854,24 @@ func (s *session) paintLocked() error {
 			b.WriteString(clipANSI(line, cols))
 			b.WriteString("\x1b[K")
 		}
-		// Clear any trailing lines left over from a taller previous frame.
-		if extra := len(s.prevLines) - len(lines); extra > 0 {
-			for range extra {
-				b.WriteString("\r\n\x1b[K")
-			}
-			fmt.Fprintf(&b, "\x1b[%dA", extra)
-		}
 	} else {
-		// Differential update: only repaint changed lines.
-		firstDiff := -1
-		maxLen := len(lines)
-		if len(s.prevLines) > maxLen {
-			maxLen = len(s.prevLines)
-		}
-		for i := range maxLen {
-			var prev, cur string
-			if i < len(s.prevLines) {
-				prev = s.prevLines[i]
+		for i, line := range lines {
+			if s.prevLines[i] == line {
+				continue
 			}
-			if i < len(lines) {
-				cur = lines[i]
-			}
-			if prev != cur {
-				firstDiff = i
-				break
-			}
-		}
-		if firstDiff >= 0 {
-			curR := s.prevCursorR
-			moveTo := func(target int) {
-				if target < curR {
-					fmt.Fprintf(&b, "\x1b[%dA", curR-target)
-				} else if target > curR {
-					fmt.Fprintf(&b, "\x1b[%dB", target-curR)
-				}
-				curR = target
-			}
-			for i := firstDiff; i < len(lines); i++ {
-				if i < len(s.prevLines) && s.prevLines[i] == lines[i] {
-					continue
-				}
-				moveTo(i)
-				b.WriteString("\r")
-				b.WriteString(clipANSI(lines[i], cols))
-				b.WriteString("\x1b[K")
-			}
-			if len(s.prevLines) > len(lines) {
-				for i := len(lines); i < len(s.prevLines); i++ {
-					moveTo(i)
-					b.WriteString("\r\x1b[K")
-				}
-			}
-			lastRow := len(lines) - 1
-			if lastRow < 0 {
-				lastRow = 0
-			}
-			moveTo(lastRow)
+			fmt.Fprintf(&b, "\x1b[%d;1H", i+1)
+			b.WriteString(clipANSI(line, cols))
+			b.WriteString("\x1b[K")
 		}
 	}
 
-	b.WriteString("\x1b[?25h\x1b[?2026l")
+	// Keep cursor cleanly tucked on final row while rendering inverse-video
+	// editor cursor inline inside the prompt box.
+	b.WriteString("\x1b[?25l\x1b[?2026l")
 
 	s.prevLines = append(s.prevLines[:0], lines...)
 	s.prevWidth = cols
-	if len(lines) > 0 {
-		s.prevCursorR = len(lines) - 1
-	} else {
-		s.prevCursorR = 0
-	}
+	s.prevHeight = rows
 
 	_, err := io.WriteString(s.env.Out, b.String())
 	return err

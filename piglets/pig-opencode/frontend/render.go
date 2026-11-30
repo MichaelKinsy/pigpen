@@ -18,7 +18,7 @@ var (
 	logoPig = [4]string{
 		`              `,
 		`█▀▀█ ▀█▀ █▀▀▀ `,
-		`█__█ _█_ █_▀▀ `,
+		`█__█ _█_ █_▀█ `,
 		`█▀▀▀ ▀▀▀ ▀▀▀▀ `,
 	}
 	logoOpen = [4]string{
@@ -370,28 +370,25 @@ func (s *session) renderSplashLocked(cols, rows int, st opencodeStatus, footer f
 		promptPad = (cols - promptWidth) / 2
 	}
 
-	var lines []string
-	lines = append(lines, "")
-	lines = append(lines, s.renderLogoLocked(cols)...)
-	lines = append(lines, "")
+	var center []string
+	center = append(center, s.renderLogoLocked(cols)...)
+	center = append(center, "")
 
 	promptLines := s.renderPromptBoxLocked(promptWidth, st, footer, hasFooter)
 	prefix := strings.Repeat(" ", promptPad)
 	for _, pl := range promptLines {
-		lines = append(lines, prefix+pl)
+		center = append(center, prefix+pl)
 	}
 
 	// Autocomplete dropdown below prompt if present.
 	if below, ok := s.findDockBelowLocked(); ok {
 		ac := s.renderAutocompleteLocked(below, promptWidth)
 		for _, al := range ac {
-			lines = append(lines, prefix+al)
+			center = append(center, prefix+al)
 		}
 	}
 
-	lines = append(lines, "")
-
-	// Home footer: abbreviated ~/dir:branch on left, pig-opencode v0.1.0 on right.
+	// Home footer pinned to bottom row (matching OpenCode v2.4.3 routes/home.tsx).
 	rightStr := appDisplayVersion
 	leftBudget := cols - visibleWidth(rightStr) - 2
 	leftStr := ""
@@ -410,7 +407,32 @@ func (s *session) renderSplashLocked(cols, rows int, st opencodeStatus, footer f
 	if gap < 1 {
 		gap = 1
 	}
-	lines = append(lines, leftStyled+strings.Repeat(" ", gap)+rightStyled)
+	footerLine := leftStyled + strings.Repeat(" ", gap) + rightStyled
+
+	// Fill full terminal height: flexGrow spacers above & below centered block,
+	// with footer anchored to the final row.
+	bodyBudget := rows - 1
+	if bodyBudget < len(center) {
+		bodyBudget = len(center)
+	}
+	topPad := (bodyBudget - len(center)) / 2
+	if topPad < 1 {
+		topPad = 1
+	}
+	bottomPad := bodyBudget - topPad - len(center)
+	if bottomPad < 0 {
+		bottomPad = 0
+	}
+
+	lines := make([]string, 0, rows)
+	for range topPad {
+		lines = append(lines, "")
+	}
+	lines = append(lines, center...)
+	for range bottomPad {
+		lines = append(lines, "")
+	}
+	lines = append(lines, footerLine)
 	return lines
 }
 
@@ -421,48 +443,69 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 		mainCols = cols - sidebarWidth - 1
 	}
 
-	var mainLines []string
+	var transcriptLines []string
 	for _, tn := range s.mainNodes {
 		switch node := tn.node.(type) {
 		case fe.MarkdownText:
-			mainLines = append(mainLines, s.renderMarkdownNodeLocked(node, mainCols, st, footer, hasFooter)...)
-			mainLines = append(mainLines, "")
+			transcriptLines = append(transcriptLines, s.renderMarkdownNodeLocked(node, mainCols, st, footer, hasFooter)...)
+			transcriptLines = append(transcriptLines, "")
 		case fe.Thinking:
-			mainLines = append(mainLines, s.renderThinkingNodeLocked(node, mainCols)...)
-			mainLines = append(mainLines, "")
+			transcriptLines = append(transcriptLines, s.renderThinkingNodeLocked(node, mainCols)...)
+			transcriptLines = append(transcriptLines, "")
 		case fe.AssistantTurn:
-			mainLines = append(mainLines, s.renderAssistantTurnLocked(node, mainCols, st, footer, hasFooter)...)
-			mainLines = append(mainLines, "")
+			transcriptLines = append(transcriptLines, s.renderAssistantTurnLocked(node, mainCols, st, footer, hasFooter)...)
+			transcriptLines = append(transcriptLines, "")
 		case fe.Toast:
-			mainLines = append(mainLines, s.renderToastLocked(node, mainCols)...)
-			mainLines = append(mainLines, "")
+			transcriptLines = append(transcriptLines, s.renderToastLocked(node, mainCols)...)
+			transcriptLines = append(transcriptLines, "")
 		case fe.FormCard:
-			mainLines = append(mainLines, s.renderFormCardLocked(node, mainCols)...)
-			mainLines = append(mainLines, "")
+			transcriptLines = append(transcriptLines, s.renderFormCardLocked(node, mainCols)...)
+			transcriptLines = append(transcriptLines, "")
 		case fe.ToolCard:
-			mainLines = append(mainLines, s.renderToolCardLocked(node, mainCols)...)
+			transcriptLines = append(transcriptLines, s.renderToolCardLocked(node, mainCols)...)
 		case fe.Lines:
 			for _, l := range node.Lines {
 				if strings.TrimSpace(stripANSI(l)) == "" {
 					continue
 				}
-				mainLines = append(mainLines, clipANSI(l, mainCols))
+				transcriptLines = append(transcriptLines, clipANSI(l, mainCols))
 			}
 		}
 	}
-	// Prompt box at bottom of main column.
-	promptLines := s.renderPromptBoxLocked(mainCols, st, footer, hasFooter)
-	mainLines = append(mainLines, promptLines...)
 
+	// Build bottom-docked prompt + autocomplete block.
+	var dockLines []string
+	dockLines = append(dockLines, s.renderPromptBoxLocked(mainCols, st, footer, hasFooter)...)
 	if below, ok := s.findDockBelowLocked(); ok {
-		mainLines = append(mainLines, s.renderAutocompleteLocked(below, mainCols)...)
+		dockLines = append(dockLines, s.renderAutocompleteLocked(below, mainCols)...)
 	}
+
+	// Pin dockLines to the bottom of the fullscreen viewport; show tail of transcript above.
+	viewRows := rows
+	if viewRows < len(dockLines)+1 {
+		viewRows = len(dockLines) + 1
+	}
+	transcriptBudget := viewRows - len(dockLines)
+	if transcriptBudget < 0 {
+		transcriptBudget = 0
+	}
+	visibleTranscript := transcriptLines
+	if len(visibleTranscript) > transcriptBudget {
+		visibleTranscript = visibleTranscript[len(visibleTranscript)-transcriptBudget:]
+	}
+
+	mainLines := make([]string, 0, viewRows)
+	mainLines = append(mainLines, visibleTranscript...)
+	for len(mainLines) < transcriptBudget {
+		mainLines = append(mainLines, "")
+	}
+	mainLines = append(mainLines, dockLines...)
 
 	if !showSidebar {
 		return mainLines
 	}
 
-	// Side-by-side right sidebar (38 cols, BackgroundPanel).
+	// Full-height side-by-side right sidebar (38 cols, BackgroundPanel).
 	sideLines := s.renderSidebarLocked(sidebarWidth, st, footer, hasFooter)
 	totalRows := len(mainLines)
 	if len(sideLines) > totalRows {
