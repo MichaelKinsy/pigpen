@@ -7,11 +7,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/allowlist"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/mockllm"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/pin"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/portmap"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/runner"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/sandbox"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
@@ -27,6 +29,7 @@ type (
 	PinOptions   = pin.PinOptions
 	PinManifest  = pin.Manifest
 	VersionDiff  = pin.VersionDiff
+	PortMapReport = portmap.Report
 )
 
 // internal/mockllm, internal/allowlist, and internal/tern.
@@ -67,6 +70,21 @@ func DefaultDeps(ternBin string) runner.RunnerDeps {
 				out = append(out, v.String())
 			}
 			return out, nil
+		},
+		VerifyPortMap: func(portMapPath, repoRoot string, passedCases, declaredCases map[string]string) (string, []string, error) {
+			rep, err := portmap.Verify(portMapPath, portmap.VerifyOptions{
+				RepoRoot:      repoRoot,
+				PassedCases:   passedCases,
+				DeclaredCases: declaredCases,
+			})
+			if err != nil {
+				return "", nil, err
+			}
+			viols := make([]string, 0, len(rep.Violations))
+			for _, v := range rep.Violations {
+				viols = append(viols, v.String())
+			}
+			return rep.SummaryLine(), viols, nil
 		},
 		NewTernDriver: tern.NewDriver,
 		ReapTagged:    sandbox.ReapTagged,
@@ -207,4 +225,41 @@ func ListRefs(cacheDir string) ([]*PinManifest, error) {
 // DiffUpstream runs deterministic CLI/help probes between two upstream binary versions.
 func DiffUpstream(oldBin, newBin string, probeArgs [][]string, timeout time.Duration) (*VersionDiff, error) {
 	return pin.DiffVersions(oldBin, newBin, probeArgs, timeout)
+}
+
+// CheckPortMap loads portMapPath (and optionally suitePath for declared case validation)
+// and returns the derived completeness Report.
+func CheckPortMap(portMapPath, suitePath, repoRoot string) (*PortMapReport, error) {
+	var declared map[string]string
+	if suitePath != "" {
+		suite, err := spec.LoadSuite(suitePath)
+		if err != nil {
+			return nil, fmt.Errorf("load suite %q: %w", suitePath, err)
+		}
+		declared = portmap.DeclaredCasesFromSuite(suite)
+	}
+	return portmap.Verify(portMapPath, portmap.VerifyOptions{
+		RepoRoot:      repoRoot,
+		DeclaredCases: declared,
+	})
+}
+
+// UpdatePortMapGapBaseline writes the current GAP IDs from portMapPath to its
+// configured gapBaselineFile (relative to portMapPath's directory).
+func UpdatePortMapGapBaseline(portMapPath string, gapIDs []string) (string, error) {
+	pm, err := portmap.LoadPortMap(portMapPath)
+	if err != nil {
+		return "", err
+	}
+	if pm.GapBaselineFile == "" {
+		return "", fmt.Errorf("portmap %q has no gapBaselineFile configured", portMapPath)
+	}
+	basePath := pm.GapBaselineFile
+	if !filepath.IsAbs(basePath) {
+		basePath = filepath.Join(filepath.Dir(portMapPath), basePath)
+	}
+	if err := portmap.WriteGapBaseline(basePath, gapIDs); err != nil {
+		return "", err
+	}
+	return basePath, nil
 }

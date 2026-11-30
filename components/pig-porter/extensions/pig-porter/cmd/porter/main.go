@@ -33,6 +33,8 @@ func run(args []string) int {
 		return cmdRefs(args[1:])
 	case "diff-upstream":
 		return cmdDiffUpstream(args[1:])
+	case "portmap":
+		return cmdPortMap(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "porter: unknown subcommand %q\n\n", args[0])
 		printUsage()
@@ -48,7 +50,8 @@ Usage:
   porter allowlist-check --file FILE [--repo DIR] [--host-src DIR]
   porter pin             --name NAME --version VER --src EXE [--cache-dir DIR] [--version-arg ARG]
   porter refs            [--cache-dir DIR]
-  porter diff-upstream   --old EXE --new EXE [--timeout 15s]`)
+  porter diff-upstream   --old EXE --new EXE [--timeout 15s]
+  porter portmap         --file FILE [--suite SUITE] [--repo DIR] [--format md|json|parity] [--write-parity FILE] [--update-baseline]`)
 }
 
 func cmdVerify(args []string) int {
@@ -201,5 +204,63 @@ func cmdDiffUpstream(args []string) int {
 		return 1
 	}
 	fmt.Print(diff.Summary())
+	return 0
+}
+
+func cmdPortMap(args []string) int {
+	fs := flag.NewFlagSet("portmap", flag.ContinueOnError)
+	filePath := fs.String("file", "", "path to portmap.json")
+	suitePath := fs.String("suite", "", "optional path to pig-porter suite JSON for declared proof-case checks")
+	repoRoot := fs.String("repo", "", "repository root for Go AST symbol/test verification")
+	format := fs.String("format", "md", "output format: md, json, or parity")
+	writeParity := fs.String("write-parity", "", "optional path to write generated PARITY.md")
+	updateBaseline := fs.Bool("update-baseline", false, "write current GAP IDs to portmap's gapBaselineFile")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if strings.TrimSpace(*filePath) == "" {
+		fmt.Fprintln(os.Stderr, "porter portmap: --file is required")
+		return 2
+	}
+	rep, err := porter.CheckPortMap(*filePath, *suitePath, *repoRoot)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "porter portmap: %v\n", err)
+		return 1
+	}
+	if *updateBaseline {
+		basePath, err := porter.UpdatePortMapGapBaseline(*filePath, rep.Gaps)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "porter portmap --update-baseline: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(os.Stderr, "porter portmap: updated gap baseline %s (%d gap(s))\n", basePath, len(rep.Gaps))
+		rep, err = porter.CheckPortMap(*filePath, *suitePath, *repoRoot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "porter portmap: %v\n", err)
+			return 1
+		}
+	}
+	if strings.TrimSpace(*writeParity) != "" {
+		if err := os.WriteFile(*writeParity, []byte(rep.FormatParityDoc()), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "porter portmap --write-parity: %v\n", err)
+			return 1
+		}
+	}
+	switch strings.ToLower(*format) {
+	case "json":
+		js, err := rep.FormatJSON()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "porter portmap: %v\n", err)
+			return 1
+		}
+		fmt.Print(js)
+	case "parity":
+		fmt.Print(rep.FormatParityDoc())
+	default:
+		fmt.Print(rep.FormatMarkdown())
+	}
+	if !rep.OK() {
+		return 1
+	}
 	return 0
 }

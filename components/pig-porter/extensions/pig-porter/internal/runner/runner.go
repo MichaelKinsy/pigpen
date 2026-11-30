@@ -255,6 +255,75 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		recordCase(report, res)
 	}
 
+	// Optional derived completeness portmap verification.
+	if strings.TrimSpace(suite.PortMapFile) != "" && deps.VerifyPortMap != nil {
+		pmStart := time.Now()
+		pmPath := suite.PortMapFile
+		if !filepath.IsAbs(pmPath) && suite.BaseDir != "" {
+			pmPath = filepath.Join(suite.BaseDir, pmPath)
+		}
+		repoRoot := opts.RepoRoot
+		if repoRoot == "" {
+			repoRoot = suite.BaseDir
+		}
+
+		declaredCases := make(map[string]string)
+		addDeclared := func(kind, id string) {
+			if id == "" {
+				return
+			}
+			declaredCases[id] = kind
+			declaredCases[kind+"/"+id] = kind
+		}
+		for _, c := range suite.DropIn {
+			addDeclared("dropin", c.ID)
+		}
+		for _, c := range suite.Scenarios {
+			addDeclared("e2e", c.ID)
+		}
+		for _, c := range suite.TernSuites {
+			addDeclared("tern", c.ID)
+		}
+		for _, c := range suite.PTYSuites {
+			addDeclared("pty", c.ID)
+		}
+		for _, c := range suite.DiffSuites {
+			addDeclared("diff", c.ID)
+		}
+
+		var passedCases map[string]string
+		if len(opts.Only) == 0 && !opts.SkipPTY && !opts.SkipDiff {
+			passedCases = make(map[string]string)
+			for _, c := range report.Cases {
+				if c.Status == StatusPass && c.Kind != "allowlist" && c.Kind != "portmap" {
+					passedCases[c.ID] = c.Kind
+					passedCases[c.Kind+"/"+c.ID] = c.Kind
+				}
+			}
+		}
+
+		summary, violations, err := deps.VerifyPortMap(pmPath, repoRoot, passedCases, declaredCases)
+		pmCase := CaseResult{
+			ID:          "portmap-completeness",
+			Kind:        "portmap",
+			Status:      StatusPass,
+			DurationMs:  time.Since(pmStart).Milliseconds(),
+			DiffSummary: summary,
+		}
+		if summary != "" {
+			report.PortMapSummary = summary
+		}
+		if err != nil {
+			pmCase.Status = StatusFail
+			pmCase.Failures = append(pmCase.Failures, err.Error())
+		}
+		if len(violations) > 0 {
+			pmCase.Status = StatusFail
+			pmCase.Failures = append(pmCase.Failures, violations...)
+		}
+		recordCase(report, pmCase)
+	}
+
 	report.DurationMs = time.Since(start).Milliseconds()
 	return report, nil
 }

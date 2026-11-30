@@ -84,6 +84,7 @@ type RunnerDeps struct {
 	NewSandbox      func(baseDir, name string) (SandboxEnv, error)
 	NewMockLLM      func(cfg MockLLMConfig) (MockLLM, error)
 	VerifyAllowlist AllowlistVerifier
+	VerifyPortMap   func(portMapPath, repoRoot string, passedCases, declaredCases map[string]string) (summary string, violations []string, err error)
 	NewTernDriver   TernDriverFactory
 	// ReapTagged optionally reaps lingering child processes carrying PORTER_RUN_TAG after PTY/Tern runs.
 	ReapTagged func(tag string) []int

@@ -38,6 +38,8 @@ type Suite struct {
 	DiffSuites []DiffScenario `json:"diffSuites,omitempty"`
 	// AllowlistFile optionally points to a classified monotonic 0-stale allowlist JSON file.
 	AllowlistFile string `json:"allowlistFile,omitempty"`
+	// PortMapFile optionally points to a derived completeness portmap JSON file.
+	PortMapFile string `json:"portMapFile,omitempty"`
 	// BaseDir is populated by LoadSuite with the directory containing the suite file.
 	BaseDir string `json:"-"`
 }

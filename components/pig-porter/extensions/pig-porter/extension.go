@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -216,6 +217,58 @@ func Extension() *sdk.Extension {
 				return nil, err
 			}
 			return diff.Summary(), nil
+		})
+
+	e.Tool("porter_portmap",
+		"Verify a derived completeness portmap.json against its machine-extracted upstream inventory.json, Go AST symbols/tests, suite proof cases, and shrink-only gap baseline; optionally render PARITY.md or update the gap baseline.",
+		sdk.Schema{
+			"type":     "object",
+			"required": []any{"file"},
+			"properties": map[string]any{
+				"file":            map[string]any{"type": "string", "description": "Path to portmap.json"},
+				"suite":           map[string]any{"type": "string", "description": "Optional path to pig-porter suite JSON for declared proof-case validation"},
+				"repo":            map[string]any{"type": "string", "description": "Optional repository root for Go AST symbol/test verification"},
+				"format":          map[string]any{"type": "string", "enum": []any{"md", "json", "parity"}, "description": "Output format: md (default), json, or parity"},
+				"write_parity":    map[string]any{"type": "string", "description": "Optional file path to write generated PARITY.md"},
+				"update_baseline": map[string]any{"type": "boolean", "description": "If true, write current GAP IDs to the portmap's gapBaselineFile"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			file := resolvePath(ctx, strParam(params, "file"))
+			if file == "" {
+				return nil, fmt.Errorf("porter_portmap: file is required")
+			}
+			suitePath := resolvePath(ctx, strParam(params, "suite"))
+			repoRoot := resolvePath(ctx, strParam(params, "repo"))
+			if repoRoot == "" {
+				repoRoot = ctx.Cwd()
+			}
+			rep, err := CheckPortMap(file, suitePath, repoRoot)
+			if err != nil {
+				return nil, err
+			}
+			if boolParam(params, "update_baseline") {
+				if _, err := UpdatePortMapGapBaseline(file, rep.Gaps); err != nil {
+					return nil, err
+				}
+				rep, err = CheckPortMap(file, suitePath, repoRoot)
+				if err != nil {
+					return nil, err
+				}
+			}
+			if wp := resolvePath(ctx, strParam(params, "write_parity")); wp != "" {
+				if err := os.WriteFile(wp, []byte(rep.FormatParityDoc()), 0o644); err != nil {
+					return nil, err
+				}
+			}
+			switch strings.ToLower(strParam(params, "format")) {
+			case "json":
+				return rep.FormatJSON()
+			case "parity":
+				return rep.FormatParityDoc(), nil
+			default:
+				return rep.FormatMarkdown(), nil
+			}
 		})
 
 	return e

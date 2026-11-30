@@ -19,7 +19,7 @@ const (
 // E2E scenario, or Tern visual scenario.
 type CaseResult struct {
 	ID          string       `json:"id"`
-	Kind        string       `json:"kind"` // "dropin" | "e2e" | "tern" | "pty" | "diff" | "allowlist"
+	Kind        string       `json:"kind"` // "dropin" | "e2e" | "tern" | "pty" | "diff" | "allowlist" | "portmap"
 	Description string       `json:"description,omitempty"`
 	Status      CaseStatus   `json:"status"`
 	DurationMs  int64        `json:"durationMs"`
@@ -45,6 +45,7 @@ type SuiteReport struct {
 	NetAttempts     []NetAttempt `json:"netAttempts,omitempty"`
 	LeakedPIDs      []int        `json:"leakedPids,omitempty"`
 	AllowlistErrors []string     `json:"allowlistErrors,omitempty"`
+	PortMapSummary  string       `json:"portMapSummary,omitempty"`
 	Cases           []CaseResult `json:"cases"`
 }
 
@@ -93,6 +94,9 @@ func (r *SuiteReport) FormatMarkdown() string {
 		verdict, r.Passed, r.Failed, r.Skipped, r.DurationMs)
 	fmt.Fprintf(&b, "- **External Network Attempts:** %d\n", len(r.NetAttempts))
 	fmt.Fprintf(&b, "- **Leaked PIDs:** %d\n\n", len(r.LeakedPIDs))
+	if r.PortMapSummary != "" {
+		fmt.Fprintf(&b, "- **PortMap:** %s\n\n", r.PortMapSummary)
+	}
 
 	if len(r.AllowlistErrors) > 0 {
 		b.WriteString("## Allowlist Errors\n\n")
