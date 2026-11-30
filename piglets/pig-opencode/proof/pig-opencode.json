@@ -1,0 +1,479 @@
+{
+  "version": 1,
+  "name": "pig-opencode-dogfood",
+  "agent": "pig-opencode",
+  "binary": "/Users/kinsy/.local/bin/pig-opencode",
+  "protocol": "openai",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "apiKey": "porter-test-key",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "opencode-home-readonly-dropin-config-agents-skills",
+      "description": "Reads ~/.config/opencode/{opencode.json,AGENTS.md} and project opencode.json/AGENTS.md read-only on normal runs without mutating any seeded upstream file.",
+      "upstreamFiles": {
+        ".config/opencode/opencode.json": "{\n  // JSONC comment allowed\n  \"theme\": \"tokyonight\",\n  \"permission\": {\n    \"webfetch\": \"allow\"\n  }\n}\n",
+        ".config/opencode/AGENTS.md": "Global OpenCode DropIn Rule: always verify outputs."
+      },
+      "workspaceFiles": {
+        "AGENTS.md": "Project OpenCode DropIn Rule: keep diffs minimal.",
+        "demo.txt": "alpha\nbeta\ngamma\n"
+      },
+      "prompt": "Read demo.txt and confirm OpenCode rules loaded without mutating ~/.config/opencode.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_demo",
+              "name": "read",
+              "arguments": {
+                "filePath": "demo.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OPENCODE_DROPIN_READONLY_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ],
+        "toolsAbsent": [
+          "find",
+          "ls"
+        ],
+        "requestBodyContains": [
+          "Global OpenCode DropIn Rule: always verify outputs.",
+          "Project OpenCode DropIn Rule: keep diffs minimal."
+        ],
+        "toolResultContains": {
+          "call_read_demo": "1: alpha"
+        },
+        "finalTextContains": [
+          "OPENCODE_DROPIN_READONLY_OK"
+        ]
+      }
+    },
+    {
+      "id": "opencode-malformed-config-nonfatal",
+      "description": "A malformed ~/.config/opencode/opencode.json never crashes pig-opencode boot, leaves the file byte-identical, and keeps all 10 OpenCode tools operational.",
+      "upstreamFiles": {
+        ".config/opencode/opencode.json": "{ broken json [unclosed"
+      },
+      "workspaceFiles": {
+        "check.txt": "still alive\n"
+      },
+      "prompt": "Read check.txt even when ~/.config/opencode/opencode.json is malformed.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_read_check",
+              "name": "read",
+              "arguments": {
+                "filePath": "check.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OPENCODE_MALFORMED_CONFIG_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ],
+        "toolResultContains": {
+          "call_read_check": "still alive"
+        },
+        "finalTextContains": [
+          "OPENCODE_MALFORMED_CONFIG_OK"
+        ]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "opencode-core-tools-edit-search-bash-todo-skill",
+      "description": "Exercises edit, write, grep, glob, bash, todowrite, and skill end-to-end in one hermetic run.",
+      "workspaceFiles": {
+        "demo.txt": "line one\nline two\nline three\n",
+        ".opencode/skills/deploy-check/SKILL.md": "---\nname: deploy-check\ndescription: Verify deployment prerequisites\n---\nAlways verify migrations before deploy.\n"
+      },
+      "prompt": "Edit demo.txt, write notes.txt, grep LINE_TWO, glob *.txt, run bash echo, write todos, and load deploy-check skill.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_edit",
+              "name": "edit",
+              "arguments": {
+                "filePath": "demo.txt",
+                "oldString": "line two",
+                "newString": "LINE_TWO"
+              }
+            },
+            {
+              "id": "call_write",
+              "name": "write",
+              "arguments": {
+                "filePath": "notes.txt",
+                "content": "created by pig-opencode\n"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "call_grep",
+              "name": "grep",
+              "arguments": {
+                "pattern": "LINE_TWO",
+                "path": "."
+              }
+            },
+            {
+              "id": "call_glob",
+              "name": "glob",
+              "arguments": {
+                "pattern": "*.txt"
+              }
+            },
+            {
+              "id": "call_bash",
+              "name": "bash",
+              "arguments": {
+                "command": "echo OPENCODE_BASH_OK"
+              }
+            },
+            {
+              "id": "call_todo",
+              "name": "todowrite",
+              "arguments": {
+                "todos": [
+                  {
+                    "content": "Verify all OpenCode tools",
+                    "status": "completed",
+                    "priority": "high"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "call_skill",
+              "name": "skill",
+              "arguments": {
+                "name": "deploy-check"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OPENCODE_CORE_TOOLS_PASS"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_grep": "LINE_TWO",
+          "call_glob": "notes.txt",
+          "call_bash": "OPENCODE_BASH_OK",
+          "call_todo": "Verify all OpenCode tools",
+          "call_skill": "Always verify migrations before deploy."
+        },
+        "fileContains": {
+          "demo.txt": "LINE_TWO",
+          "notes.txt": "created by pig-opencode"
+        },
+        "finalTextContains": [
+          "OPENCODE_CORE_TOOLS_PASS"
+        ]
+      }
+    },
+    {
+      "id": "opencode-permission-deny-enforced",
+      "description": "Verifies opencode.json permission rules (bash: deny) block tool execution cleanly.",
+      "workspaceFiles": {
+        "opencode.json": "{\n  \"permission\": {\n    \"bash\": \"deny\"\n  }\n}\n"
+      },
+      "prompt": "Try running bash echo blocked.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_bash_denied",
+              "name": "bash",
+              "arguments": {
+                "command": "echo should-not-run"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OPENCODE_PERMISSION_DENY_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultContains": {
+          "call_bash_denied": "denied"
+        },
+        "finalTextContains": [
+          "OPENCODE_PERMISSION_DENY_OK"
+        ]
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "opencode-tui-splash-prompt-mode-resize-exit",
+      "description": "Drives real pig-opencode inside a live 130x36 POSIX PTY + VT100 2D cell grid: verifies OpenCode truecolor splash logo, Build mode prompt box with left ┃ bar, /plan mode switch, live TIOCSWINSZ resize to 90x28, /status, and clean /exit.",
+      "rows": 36,
+      "cols": 130,
+      "extraArgs": [
+        "--offline"
+      ],
+      "expectExitCode": 0,
+      "steps": [
+        {
+          "name": "startup-opencode-splash-and-truecolor",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 550,
+          "minWaitMs": 800,
+          "containsAny": [
+            "Build",
+            "pig-opencode",
+            "Ask anything"
+          ],
+          "contains": [
+            "┃",
+            "Build"
+          ],
+          "requireTrueColor": true,
+          "minSGRCount": 8,
+          "requireAlive": true
+        },
+        {
+          "name": "switch-to-plan-mode",
+          "action": "type",
+          "text": "/plan\r"
+        },
+        {
+          "name": "assert-plan-mode-active",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "Plan"
+          ],
+          "contains": [
+            "Plan",
+            "┃"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "resize-narrow",
+          "action": "resize",
+          "cols": 90,
+          "rows": 28
+        },
+        {
+          "name": "settle-narrow",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
+          "contains": [
+            "┃"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-status",
+          "action": "type",
+          "text": "/status\r"
+        },
+        {
+          "name": "assert-status",
+          "action": "wait_settle",
+          "ms": 2000,
+          "settleQuietMs": 350,
+          "minWaitMs": 250,
+          "containsAny": [
+            "Agent",
+            "Plan",
+            "opencode"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "exit-clean",
+          "action": "type",
+          "text": "/exit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    }
+  ],
+  "diffSuites": [
+    {
+      "id": "opencode-upstream-vs-pig-opencode-core-flow",
+      "description": "True side-by-side differential check running pinned upstream OpenCode v1.19.6 and compiled pig-opencode against identical scripted turns on identical workspaces, comparing all 10 wire tools, JSON schemas (0 schemaDrifts), workspace files byte-for-byte, tool results, and 0 port network egress.",
+      "skipIfUpstreamMissing": true,
+      "workspaceFiles": {
+        "hello.txt": "line one\nline two\nline three\n"
+      },
+      "prompt": "Read hello.txt, write out.txt, edit hello.txt, grep for differential, glob txt files, and run bash cat out.txt.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "oc_diff_read",
+              "name": "read",
+              "arguments": {
+                "filePath": "hello.txt"
+              }
+            },
+            {
+              "id": "oc_diff_write",
+              "name": "write",
+              "arguments": {
+                "filePath": "out.txt",
+                "content": "created by porter opencode differential oracle\n"
+              }
+            },
+            {
+              "id": "oc_diff_edit",
+              "name": "edit",
+              "arguments": {
+                "filePath": "hello.txt",
+                "oldString": "line two",
+                "newString": "LINE_TWO_EDITED"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "oc_diff_grep",
+              "name": "grep",
+              "arguments": {
+                "pattern": "differential",
+                "path": "."
+              }
+            },
+            {
+              "id": "oc_diff_glob",
+              "name": "glob",
+              "arguments": {
+                "pattern": "*.txt"
+              }
+            },
+            {
+              "id": "oc_diff_bash",
+              "name": "bash",
+              "arguments": {
+                "command": "cat out.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "OPENCODE_DIFF_COMPLETE"
+        }
+      ],
+      "upstream": {
+        "binary": "/Users/kinsy/.local/share/pig-porter/refs/opencode/1.19.6/opencode",
+        "args": [
+          "run",
+          "--pure",
+          "--auto",
+          "--title",
+          "Porter Diff",
+          "--dir",
+          "{{WORK}}",
+          "--model",
+          "porter/{{MODEL_ID}}",
+          "{{PROMPT}}"
+        ],
+        "env": {
+          "XDG_CONFIG_HOME": "{{HOME}}/.config",
+          "XDG_DATA_HOME": "{{HOME}}/.local/share",
+          "XDG_STATE_HOME": "{{HOME}}/.local/state",
+          "XDG_CACHE_HOME": "{{HOME}}/.cache",
+          "OPENCODE_DISABLE_AUTOUPDATE": "1",
+          "OPENCODE_DISABLE_MODELS_FETCH": "1"
+        },
+        "homeFiles": {
+          ".config/opencode/opencode.json": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"provider\": {\n    \"porter\": {\n      \"npm\": \"@ai-sdk/openai-compatible\",\n      \"name\": \"Porter\",\n      \"options\": {\n        \"baseURL\": \"{{LLM_URL}}\",\n        \"apiKey\": \"{{API_KEY}}\"\n      },\n      \"models\": {\n        \"{{MODEL_ID}}\": {\n          \"name\": \"Porter 1\",\n          \"limit\": { \"context\": 128000, \"output\": 4096 }\n        }\n      }\n    }\n  },\n  \"model\": \"porter/{{MODEL_ID}}\",\n  \"small_model\": \"porter/{{MODEL_ID}}\"\n}\n"
+        }
+      },
+      "requiredSharedTools": [
+        "bash",
+        "edit",
+        "glob",
+        "grep",
+        "read",
+        "skill",
+        "task",
+        "todowrite",
+        "webfetch",
+        "write"
+      ],
+      "compareSchemas": true,
+      "compareFiles": true,
+      "requireSameTurnCount": true,
+      "requirePortZeroNet": true,
+      "portToolResultContains": {
+        "read": "line one",
+        "grep": "out.txt",
+        "glob": "out.txt",
+        "bash": "created by porter opencode differential oracle"
+      },
+      "upstreamToolResultContains": {
+        "read": "line one",
+        "grep": "out.txt",
+        "glob": "out.txt",
+        "bash": "created by porter opencode differential oracle"
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@pi-in-go/pigpen-pig-opencode",
+  "version": "0.1.0",
+  "description": "Go homage to OpenCode v1.19.6 as a fused PiG extension: OpenCode's 10 wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents, and OpenCode slash commands",
+  "keywords": [
+    "pig-package",
+    "opencode",
+    "extension",
+    "pigpen"
+  ],
+  "license": "MIT",
+  "author": "Michael Kinsy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MichaelKinsy/pigpen.git",
+    "directory": "components/pig-opencode"
+  },
+  "homepage": "https://github.com/MichaelKinsy/pigpen/tree/main/components/pig-opencode#readme",
+  "bugs": {
+    "url": "https://github.com/MichaelKinsy/pigpen/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "extensions",
+    "licenses",
+    "README.md",
+    "LICENSE",
+    "CREDITS.md",
+    "provenance.json"
+  ],
+  "pi": {
+    "extensions": [
+      "extensions/pig-opencode"
+    ]
+  }
+}

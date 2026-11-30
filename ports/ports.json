@@ -683,6 +683,23 @@
       "lane": "pi-opencode-free",
       "status": "porting",
       "credit": "Go port of pi-opencode-free 0.2.0, https://github.com/pedrostarkealexis/pi-opencode-free, by Pedro Alexis (GPL-3.0-or-later), at commit 0f4c16bade33106847ae4abd8d2be2d1b0058e36."
+    },
+    {
+      "id": "pig-opencode",
+      "name": "pig-opencode",
+      "kind": "port",
+      "summary": "An unofficial Go homage to Anomaly's OpenCode v1.19.6 on PiG: OpenCode's exact 10 wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents, slash commands, and native D91 OpenCode TUI as a single fused Go binary.",
+      "upstream": {
+        "name": "opencode",
+        "url": "https://github.com/anomalyco/opencode",
+        "commit": "f4e363c8295fa90a03dddc451882fffe8fbce357",
+        "license": "MIT",
+        "author": "Anomaly"
+      },
+      "targetPackage": "components/pig-opencode",
+      "lane": "pig-opencode",
+      "status": "review",
+      "credit": "Go homage to OpenCode v1.19.6, https://github.com/anomalyco/opencode, by Anomaly (MIT), at commit f4e363c8295fa90a03dddc451882fffe8fbce357."
     }
   ]
 }
