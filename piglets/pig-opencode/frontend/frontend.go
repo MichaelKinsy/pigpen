@@ -379,6 +379,15 @@ func (s *session) HandleInput(data string) bool {
 		s.mu.Unlock()
 		return true
 	}
+	// 4b. Ctrl+T: cycle thinking/reasoning variant (handled natively so it never
+	// conflicts with PiG's built-in ctrl+t binding).
+	if data == "\x14" || data == "\x1b[116;5u" {
+		s.mu.Unlock()
+		if s.env.Send != nil {
+			s.env.Send("/thinking")
+		}
+		return true
+	}
 
 	// 5. Ctrl+X: start leader chord.
 	if data == "\x18" || data == "\x1b[120;5u" {
@@ -386,7 +395,6 @@ func (s *session) HandleInput(data string) bool {
 		s.mu.Unlock()
 		return true
 	}
-
 	// 6. Ctrl+B: background active tool when working, otherwise toggle sidebar visibility.
 	if data == "\x02" || data == "\x1b[98;5u" {
 		if _, working := s.findWorkingLocked(); working {
@@ -748,13 +756,10 @@ func (s *session) Apply(frame fe.Frame) error {
 		s.theme = ResolveTheme(st.theme)
 	}
 
-	// Sync spinner ticker with Working node presence.
-	if w, ok := s.findWorkingLocked(); ok {
-		interval := w.Interval
-		if interval < 80*time.Millisecond {
-			interval = 100 * time.Millisecond
-		}
-		s.startSpinnerLocked(interval)
+	// Sync Knight Rider sliding-bar spinner ticker with Working node presence
+	// (matching OpenCode v2.4.3 prompt/index.tsx interval={40}ms).
+	if _, ok := s.findWorkingLocked(); ok {
+		s.startSpinnerLocked(40 * time.Millisecond)
 	} else {
 		s.stopSpinnerLocked()
 	}

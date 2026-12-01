@@ -950,3 +950,89 @@ func TestNewLeaderChordsCtrlOAndF2(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeSessionBannerSuppressionTabBarAndKnightRiderSpinner(t *testing.T) {
+	var sent []string
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 100,
+		Getenv:  func(string) string { return "" },
+		Send:    func(text string) { sent = append(sent, text) },
+	})
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	sess := s.(*session)
+	sess.cols = 100
+	sess.rows = 30
+
+	// 1. Apply PiG startup banner + hid-tools toast before any conversation: must STAY on splash!
+	err = s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "header", Index: 0, Node: fe.Lines{Lines: []string{"PIG-OPENCODE", "Unofficial OpenCode v2.4.3 homage, forged in Go on PiG"}}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "toast-hid", Index: 1, Node: fe.Toast{Text: "Piglet pig-opencode hid 4 tools from the registry:\n- built-in tools: bash, powershell, find, ls"}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{
+				SessionName:  "Greeting",
+				Model:        "gpt-6.1-sol",
+				Provider:     "github-copilot",
+				ContextUsage: fe.ContextUsage{Tokens: 5700, Percent: 3},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Apply splash failed: %v", err)
+	}
+	splashPlain := stripANSI(strings.Join(sess.prevLines, "\n"))
+	if strings.Contains(splashPlain, "hid 4 tools from the registry") {
+		t.Fatalf("expected PiG tool-strip startup toast suppressed on splash, got:\n%s", splashPlain)
+	}
+	if !strings.Contains(splashPlain, "█▀▀█") {
+		t.Fatalf("expected splash logo to stay active when only startup noise exists")
+	}
+
+	// 2. Add a real user message + active Working node (streaming): verify clean session view,
+	// top tab bar ("Greeting"), NO startup banner dump, padded user bubble, and 8-cell Knight Rider
+	// sliding bar spinner (`■` / `⬝`) on the LEFT with `esc interrupt` and `5.7k (3%)` on the RIGHT.
+	err = s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "u1", Index: 2, Node: fe.MarkdownText{Role: fe.RoleUser, Text: "hi"}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "working", Index: 2, Node: fe.Working{Kind: fe.WorkingAgent, Message: "Working"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Apply session failed: %v", err)
+	}
+	sessionPlain := stripANSI(strings.Join(sess.prevLines, "\n"))
+	for _, forbidden := range []string{"PIG-OPENCODE", "forged in Go on PiG", "hid 4 tools from the registry"} {
+		if strings.Contains(sessionPlain, forbidden) {
+			t.Fatalf("expected startup noise %q suppressed in session view, got:\n%s", forbidden, sessionPlain)
+		}
+	}
+	if !strings.Contains(stripANSI(sess.prevLines[0]), "Greeting") || !strings.Contains(stripANSI(sess.prevLines[0]), "+") {
+		t.Fatalf("expected top session tab bar on row 0 with 'Greeting' and '+', got %q", stripANSI(sess.prevLines[0]))
+	}
+	lastRow := stripANSI(sess.prevLines[len(sess.prevLines)-1])
+	if (!strings.Contains(lastRow, "■") && !strings.Contains(lastRow, "⬝")) || !strings.Contains(lastRow, "esc interrupt") {
+		t.Fatalf("expected Knight Rider sliding-bar spinner + 'esc interrupt' on left of bottom row, got %q", lastRow)
+	}
+	if !strings.Contains(lastRow, "5.7k (3%)") || !strings.Contains(lastRow, "ctrl+p commands") {
+		t.Fatalf("expected '5.7k (3%%)  ctrl+p commands' on right of bottom row, got %q", lastRow)
+	}
+	// Verify spinner sits to the LEFT of "esc interrupt" and "5.7k (3%)" sits to the RIGHT.
+	escIdx := strings.Index(lastRow, "esc interrupt")
+	tokIdx := strings.Index(lastRow, "5.7k (3%)")
+	if escIdx < 0 || tokIdx < 0 || escIdx >= tokIdx {
+		t.Fatalf("expected sliding-bar spinner + esc interrupt on left and token%% on right, got %q", lastRow)
+	}
+
+	// 3. Verify native Ctrl+T dispatches /thinking without extension shortcut conflict.
+	if !s.HandleInput("\x14") {
+		t.Fatalf("expected Ctrl+T to be handled natively")
+	}
+	if len(sent) != 1 || sent[0] != "/thinking" {
+		t.Fatalf("expected Ctrl+T to send /thinking, got %v", sent)
+	}
+}

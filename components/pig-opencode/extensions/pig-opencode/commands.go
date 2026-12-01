@@ -67,18 +67,13 @@ var OpenCodeThemes = []string{
 var thinkingLevels = []string{"off", "minimal", "low", "medium", "high"}
 
 func (s *runtimeState) registerShortcuts(ext *sdk.Extension) {
+	// Note: ctrl+p (command palette) and ctrl+t (thinking cycle) are handled
+	// natively in the D91 frontend (piglets/pig-opencode/frontend/frontend.go)
+	// to avoid conflicting with PiG's built-in app.session.togglePath / ctrl+t bindings.
 	ext.Shortcut("shift+tab", "Cycle OpenCode primary agent (Build/Plan)", func(ctx sdk.Context) error {
 		next := s.cycleAgent(ctx)
 		ctx.Notify(fmt.Sprintf("Switched agent to %s", next), "info")
 		return nil
-	})
-
-	ext.Shortcut("ctrl+t", "Cycle thinking/reasoning variant", func(ctx sdk.Context) error {
-		return s.cmdThinking(ctx, "")
-	})
-
-	ext.Shortcut("ctrl+p", "Open OpenCode command palette", func(ctx sdk.Context) error {
-		return s.openCommandPalette(ctx)
 	})
 
 	ext.Shortcut("f2", "Cycle recent OpenCode models", func(ctx sdk.Context) error {

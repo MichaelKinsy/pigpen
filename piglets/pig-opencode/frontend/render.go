@@ -43,8 +43,82 @@ const (
 	pigBrandTag    = "PiG · pig-opencode (unofficial OpenCode v2.4.3 homage)"
 )
 
+// knightRiderWidth is OpenCode v2.4.3's 8-cell sliding-block spinner width
+// (packages/tui/src/ui/spinner.ts createFrames default width=8, style="blocks").
+const knightRiderWidth = 8
+
 var blockSpinnerFrames = []string{"▖", "▘", "▝", "▗"}
 
+// renderKnightRiderSpinner renders OpenCode v2.4.3's exact 8-cell bidirectional
+// sliding-block progress bar (`■` active trail fading via accent -> bg, `⬝` inactive).
+func renderKnightRiderSpinner(frameIdx int, accent, bg string) string {
+	const (
+		width       = knightRiderWidth
+		trailLength = 6
+		holdStart   = 12
+		holdEnd     = 6
+	)
+	totalFrames := width + holdEnd + (width - 1) + holdStart
+	f := frameIdx % totalFrames
+	if f < 0 {
+		f += totalFrames
+	}
+
+	var activePos int
+	var isHolding bool
+	var holdProg int
+	var movingFwd bool
+
+	forwardFrames := width
+	backwardFrames := width - 1
+	switch {
+	case f < forwardFrames:
+		activePos = f
+		movingFwd = true
+	case f < forwardFrames+holdEnd:
+		activePos = width - 1
+		isHolding = true
+		holdProg = f - forwardFrames
+		movingFwd = true
+	case f < forwardFrames+holdEnd+backwardFrames:
+		backIdx := f - forwardFrames - holdEnd
+		activePos = width - 2 - backIdx
+		movingFwd = false
+	default:
+		activePos = 0
+		isHolding = true
+		holdProg = f - forwardFrames - holdEnd - backwardFrames
+		movingFwd = false
+	}
+
+	trailAlphas := [trailLength]float64{1.0, 0.88, 0.65, 0.45, 0.30, 0.18}
+	inactiveColor := tint(bg, accent, 0.28)
+
+	var b strings.Builder
+	for c := range width {
+		var dist int
+		if movingFwd {
+			dist = activePos - c
+		} else {
+			dist = c - activePos
+		}
+		idx := -1
+		if isHolding {
+			if dist >= 0 {
+				idx = dist + holdProg
+			}
+		} else if dist >= 0 && dist < trailLength {
+			idx = dist
+		}
+		if idx >= 0 && idx < trailLength {
+			col := tint(bg, accent, trailAlphas[idx])
+			b.WriteString(fgHex(col) + "■" + ansiReset)
+		} else {
+			b.WriteString(fgHex(inactiveColor) + "⬝" + ansiReset)
+		}
+	}
+	return b.String()
+}
 type opencodeStatus struct {
 	agent    string // "Build", "Plan", or "Shell"
 	theme    string
@@ -243,16 +317,53 @@ func (s *session) findFormCardLocked() (fe.FormCard, bool) {
 	return fe.FormCard{}, false
 }
 
-func (s *session) hasConversationLocked() bool {
-	for _, n := range s.mainNodes {
-		switch n.node.(type) {
-		case fe.MarkdownText, fe.Thinking, fe.ToolCard, fe.AssistantTurn, fe.Toast, fe.FormCard:
-			return true
-		}
+func (s *session) isPiGStartupNoiseToast(toast fe.Toast) bool {
+	text := strings.TrimSpace(toast.Text)
+	if text == "" && len(toast.Lines) > 0 {
+		text = strings.TrimSpace(stripANSI(strings.Join(toast.Lines, "\n")))
+	}
+	if strings.HasPrefix(text, "Piglet pig-opencode hid ") && strings.Contains(text, "from the registry") {
+		return true
 	}
 	return false
 }
 
+func (s *session) isPiGStartupBannerLines(lines []string) bool {
+	joined := stripANSI(strings.Join(lines, "\n"))
+	if strings.Contains(joined, "PIG-OPENCODE") ||
+		strings.Contains(joined, "Unofficial OpenCode v2.4.3 homage, forged in Go on PiG") ||
+		strings.Contains(joined, "escape interrupt · ctrl+c/ctrl+d") {
+		return true
+	}
+	// PiG emits startup resource inventory blocks as standalone fe.Lines nodes
+	// starting with [Context], [Skills], [Prompts], [Extensions], [Themes], or [Extension issues].
+	for _, raw := range lines {
+		t := strings.TrimSpace(stripANSI(raw))
+		if t == "" {
+			continue
+		}
+		switch t {
+		case "[Context]", "[Skills]", "[Prompts]", "[Extensions]", "[Themes]", "[Extension issues]":
+			return true
+		}
+		break
+	}
+	return false
+}
+
+func (s *session) hasConversationLocked() bool {
+	for _, n := range s.mainNodes {
+		switch node := n.node.(type) {
+		case fe.MarkdownText, fe.Thinking, fe.ToolCard, fe.AssistantTurn, fe.FormCard:
+			return true
+		case fe.Toast:
+			if !s.isPiGStartupNoiseToast(node) {
+				return true
+			}
+		}
+	}
+	return false
+}
 func (s *session) composeFrameLocked(cols, rows int) []string {
 	st := s.parseStatusesLocked()
 	footer, hasFooter := s.findFooterLocked()
@@ -503,45 +614,85 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 		mainCols = cols - sidebarWidth - 1
 	}
 
+	// Horizontal outer margins matching OpenCode v2.4.3 routes/session/index.tsx (paddingLeft/Right=2, or 1 if <44).
+	hMargin := 2
+	if mainCols < 44 {
+		hMargin = 1
+	}
+	contentCols := mainCols - hMargin*2
+	if contentCols < 12 {
+		hMargin = 0
+		contentCols = mainCols
+	}
+	mPad := strings.Repeat(" ", hMargin)
+
+	// Top session tab bar (matching OpenCode v2.4.3 session-tabs.tsx).
+	tabBar := s.renderSessionTabBarLocked(mainCols, footer, hasFooter)
+
 	var transcriptLines []string
 	for _, tn := range s.mainNodes {
 		switch node := tn.node.(type) {
 		case fe.MarkdownText:
-			transcriptLines = append(transcriptLines, s.renderMarkdownNodeLocked(node, mainCols, st, footer, hasFooter)...)
+			for _, l := range s.renderMarkdownNodeLocked(node, contentCols, st, footer, hasFooter) {
+				transcriptLines = append(transcriptLines, mPad+l)
+			}
 			transcriptLines = append(transcriptLines, "")
 		case fe.Thinking:
-			transcriptLines = append(transcriptLines, s.renderThinkingNodeLocked(node, mainCols)...)
+			for _, l := range s.renderThinkingNodeLocked(node, contentCols) {
+				transcriptLines = append(transcriptLines, mPad+l)
+			}
 			transcriptLines = append(transcriptLines, "")
 		case fe.AssistantTurn:
-			transcriptLines = append(transcriptLines, s.renderAssistantTurnLocked(node, mainCols, st, footer, hasFooter)...)
+			for _, l := range s.renderAssistantTurnLocked(node, contentCols, st, footer, hasFooter) {
+				transcriptLines = append(transcriptLines, mPad+l)
+			}
 			transcriptLines = append(transcriptLines, "")
 		case fe.Toast:
-			transcriptLines = append(transcriptLines, s.renderToastLocked(node, mainCols)...)
+			if s.isPiGStartupNoiseToast(node) {
+				continue
+			}
+			for _, l := range s.renderToastLocked(node, contentCols) {
+				transcriptLines = append(transcriptLines, mPad+l)
+			}
 			transcriptLines = append(transcriptLines, "")
 		case fe.FormCard:
-			transcriptLines = append(transcriptLines, s.renderFormCardLocked(node, mainCols)...)
+			for _, l := range s.renderFormCardLocked(node, contentCols) {
+				transcriptLines = append(transcriptLines, mPad+l)
+			}
 			transcriptLines = append(transcriptLines, "")
 		case fe.ToolCard:
-			transcriptLines = append(transcriptLines, s.renderToolCardLocked(node, mainCols)...)
+			for _, l := range s.renderToolCardLocked(node, contentCols) {
+				transcriptLines = append(transcriptLines, mPad+l)
+			}
 		case fe.Lines:
+			// Suppress PiG's stock startup banner / extension-issues dump in RegionMain
+			// so OpenCode's clean session view starts directly with the user's message.
+			if tn.id == "header" || tn.id == "banner" || s.isPiGStartupBannerLines(node.Lines) {
+				continue
+			}
 			for _, l := range node.Lines {
 				if strings.TrimSpace(stripANSI(l)) == "" {
 					continue
 				}
-				transcriptLines = append(transcriptLines, clipANSI(l, mainCols))
+				transcriptLines = append(transcriptLines, mPad+clipANSI(l, contentCols))
 			}
 		}
 	}
 
-	// Bottom-docked prompt box.
-	promptLines := s.renderPromptBoxLocked(mainCols, st, footer, hasFooter)
-
-	// Pin promptLines to the bottom of the fullscreen viewport; show tail of transcript above.
-	viewRows := rows
-	if viewRows < len(promptLines)+1 {
-		viewRows = len(promptLines) + 1
+	// Bottom-docked prompt box (inset by hMargin on left/right, matching OpenCode session layout).
+	rawPromptLines := s.renderPromptBoxLocked(contentCols, st, footer, hasFooter)
+	promptLines := make([]string, len(rawPromptLines))
+	for i, pl := range rawPromptLines {
+		promptLines[i] = mPad + pl
 	}
-	transcriptBudget := viewRows - len(promptLines)
+
+	// Layout: [tabBar (1 row)] + [blank (1 row)] + [transcript] + [promptLines]
+	headerRows := 2 // tab bar + 1-row top breathing room
+	viewRows := rows
+	if viewRows < headerRows+len(promptLines)+1 {
+		viewRows = headerRows + len(promptLines) + 1
+	}
+	transcriptBudget := viewRows - headerRows - len(promptLines)
 	if transcriptBudget < 0 {
 		transcriptBudget = 0
 	}
@@ -551,8 +702,9 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	}
 
 	mainLines := make([]string, 0, viewRows)
+	mainLines = append(mainLines, tabBar, "")
 	mainLines = append(mainLines, visibleTranscript...)
-	for len(mainLines) < transcriptBudget {
+	for len(mainLines) < headerRows+transcriptBudget {
 		mainLines = append(mainLines, "")
 	}
 	promptStartRow := len(mainLines)
@@ -561,17 +713,22 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	// Composite autocomplete popup flush ABOVE the prompt box, overlaying the
 	// bottom rows of the transcript viewport rather than shifting the prompt.
 	if below, ok := s.findDockBelowLocked(); ok {
-		ac := s.renderAutocompleteLocked(below, mainCols)
+		ac := s.renderAutocompleteLocked(below, contentCols)
 		if len(ac) > 0 {
 			startRow := promptStartRow - len(ac)
-			if startRow < 0 {
-				ac = ac[-startRow:]
-				startRow = 0
+			if startRow < headerRows {
+				trim := headerRows - startRow
+				if trim < len(ac) {
+					ac = ac[trim:]
+					startRow = headerRows
+				} else {
+					ac = nil
+				}
 			}
 			for i, al := range ac {
 				r := startRow + i
-				if r >= 0 && r < promptStartRow && r < len(mainLines) {
-					mainLines[r] = al
+				if r >= headerRows && r < promptStartRow && r < len(mainLines) {
+					mainLines[r] = mPad + al
 				}
 			}
 		}
@@ -602,6 +759,39 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	return merged
 }
 
+// renderSessionTabBarLocked draws OpenCode v2.4.3's compact top session tab strip
+// (`⋮ Session Title   +` on BackgroundPanel).
+func (s *session) renderSessionTabBarLocked(width int, footer fe.Footer, hasFooter bool) string {
+	title := "New session"
+	if hasFooter && strings.TrimSpace(footer.SessionName) != "" {
+		title = strings.TrimSpace(footer.SessionName)
+	}
+	if len([]rune(title)) > 28 {
+		title = string([]rune(title)[:27]) + "…"
+	}
+	tabBg := s.theme.BackgroundPanel
+	barBg := s.theme.Background
+	indicator := "⋮"
+	indColor := s.theme.TextMuted
+	if _, working := s.findWorkingLocked(); working {
+		indicator = blockSpinnerFrames[s.spinFrame%len(blockSpinnerFrames)]
+		indColor = s.theme.Secondary
+	}
+	tabText := " " + fgHex(indColor) + bgHex(tabBg) + indicator + " " + fgHex(s.theme.Text) + title + ansiReset
+	tabW := visibleWidth(tabText) + 4
+	if tabW < 20 {
+		tabW = 20
+	}
+	if tabW > width-4 {
+		tabW = width - 4
+	}
+	if tabW < 4 {
+		return padRightBg("", barBg, width)
+	}
+	tab := padRightBg(tabText, tabBg, tabW)
+	plus := fgHex(s.theme.TextMuted) + bgHex(barBg) + " + " + ansiReset
+	return clipANSI(tab+plus, width)
+}
 // renderPromptBoxLocked draws OpenCode v2.4.3's prompt box:
 // - Top padding row inside tinted BackgroundElement box
 // - Left vertical accent bar `┃` in agent accent color
@@ -685,15 +875,12 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 	lip := fgHex(accent) + pageBg + "╹" + ansiReset + fgHex(bg) + pageBg + strings.Repeat("▀", width-1) + ansiReset
 	lines = append(lines, lip)
 
-	// 6. Below-prompt hint row.
+	// 6. Below-prompt hint row (matching OpenCode v2.4.3 prompt/index.tsx:1963-2047).
 	var leftHint, rightHint string
-	if w, working := s.findWorkingLocked(); working {
-		frame := blockSpinnerFrames[s.spinFrame%len(blockSpinnerFrames)]
-		msg := strings.TrimSpace(stripANSI(w.Message))
-		if msg == "" {
-			msg = "Working"
-		}
-		leftHint = styleFg(accent, frame) + " " + styleFg(s.theme.Text, msg) + "  " + styleFg(s.theme.TextMuted, "esc interrupt")
+	_, working := s.findWorkingLocked()
+	if working {
+		barSpinner := renderKnightRiderSpinner(s.spinFrame, accent, s.theme.Background)
+		leftHint = " " + barSpinner + "  " + styleFg(s.theme.Text, "esc") + " " + styleFg(s.theme.TextMuted, "interrupt")
 	} else if hasFooter && footer.Cwd != "" {
 		cwd := footer.Cwd
 		if footer.GitBranch != "" {
@@ -703,9 +890,15 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 	}
 
 	if hasFooter && footer.ContextUsage.Tokens > 0 {
-		costStr := fmt.Sprintf("$%.2f", footer.UsageTotals.Cost)
 		tokStr := formatTokens(footer.ContextUsage.Tokens)
-		rightHint = styleFg(s.theme.TextMuted, fmt.Sprintf("%s · %s  ctrl+p commands", tokStr, costStr))
+		var ctxMeta string
+		if footer.ContextUsage.Percent > 0 {
+			ctxMeta = fmt.Sprintf("%s (%.0f%%)", tokStr, footer.ContextUsage.Percent)
+		} else {
+			ctxMeta = tokStr
+		}
+		rightHint = styleFg(s.theme.TextMuted, ctxMeta) + "  " +
+			styleFg(s.theme.Text, "ctrl+p") + " " + styleFg(s.theme.TextMuted, "commands")
 	} else {
 		rightHint = styleFg(s.theme.Text, "shift+tab") + " " + styleFg(s.theme.TextMuted, "agents") + "  " +
 			styleFg(s.theme.Text, "ctrl+p") + " " + styleFg(s.theme.TextMuted, "commands")
@@ -717,7 +910,7 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 		leftBudget = 0
 	}
 	if visibleWidth(leftHint) > leftBudget {
-		if _, working := s.findWorkingLocked(); !working && hasFooter && footer.Cwd != "" {
+		if !working && hasFooter && footer.Cwd != "" {
 			cwd := footer.Cwd
 			if footer.GitBranch != "" {
 				cwd += ":" + footer.GitBranch
@@ -967,17 +1160,33 @@ func findSelectList(node *fe.ViewNode) *fe.ViewNode {
 func (s *session) renderMarkdownNodeLocked(node fe.MarkdownText, width int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
 	accent := s.agentColorLocked(st.agent)
 	if node.Role == fe.RoleUser {
+		// Match OpenCode v2.4.3 UserMessage (routes/session/index.tsx:2564-2612):
+		// left ┃ accent bar, BackgroundPanel fill, paddingTop=1, paddingBottom=1, paddingLeft/Right=2.
 		bg := s.theme.BackgroundPanel
-		innerW := width - 2
+		hPad := 2
+		if width < 44 {
+			hPad = 1
+		}
+		innerW := width - 1 - hPad*2
 		if innerW < 4 {
-			innerW = 4
+			hPad = 1
+			innerW = width - 3
+			if innerW < 4 {
+				innerW = 4
+			}
 		}
+		sidePad := strings.Repeat(" ", hPad)
 		wrapped := wrapPlain(node.Text, innerW)
-		out := make([]string, 0, len(wrapped))
+		out := make([]string, 0, len(wrapped)+2)
 		bar := fgHex(accent) + bgHex(bg) + "┃" + ansiReset
-		for _, wl := range wrapped {
-			out = append(out, bar+bgHex(bg)+" "+fgHex(s.theme.Text)+wl+ansiReset+padRightBg("", bg, innerW-visibleWidth(wl)))
+		padRow := func(content string) string {
+			return bar + bgHex(bg) + sidePad + ansiReset + padRightBg(content, bg, innerW) + bgHex(bg) + sidePad + ansiReset
 		}
+		out = append(out, padRow(""))
+		for _, wl := range wrapped {
+			out = append(out, padRow(fgHex(s.theme.Text)+bgHex(bg)+wl+ansiReset))
+		}
+		out = append(out, padRow(""))
 		return out
 	}
 
@@ -997,7 +1206,6 @@ func (s *session) renderMarkdownNodeLocked(node fe.MarkdownText, width int, st o
 	}
 	return out
 }
-
 func (s *session) renderThinkingNodeLocked(node fe.Thinking, width int) []string {
 	if node.Hidden || strings.TrimSpace(node.Text) == "" {
 		label := "Thought"
@@ -1036,10 +1244,7 @@ func (s *session) renderAssistantTurnLocked(turn fe.AssistantTurn, width int, st
 		}
 		out = append(out, clipANSI(styleFg(s.theme.Error, stripANSI(errLine)), width))
 	}
-	if turn.Streaming {
-		frame := blockSpinnerFrames[s.spinFrame%len(blockSpinnerFrames)]
-		out = append(out, styleFg(accent, frame)+" "+styleFg(s.theme.TextMuted, "streaming…"))
-	} else {
+	if !turn.Streaming {
 		model := ""
 		if hasFooter && footer.Model != "" {
 			model = " · " + footer.Model
