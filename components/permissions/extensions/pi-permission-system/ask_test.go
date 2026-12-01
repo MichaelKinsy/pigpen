@@ -74,9 +74,9 @@ func TestSessionGrants(t *testing.T) {
 	p := policyOf(t, `{"permission":{"path":"allow","external_directory_write":"ask","read":"allow","write":"allow"}}`)
 	cwd := t.TempDir()
 	outside := filepath.Join(cwd, "..", "outside.txt")
-	v := p.DecideIn("write", map[string]any{"path": outside}, nil, cwd)
+	v := p.DecideIn("write", map[string]any{"path": outside}, nil, cwd, true)
 	eq(t, v.Ask != nil, true, "asks first")
-	eq(t, p.DecideIn("write", map[string]any{"path": outside}, v.Ask.sessionGrants(), cwd), Verdict{}, "the typed-path grant answers it")
+	eq(t, p.DecideIn("write", map[string]any{"path": outside}, v.Ask.sessionGrants(), cwd, true), Verdict{}, "the typed-path grant answers it")
 }
 
 func TestPathTokens(t *testing.T) {
@@ -108,6 +108,6 @@ func TestBashExternalGate(t *testing.T) {
 	eq(t, p.bashExternalGate("mystery "+outside, cwd, u.Ask.sessionGrants()), Verdict{}, "the session grant answers it")
 	// A deny on the write member denies the writing command.
 	d := policyOf(t, `{"permission":{"path":"allow","external_directory_write":{"*":{"action":"deny","reason":"no writes"}},"bash":"allow"}}`)
-	dv := d.DecideIn("bash", map[string]any{"command": "touch " + outside}, nil, cwd)
+	dv := d.DecideIn("bash", map[string]any{"command": "touch " + outside}, nil, cwd, true)
 	eq(t, dv.Block && strings.Contains(dv.Reason, "Denied by policy: 'external_directory_write'"), true, "external deny")
 }

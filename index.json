@@ -295,6 +295,34 @@
       ]
     },
     {
+      "id": "kagent",
+      "kind": "piglet",
+      "name": "kagent",
+      "description": "PiG for the kagent harness: registers the MCP servers a kagent Agent binds, holds the approval gate for tools that need approval, and offers ask_user. Inert until KAGENT_PIG_POLICY names a policy file.",
+      "maintainer": "MichaelKinsy",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/MichaelKinsy/pigpen",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
+        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/kagent"
+      },
+      "manifestSha256": "b27aee75ad2535e4044fb42d7b8d9e8003aa9310a8f85278944c143516bfc566",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
+        "Inert unless KAGENT_PIG_POLICY names a policy file; with a policy it registers the MCP servers, holds the approval gate and offers ask_user, and an unusable policy stops PiG from starting.",
+        "The extension is Go and fuses into the Piglet Binary; it is built against PiG v0.7.0 and uses no dependency beyond the PiG SDK.",
+        "The manifest lists linux/amd64 and linux/arm64 for the kagent harness image; both have been built and run on a Kind cluster, linux/arm64 on one Apple Silicon host only, so it is not a support claim.",
+        "Verified only against a hermetic mock model and a local MCP server; no real model provider was used."
+      ]
+    },
+    {
       "id": "oh-my-hermes-pig",
       "kind": "piglet",
       "name": "oh-my-hermes-pig",
@@ -318,6 +346,36 @@
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
         "An unofficial Go homage to rlaope/oh-my-hermes (v5.0.1) layered cleanly onto pig-hermes via extends: local:../pig-hermes/piglet.yaml. Not affiliated with oh-my-hermes contributors or Nous Research.",
         "Inherits all 18 Hermes tools, 13 Hermes slash commands, and pig-mcp-adapter from pig-hermes, and adds OMH orchestration tools (omh_delegate_route, omh_dag, omh_team, omh_loop, omh_todo, omh_completion, omh_run_summary, omh_remember, omh_roles), category model routing, OMH memory provider, and /dag /bots /omh-model /omh-hud slash commands."
+      ]
+    },
+    {
+      "id": "pig-autolith",
+      "kind": "piglet",
+      "name": "pig-autolith",
+      "description": "PiG with autolith-bridge, a Common Lisp extension that runs Autolith jobs and sessions from PiG: the autolith_job and autolith_session tools and the /autolith command. Needs SBCL, an installed Autolith and a model login.",
+      "maintainer": "MichaelKinsy",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "lisp",
+        "go"
+      ],
+      "repository": "https://github.com/MichaelKinsy/pigpen",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
+        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-autolith"
+      },
+      "manifestSha256": "ea630f4d1b0ad4e0d1e8b9eb5d0a793fc69d3cad099a76db39bb7720869f482c",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
+        "Needs PiG 0.8.0 or later to run as a Binary (Common Lisp extensions first ship in 0.7.0, but 0.7.0 has a known issue: it builds a Binary with a Lisp member without embedding the Lisp cell, and that Binary stops at startup). Running the Piglet from source works on 0.7.0. Pigpen builds it with the PiG 0.8.0 release candidate until the release is tagged, then with the tag.",
+        "Not bundled: Autolith (https://autolith.rocks, by Lambda Symbolics, ISC; supports 0.67.47 through 0.67.66 and legacy 0.67.24 through 0.67.46) must be installed and on PATH (nix run github:lambda-symbolics/autolith), SBCL 2.6.9 is needed to build the Lisp image (pig setup shows what is missing; PIG_SBCL names another executable; a Binary built by PiG 0.8.0 carries the image), and Autolith needs its own model login.",
+        "The extension is Lisp and runs in an SBCL image that PiG embeds in the Binary (0.8.0) or builds at first load when run from source. An empty Go factory (fuse-anchor, no tools or hooks) is the one fused member, because PiG refuses a Binary build with nothing to fuse. The Binary is a static build (CGO_ENABLED=0 by default) that ships only the Go and Lisp extension runtimes. Measured on linux/amd64: Binary 112,193,696 bytes, Lisp image 48,207,344 bytes, Binary first start 0.26 s, source first load 16.9 s (see the README).",
+        "Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied.",
+        "The manifest lists two build targets, linux/amd64 and darwin/arm64, the platforms where the release workflow installs a native SBCL 2.6.9 (a pinned official binary on linux/amd64; built from pinned official source on darwin/arm64). linux/arm64, darwin/amd64 and windows/amd64 are not built by a release and not claimed."
       ]
     },
     {
@@ -561,9 +619,9 @@
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
         "Needs a PiG with Piglet frontend members (D91) and the component kit (D103), which first ship in PiG 0.5.0. Pigpen builds it on PiG 0.5.3, and the member requires SDK v0.5.3. PiG 0.4.1 rejects slots.frontend.",
         "The frontend member draws only when PiG runs directly in a Tern pane (TERM_PROGRAM=tern) with no multiplexer between them (TMUX, STY, ZELLIJ and HERDR_ENV unset). Anywhere else, with PIG_TUI_NATIVE=0 or TERN_TSP=0, or when Tern does not answer the surface protocol hello within a second, PiG draws with its own ANSI renderer.",
-        "Native today: user and assistant messages as Markdown, thinking, tool cards (with cancelled status and edit diffs), the working indicator as a Tern spinner, the footer as a Tern status strip, selectors such as /model and /resume as picker sheets, /settings as a prefs sheet, overlays as cards, and the input editor, which takes Tern's edit, undo and send events, so Tern agent blocks and Carly can prompt it. It reports working and idle to Tern with OSC 9;4 terminal progress and names the session file in a hidden pig.session node. Extension components drawn with PiG's component kit (D103), such as pig-music's, become Tern elements, and clicks on them reach the extension as PiG's terminal clicks with the view path, list item and click count. A view's theme overrides are corrected for contrast on Tern's light and dark surfaces. PiG's theme goes to Tern as the program palette and follows Tern's appearance; PiG's mark draws in the settings brand tile; the fullscreen easter eggs play on a Tern screen surface; the footer folder opens in Tern's Files pane; an external editor gets the pane and the surface comes back after. Widgets drawn as raw lines and other extension output still appear as plain lines inside the native surface.",
+        "Native today: Markdown messages, thinking, tool cards (status badge tones, edit diffs, JSON and file trees, links to their files), /session as a stats strip and a table with meter and sparkline cells, the working indicator as a Tern spinner, the footer as a status strip with a context meter, selectors such as /model as picker sheets, /settings as a prefs sheet, overlays as cards, and the input editor, which takes Tern's edit, undo and send events, so Tern agent blocks and Carly can prompt it. It reports working and idle with OSC 9;4, PiG's program status (working, blocked, done, error) with OSC 7501 and its directory with OSC 7, and names the session file in a hidden pig.session node. Extension components drawn with PiG's component kit (D103), such as pig-music's, become Tern elements; clicks on them reach the extension as PiG's terminal clicks; their images use Tern's blob cache when offered. View theme overrides are corrected for contrast. PiG follows Tern's light or dark appearance; PiG's mark draws in the settings brand tile; the easter eggs play on a Tern screen surface; the footer folder opens in Tern's Files pane; an external editor gets the pane and the surface comes back after. Other extension output appears as plain lines. PIG_TERN_ROLES=omp tries omp's role vocabulary, which Tern's chat styles target.",
         "The member uses PiG's component kit and extension mouse delivery (D103), which are in PiG's SDK from 0.5.0 on. A frontend member is fused into a Piglet Binary, so a build needs PiG's source (PIG_SOURCE_ROOT) as for any Piglet with a frontend slot.",
-        "It is a Go frontend member on PiG's public SDK and Stencil's Go SDK for Tern (github.com/stencil-hq/tern-sdk/go/tern v0.1.0, MIT): building the Piglet needs a Go toolchain, not Node.js, and network access to the Go module proxy or a warm Go module cache for tern-sdk.",
+        "It is a Go frontend member on PiG's public SDK and Stencil's Go SDK for Tern (github.com/stencil-hq/tern-sdk/go/tern at commit 25444b122bfb of 2026-11-23, MIT): building the Piglet needs a Go toolchain, not Node.js, and network access to the Go module proxy or a warm Go module cache for tern-sdk.",
         "A local Piglet Binary builds and runs in Tern on darwin/arm64, but none is signed or published. The other targets are listed in the manifest and compile-checked only, so no platform is a support claim."
       ]
     },
