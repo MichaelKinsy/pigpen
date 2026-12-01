@@ -486,3 +486,366 @@ func TestBrandingLoginAndSpriteDefinitions(t *testing.T) {
 		t.Fatalf("unexpected sprite definition: %+v", sprite)
 	}
 }
+
+func TestSlashAutocompleteAlphabeticalSorting(t *testing.T) {
+	unsorted := []sdk.AutocompleteItem{
+		{Value: "/worktrees", Description: "worktrees"},
+		{Value: "/agents", Description: "agents"},
+		{Value: "/cd", Description: "cd"},
+		{Value: "/btw", Description: "btw"},
+		{Value: "/auth", Description: "auth"},
+	}
+	sorted := sortSlashAutocompleteItems(unsorted)
+	got := make([]string, len(sorted))
+	for i, it := range sorted {
+		got[i] = it.Value
+	}
+	want := []string{"/agents", "/auth", "/btw", "/cd", "/worktrees"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("sorted slash items = %v, want %v", got, want)
+	}
+
+	// Verify wrapper sorts slash queries and leaves non-slash (@file) queries untouched.
+	prev := &sdk.AutocompleteProvider{
+		GetSuggestions: func(_ sdk.Context, _ []string, _, _ int, _ bool) (*sdk.AutocompleteSuggestions, error) {
+			return &sdk.AutocompleteSuggestions{
+				Prefix: "/",
+				Items:  unsorted,
+			}, nil
+		},
+	}
+	wrapped, err := alphabeticalSlashAutocompleteFactory(sdk.Context{}, prev)
+	if err != nil || wrapped == nil {
+		t.Fatalf("factory failed: %v", err)
+	}
+	slashRes, err := wrapped.GetSuggestions(sdk.Context{}, []string{"/"}, 0, 1, false)
+	if err != nil || slashRes == nil || slashRes.Items[0].Value != "/agents" {
+		t.Fatalf("expected slash suggestions sorted starting with /agents, got %+v err=%v", slashRes, err)
+	}
+	fileRes, err := wrapped.GetSuggestions(sdk.Context{}, []string{"@src/"}, 0, 5, false)
+	if err != nil || fileRes == nil || fileRes.Items[0].Value != "/worktrees" {
+		t.Fatalf("expected non-slash suggestions preserved verbatim, got %+v err=%v", fileRes, err)
+	}
+}
+
+func TestV243ConfigFieldsPromptFormatterWebsearchSnapshots(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Fake formatter script that appends a marker to the formatted file.
+	fmtScript := filepath.Join(tmp, "fmt.sh")
+	if err := os.WriteFile(fmtScript, []byte("#!/bin/sh\necho '// formatted' >> \"$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Mock websearch server (brave JSON format).
+	wsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Subscription-Token") != "test-brave-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"web":{"results":[{"title":"OpenCode Docs","url":"https://opencode.ai/docs","description":"Official docs"}]}}`))
+	}))
+	defer wsSrv.Close()
+
+	cfgJSON := `{
+		"timezone": "UTC",
+		"username": "alice",
+		"snapshots": false,
+		"formatter": {
+			"custom": {
+				"command": ["sh", "` + filepath.ToSlash(fmtScript) + `", "$FILE"],
+				"extensions": [".txt"]
+			}
+		},
+		"websearch": {
+			"provider": "brave",
+			"api_key": "test-brave-key",
+			"base_url": "` + wsSrv.URL + `"
+		},
+		"worktree": {
+			"base_dir": "` + filepath.ToSlash(filepath.Join(tmp, "wts")) + `",
+			"auto_create": true,
+			"prefix": "oc/"
+		},
+		"permissions": [
+			{ "action": "shell", "resource": "rm *", "effect": "allow" }
+		],
+		"policies": [
+			{ "action": "shell", "resource": "rm *", "effect": "deny" }
+		],
+		"watcher": {
+			"ignore": ["generated/**"]
+		},
+		"references": {
+			"spec": { "path": "/tmp/spec", "description": "Protocol spec" },
+			"upstream": "https://github.com/anomalyco/opencode"
+		},
+		"lsp": {
+			"gopls": { "command": ["gopls"] }
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(tmp, "opencode.json"), []byte(cfgJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "empty-xdg"))
+	t.Setenv("OPENCODE_CONFIG", "")
+	t.Setenv("OPENCODE_CONFIG_CONTENT", "")
+	t.Setenv("OPENCODE_PERMISSION", "")
+	t.Setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "")
+
+	cfg := LoadOpenCodeConfig(tmp)
+	if len(cfg.Warnings) != 0 {
+		t.Fatalf("expected 0 config warnings, got %v", cfg.Warnings)
+	}
+	if cfg.Timezone != "UTC" || cfg.Username != "alice" {
+		t.Fatalf("unexpected timezone/username: %q / %q", cfg.Timezone, cfg.Username)
+	}
+	if cfg.SnapshotsEnabled() {
+		t.Fatalf("expected snapshots=false to disable snapshots")
+	}
+	if cfg.Worktree.Prefix != "oc/" || !cfg.Worktree.AutoCreate {
+		t.Fatalf("unexpected worktree config: %+v", cfg.Worktree)
+	}
+	if !cfg.ShouldIgnorePath("generated/out.go", "out.go") {
+		t.Fatalf("expected watcher.ignore to match generated/out.go")
+	}
+	if len(cfg.References) != 2 {
+		t.Fatalf("expected 2 parsed references, got %+v", cfg.References)
+	}
+	if _, ok := cfg.LSP["gopls"]; !ok {
+		t.Fatalf("expected gopls in cfg.LSP, got %+v", cfg.LSP)
+	}
+
+	// Policies must outrank permissions under last-match-wins.
+	eng := NewPermissionEngine("build", cfg)
+	if got := eng.Evaluate("shell", "rm -rf /tmp/x"); got != ActionDeny {
+		t.Fatalf("expected policy deny to outrank permission allow, got %s", got)
+	}
+
+	// Prompt includes timezone, username, and <references>.
+	prompt := BuildSystemPromptWithModel(tmp, "porter", "porter-1", "build", false, cfg)
+	for _, want := range []string{"Timezone: UTC", "Username: alice", "<references>", "<name>spec</name>", "<url>https://github.com/anomalyco/opencode</url>"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("expected prompt to contain %q, got:\n%s", want, prompt)
+		}
+	}
+
+	// Snapshots=false skips snapshot capture; formatter runs post-write.
+	st := newRuntimeState(tmp)
+	notePath := filepath.Join(tmp, "note.txt")
+	if _, err := st.handleWrite(sdk.Context{}, map[string]any{"path": notePath, "content": "hello\n"}); err != nil {
+		t.Fatalf("write failed: %v", err)
+	}
+	if len(st.currentTurnFiles) != 0 {
+		t.Fatalf("expected 0 snapshots when snapshots=false, got %d", len(st.currentTurnFiles))
+	}
+	data, err := os.ReadFile(notePath)
+	if err != nil || !strings.Contains(string(data), "// formatted") {
+		t.Fatalf("expected post-write formatter to append marker, got %q err=%v", string(data), err)
+	}
+
+	// Websearch honors cfg.Websearch (brave + base_url + api_key).
+	wsRes, err := st.handleWebSearch(sdk.Context{}, map[string]any{"query": "opencode"})
+	if err != nil {
+		t.Fatalf("websearch failed: %v", err)
+	}
+	if !strings.Contains(wsRes.(sdk.ToolResult).Content, "OpenCode Docs") {
+		t.Fatalf("unexpected websearch result: %s", wsRes.(sdk.ToolResult).Content)
+	}
+}
+
+func TestV243CommandsAndCodeModeBridge(t *testing.T) {
+	tmp := t.TempDir()
+	sub := filepath.Join(tmp, "subdir")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Initialize a real git repo in tmp for /worktrees and Code Mode worktree_* tests.
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = tmp
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Test",
+			"GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test",
+			"GIT_COMMITTER_EMAIL=test@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+		}
+	}
+	runGit("init", "-b", "main")
+	if err := os.WriteFile(filepath.Join(tmp, "README.md"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "README.md")
+	runGit("commit", "-m", "initial")
+
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "empty-xdg"))
+	if err := os.WriteFile(filepath.Join(tmp, "opencode.json"), []byte(`{
+		"model": "anthropic/claude-sonnet-4-5",
+		"providers": {
+			"openai": { "models": { "gpt-5": { "id": "gpt-5", "name": "GPT-5" } } },
+			"anthropic": { "models": { "claude-opus-4": { "id": "claude-opus-4", "name": "Claude Opus 4" } } }
+		},
+		"plugins": ["acme-plugin"]
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st := newRuntimeState(tmp)
+
+	// Test slash commands execute cleanly in hostless context.
+	if err := st.cmdSpeed(sdk.Context{}, "fast"); err != nil {
+		t.Fatalf("cmdSpeed failed: %v", err)
+	}
+	if st.getSpeed() != "fast" {
+		t.Fatalf("expected speed=fast, got %q", st.getSpeed())
+	}
+	if err := st.cmdSpeed(sdk.Context{}, ""); err != nil {
+		t.Fatalf("cmdSpeed toggle failed: %v", err)
+	}
+	if st.getSpeed() != "standard" {
+		t.Fatalf("expected toggled speed=standard, got %q", st.getSpeed())
+	}
+	if err := st.cmdHighlights(sdk.Context{}); err != nil {
+		t.Fatalf("cmdHighlights failed: %v", err)
+	}
+	if err := st.cmdPlugins(sdk.Context{}); err != nil {
+		t.Fatalf("cmdPlugins failed: %v", err)
+	}
+	if err := st.cmdDebug(sdk.Context{}); err != nil {
+		t.Fatalf("cmdDebug failed: %v", err)
+	}
+	if err := st.cmdStats(sdk.Context{}); err != nil {
+		t.Fatalf("cmdStats failed: %v", err)
+	}
+	if err := st.cmdUsage(sdk.Context{}); err != nil {
+		t.Fatalf("cmdUsage failed: %v", err)
+	}
+	if err := st.cmdBtw(sdk.Context{}, "what changed?"); err != nil {
+		t.Fatalf("cmdBtw offline fallback failed: %v", err)
+	}
+	if err := st.cmdRename(sdk.Context{}, "my title"); err != nil {
+		t.Fatalf("cmdRename hostless failed: %v", err)
+	}
+	if err := st.cmdWorktrees(sdk.Context{}, "list"); err != nil {
+		t.Fatalf("cmdWorktrees list failed: %v", err)
+	}
+	// /models --recent with recorded history.
+	st.recordRecentModel("anthropic/claude-sonnet-4-5")
+	st.recordRecentModel("openai/gpt-5")
+	recent := st.getRecentModels()
+	if len(recent) != 2 || recent[0] != "openai/gpt-5" || recent[1] != "anthropic/claude-sonnet-4-5" {
+		t.Fatalf("unexpected recent models: %v", recent)
+	}
+	if err := st.cmdModels(sdk.Context{}, "--recent"); err != nil {
+		t.Fatalf("cmdModels --recent failed: %v", err)
+	}
+	// /cd changes effectiveCwd.
+	if err := st.cmdCd(sdk.Context{}, "subdir"); err != nil {
+		t.Fatalf("cmdCd failed: %v", err)
+	}
+	wantSub, _ := filepath.EvalSymlinks(sub)
+	gotCwd, _ := filepath.EvalSymlinks(st.effectiveCwd(sdk.Context{}))
+	if gotCwd != wantSub {
+		t.Fatalf("after /cd subdir, cwd=%q want %q", gotCwd, wantSub)
+	}
+	// Change back to repo root for worktree & Code Mode tests.
+	if _, err := st.setCwd(sdk.Context{}, tmp); err != nil {
+		t.Fatalf("setCwd back failed: %v", err)
+	}
+
+	// Verify direct Go-backed Code Mode handlers.
+	modelsRes, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.models", map[string]any{
+		"provider": "openai",
+		"query":    "gpt",
+		"limit":    5,
+		"offset":   0,
+	})
+	if err != nil {
+		t.Fatalf("codeMode models failed: %v", err)
+	}
+	mMap := modelsRes.(map[string]any)
+	if mMap["total"].(int) != 1 {
+		t.Fatalf("expected 1 filtered openai model, got %+v", mMap)
+	}
+
+	if _, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.session_rename", map[string]any{"title": "test-title"}); err != nil {
+		t.Fatalf("codeMode session_rename failed: %v", err)
+	}
+	if _, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.session_read", map[string]any{"limit": 5}); err != nil {
+		t.Fatalf("codeMode session_read failed: %v", err)
+	}
+	if _, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.session_search", map[string]any{"query": "hello"}); err != nil {
+		t.Fatalf("codeMode session_search failed: %v", err)
+	}
+	wtListRes, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.worktree_list", nil)
+	if err != nil {
+		t.Fatalf("codeMode worktree_list failed: %v", err)
+	}
+	wts := wtListRes.([]gitWorktreeEntry)
+	if len(wts) != 1 || wts[0].Branch != "main" {
+		t.Fatalf("unexpected worktree_list: %+v", wts)
+	}
+
+	// Create & remove a real git worktree via Code Mode dispatch.
+	wtPath := filepath.Join(tmp, "..", "wt-test-feature")
+	defer os.RemoveAll(wtPath)
+	if _, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.worktree_create", map[string]any{
+		"branch": "feature-test",
+		"path":   wtPath,
+	}); err != nil {
+		t.Fatalf("codeMode worktree_create failed: %v", err)
+	}
+	if _, err := st.dispatchCodeModeCall(sdk.Context{}, "opencode.worktree_remove", map[string]any{
+		"path":  wtPath,
+		"force": true,
+	}); err != nil {
+		t.Fatalf("codeMode worktree_remove failed: %v", err)
+	}
+
+	// End-to-end JS Code Mode HTTP bridge execution (if node or bun is available).
+	if _, bunErr := exec.LookPath("bun"); bunErr == nil {
+		res, err := st.handleExecute(sdk.Context{}, map[string]any{
+			"code": `const m = await tools.opencode.models({ provider: "openai" }); const w = await tools.opencode.worktree_list(); const c = await tools.cd({ path: "subdir" }); return { models: m.total, worktrees: w.length, cwd: c.cwd };`,
+		})
+		if err != nil {
+			t.Fatalf("execute JS bridge failed: %v", err)
+		}
+		content := res.(sdk.ToolResult).Content
+		if !strings.Contains(content, `"models": 1`) || !strings.Contains(content, `"worktrees": 1`) {
+			t.Fatalf("unexpected JS bridge output: %s", content)
+		}
+		gotAfterJS, _ := filepath.EvalSymlinks(st.effectiveCwd(sdk.Context{}))
+		if gotAfterJS != wantSub {
+			t.Fatalf("expected JS tools.cd to mutate runtimeState.cwd to %q, got %q", wantSub, gotAfterJS)
+		}
+	}
+
+	// Verify deriveSessionTitle and GenerateSessionSummary helpers.
+	if got := deriveSessionTitle("Fix the broken authentication token refresh in login.go!"); got != "Fix the broken authentication token" {
+		t.Fatalf("unexpected derived title: %q", got)
+	}
+	sum := GenerateSessionSummary([]sdk.BranchEntry{
+		{Type: "message", Role: "user", Content: "Add tests"},
+		{Type: "message", Role: "assistant", Content: "Done", ToolCalls: []sdk.ToolCallInfo{{Name: "edit"}}},
+	}, []string{"extension_test.go"})
+	if !strings.Contains(sum, "1 user, 1 assistant") || !strings.Contains(sum, "1 call(s)") || !strings.Contains(sum, "extension_test.go") {
+		t.Fatalf("unexpected session summary:\n%s", sum)
+	}
+
+	// Re-assert exact 12 default wire tools and 11 GPT-5 wire tools invariant.
+	defTools := activeToolListForModel("claude-sonnet-4-5", &OpenCodeConfig{})
+	if len(defTools) != 12 {
+		t.Fatalf("expected 12 default wire tools, got %d: %v", len(defTools), defTools)
+	}
+	gpt5Tools := activeToolListForModel("gpt-5", &OpenCodeConfig{})
+	if len(gpt5Tools) != 11 {
+		t.Fatalf("expected 11 GPT-5 wire tools, got %d: %v", len(gpt5Tools), gpt5Tools)
+	}
+}

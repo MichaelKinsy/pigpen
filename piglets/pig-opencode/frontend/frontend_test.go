@@ -87,9 +87,12 @@ func TestSplashLogoAndBuildPromptBox(t *testing.T) {
 	if !strings.Contains(plain, "█▀▀█") || !strings.Contains(plain, "▀▀▀▀") {
 		t.Fatalf("expected open code block logo in splash output, got:\n%s", plain)
 	}
-	// Verify Build prompt box, left bar, bottom lip, and footer.
-	if !strings.Contains(plain, "[Build]") {
-		t.Fatalf("expected [Build] badge in prompt box, got:\n%s", plain)
+	// Verify Build prompt box (no brackets), left bar, bottom lip, and footer.
+	if !strings.Contains(plain, "Build · claude-sonnet-4 anthropic") {
+		t.Fatalf("expected Build metadata row in prompt box, got:\n%s", plain)
+	}
+	if strings.Contains(plain, "[Build]") {
+		t.Fatalf("expected Build without square brackets, got:\n%s", plain)
 	}
 	if !strings.Contains(plain, "┃") || !strings.Contains(plain, "╹") {
 		t.Fatalf("expected ┃ bar and ╹ lip in prompt box, got:\n%s", plain)
@@ -97,9 +100,9 @@ func TestSplashLogoAndBuildPromptBox(t *testing.T) {
 	if !strings.Contains(plain, "~/proj:main") || !strings.Contains(plain, appDisplayVersion) {
 		t.Fatalf("expected home footer with cwd:branch and version, got:\n%s", plain)
 	}
-	// Default Build accent is secondary (#5c9cf5 -> 92;156;245).
-	if !strings.Contains(raw, "\x1b[38;2;92;156;245m") {
-		t.Fatalf("expected Build secondary accent #5c9cf5 in ANSI output")
+	// Default Build accent is secondary (#7699fe -> 118;153;254).
+	if !strings.Contains(raw, "\x1b[38;2;118;153;254m") {
+		t.Fatalf("expected Build secondary accent #7699fe in ANSI output")
 	}
 }
 
@@ -130,12 +133,15 @@ func TestPlanModeSwitchesAccentColor(t *testing.T) {
 
 	raw := out.String()
 	plain := stripANSI(raw)
-	if !strings.Contains(plain, "[Plan]") {
-		t.Fatalf("expected [Plan] badge, got:\n%s", plain)
+	if !strings.Contains(plain, "Plan · claude-sonnet-4") {
+		t.Fatalf("expected Plan metadata row without brackets, got:\n%s", plain)
 	}
-	// Plan accent is #9d7cd8 -> 157;124;216.
-	if !strings.Contains(raw, "\x1b[38;2;157;124;216m") {
-		t.Fatalf("expected Plan accent color #9d7cd8 (157;124;216) in ANSI output")
+	if strings.Contains(plain, "[Plan]") {
+		t.Fatalf("expected Plan without square brackets, got:\n%s", plain)
+	}
+	// Plan accent is #a383e2 -> 163;131;226.
+	if !strings.Contains(raw, "\x1b[38;2;163;131;226m") {
+		t.Fatalf("expected Plan accent color #a383e2 (163;131;226) in ANSI output")
 	}
 }
 
@@ -463,8 +469,8 @@ func TestLeaderChordSidebarToggleAndShellMode(t *testing.T) {
 		},
 	})
 	plain := stripANSI(out.String())
-	if !strings.Contains(plain, "[Shell]") {
-		t.Fatalf("expected [Shell] indicator when editor starts with !, got:\n%s", plain)
+	if !strings.Contains(plain, "Shell · claude-sonnet-4") {
+		t.Fatalf("expected Shell indicator when editor starts with !, got:\n%s", plain)
 	}
 	if !strings.Contains(plain, "Modified Files") {
 		t.Fatalf("expected sidebar visible initially on wide terminal")
@@ -659,5 +665,288 @@ func TestSidebarCleanParsingNoRawJSONLeak(t *testing.T) {
 	}
 	if strings.Contains(plain, `["`) || strings.Contains(plain, `"]`) {
 		t.Fatalf("raw JSON brackets leaked into sidebar:\n%s", plain)
+	}
+}
+
+func TestDefaultOpenCodeThemeAndFullScreenBackground(t *testing.T) {
+	th := ResolveTheme("opencode")
+	if th.Background != "#080808" {
+		t.Fatalf("expected opencode Background #080808, got %q", th.Background)
+	}
+	if th.selectionBg() != "#23344b" {
+		t.Fatalf("expected opencode SelectionBg #23344b, got %q", th.selectionBg())
+	}
+	if th.selectionBorder() != "#7699fe" {
+		t.Fatalf("expected opencode SelectionBorder #7699fe, got %q", th.selectionBorder())
+	}
+	oc2 := ResolveTheme("oc-2")
+	if oc2.Background != "#080808" || oc2.selectionBg() != "#23344b" {
+		t.Fatalf("expected oc-2 to match opencode v2.4.3 palette, got bg=%q sel=%q", oc2.Background, oc2.selectionBg())
+	}
+	// Fallback theme without explicit SelectionBg still computes a tinted selection bg.
+	nord := ResolveTheme("nord")
+	if nord.selectionBg() == "" || nord.selectionBorder() != nord.Secondary {
+		t.Fatalf("expected fallback selection helpers for nord, got bg=%q border=%q", nord.selectionBg(), nord.selectionBorder())
+	}
+
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 100,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	s.(*session).cols = 100
+	s.(*session).rows = 28
+
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{
+				Model:             "claude-sonnet-4",
+				Provider:          "anthropic",
+				ThinkingLevel:     "high",
+				ExtensionStatuses: []string{"opencode:mcp=2 connected"},
+			}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+
+	raw := out.String()
+	if !strings.Contains(raw, "\x1b[48;2;8;8;8m") {
+		t.Fatalf("expected #080808 full-screen background (48;2;8;8;8) in painted output")
+	}
+	// Every painted row in prevLines should span full cols with #080808 bg.
+	sess := s.(*session)
+	if len(sess.prevLines) != 28 {
+		t.Fatalf("expected 28 painted rows, got %d", len(sess.prevLines))
+	}
+	for i, row := range sess.prevLines {
+		if !strings.Contains(row, "\x1b[48;2;8;8;8m") {
+			t.Fatalf("row %d missing #080808 background paint", i)
+		}
+		if got := visibleWidth(row); got != 100 {
+			t.Fatalf("row %d visibleWidth=%d, want 100", i, got)
+		}
+	}
+
+	// Verify home footer shows MCP status on left and version on right.
+	footerPlain := stripANSI(sess.prevLines[len(sess.prevLines)-1])
+	if !strings.Contains(footerPlain, "⊙ 2 MCP /mcps") || !strings.Contains(footerPlain, appDisplayVersion) {
+		t.Fatalf("expected home footer with MCP status and version, got %q", footerPlain)
+	}
+}
+
+func TestPromptBoxGeometryAndPadding(t *testing.T) {
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 120,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	sess := s.(*session)
+	sess.cols = 120
+	sess.rows = 30
+
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{
+				Model:         "claude-sonnet-4",
+				Provider:      "anthropic",
+				ThinkingLevel: "medium",
+			}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+
+	// Find prompt box rows by looking for ┃ and ╹.
+	var barRows []string
+	var lipRow string
+	for _, line := range sess.prevLines {
+		p := stripANSI(line)
+		if strings.Contains(p, "┃") {
+			barRows = append(barRows, p)
+		}
+		if strings.Contains(p, "╹") {
+			lipRow = p
+		}
+	}
+	// 4 tinted rows: top padding, editor placeholder, blank separator, metadata row.
+	if len(barRows) != 4 {
+		t.Fatalf("expected 4 tinted composer rows (top pad, editor, blank sep, meta), got %d:\n%s", len(barRows), strings.Join(barRows, "\n"))
+	}
+	if strings.TrimSpace(strings.ReplaceAll(barRows[0], "┃", "")) != "" {
+		t.Fatalf("expected blank top padding row, got %q", barRows[0])
+	}
+	if !strings.Contains(barRows[1], "Ask anything") {
+		t.Fatalf("expected placeholder on row 1, got %q", barRows[1])
+	}
+	if strings.TrimSpace(strings.ReplaceAll(barRows[2], "┃", "")) != "" {
+		t.Fatalf("expected blank separator row before metadata, got %q", barRows[2])
+	}
+	if !strings.Contains(barRows[3], "Build · claude-sonnet-4 anthropic · medium") {
+		t.Fatalf("expected metadata row without brackets, got %q", barRows[3])
+	}
+	// Max width on splash is 75 (1 `╹` + 74 `▀`).
+	lipTrimmed := strings.TrimSpace(lipRow)
+	if visibleWidth(lipTrimmed) != 75 {
+		t.Fatalf("expected splash prompt max width 75, got %d (%q)", visibleWidth(lipTrimmed), lipTrimmed)
+	}
+}
+
+func TestAutocompleteRendersAbovePromptWithoutShifting(t *testing.T) {
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 100,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	sess := s.(*session)
+	sess.cols = 100
+	sess.rows = 30
+
+	// First render splash without autocomplete and record prompt lip row index.
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "/", Cursor: 1, Sendable: true}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{Model: "claude-sonnet-4"}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+
+	findRow := func(substr string) int {
+		for i, line := range sess.prevLines {
+			if strings.Contains(stripANSI(line), substr) {
+				return i
+			}
+		}
+		return -1
+	}
+	lipBefore := findRow("╹")
+	if lipBefore < 0 {
+		t.Fatalf("expected prompt lip row before autocomplete")
+	}
+
+	// Now attach a 12-item SelectList autocomplete dock.
+	items := make([]fe.ViewItem, 12)
+	for i := range items {
+		items[i] = fe.ViewItem{
+			Value:       "cmd" + string(rune('a'+i)),
+			Label:       "cmd" + string(rune('a'+i)),
+			Description: "Description for command",
+		}
+	}
+	items[0] = fe.ViewItem{Value: "agents", Label: "agents", Description: "Switch or inspect active agent"}
+	items[1] = fe.ViewItem{Value: "btw", Label: "btw", Description: "Ask a side question"}
+
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock.below", Index: 2, Node: fe.Lines{
+				View: &fe.View{
+					Root: fe.ViewNode{
+						Kind:       fe.ViewKindSelectList,
+						Items:      items,
+						Selected:   1,
+						MaxVisible: 10,
+					},
+				},
+			}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply with autocomplete failed: %v", err)
+	}
+
+	lipAfter := findRow("╹")
+	if lipAfter != lipBefore {
+		t.Fatalf("prompt box shifted vertically when autocomplete opened: before=%d after=%d", lipBefore, lipAfter)
+	}
+
+	// Prompt top padding row is lipAfter - 4; autocomplete must sit directly above it.
+	promptTopRow := lipAfter - 4
+	acFirstRow := findRow("/agents")
+	acSelectedRow := findRow("/btw")
+	if acFirstRow < 0 || acSelectedRow < 0 {
+		t.Fatalf("expected /-prefixed autocomplete items /agents and /btw")
+	}
+	if acFirstRow >= promptTopRow || acSelectedRow >= promptTopRow {
+		t.Fatalf("expected autocomplete rows (%d, %d) ABOVE promptTopRow (%d)", acFirstRow, acSelectedRow, promptTopRow)
+	}
+	// Selected row uses #23344b (35;52;75) bg and #7699fe (118;153;254) left rail.
+	selLine := sess.prevLines[acSelectedRow]
+	if !strings.Contains(selLine, "\x1b[48;2;35;52;75m") {
+		t.Fatalf("expected selected autocomplete row bg #23344b (35;52;75), got %q", selLine)
+	}
+	if !strings.Contains(selLine, "\x1b[38;2;118;153;254m") {
+		t.Fatalf("expected selected autocomplete rail #7699fe (118;153;254), got %q", selLine)
+	}
+	// Up to 10 items visible (item 10 /cmdk should not be shown while selected=1).
+	if findRow("/cmdk") >= 0 {
+		t.Fatalf("expected at most 10 autocomplete rows visible")
+	}
+	// Item 9 (/cmdj) should be visible.
+	if findRow("/cmdj") < 0 {
+		t.Fatalf("expected 10th autocomplete row /cmdj to be visible")
+	}
+}
+
+func TestNewLeaderChordsCtrlOAndF2(t *testing.T) {
+	var sent []string
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 100,
+		Getenv:  func(string) string { return "" },
+		Send:    func(text string) { sent = append(sent, text) },
+	})
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+
+	chords := []struct {
+		key  string
+		want string
+	}{
+		{"e", "/editor"},
+		{"g", "/timeline"},
+		{"l", "/sessions"},
+		{"m", "/models"},
+		{"t", "/themes"},
+	}
+	for _, tc := range chords {
+		if !s.HandleInput("\x18") || !s.HandleInput(tc.key) {
+			t.Fatalf("expected Ctrl+X %s to be handled", tc.key)
+		}
+	}
+	if !s.HandleInput("\x0f") {
+		t.Fatalf("expected Ctrl+O to be handled")
+	}
+	if !s.HandleInput("\x1bOQ") {
+		t.Fatalf("expected F2 to be handled")
+	}
+
+	want := []string{"/editor", "/timeline", "/sessions", "/models", "/themes", "/open", "/models --recent"}
+	if len(sent) != len(want) {
+		t.Fatalf("sent commands mismatch: got %v, want %v", sent, want)
+	}
+	for i := range want {
+		if sent[i] != want[i] {
+			t.Fatalf("sent[%d]=%q, want %q (all=%v)", i, sent[i], want[i], sent)
+		}
 	}
 }

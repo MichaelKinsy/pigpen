@@ -3,6 +3,7 @@ package frontend
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -181,7 +182,7 @@ func (s *session) agentColorLocked(agent string) string {
 	case "plan":
 		return s.theme.Accent
 	case "shell":
-		return s.theme.Primary
+		return s.theme.Success
 	default:
 		return s.theme.Secondary
 	}
@@ -288,6 +289,7 @@ func (s *session) composeFrameLocked(cols, rows int) []string {
 // `~` -> `▀` shadow fg).
 func renderLogoHalf(row, fg, bg string, bold bool) string {
 	shadow := tint(bg, fg, 0.25)
+	bgSeq := bgHex(bg)
 	var b strings.Builder
 	if bold {
 		b.WriteString(ansiBold)
@@ -305,14 +307,17 @@ func renderLogoHalf(row, fg, bg string, bold bool) string {
 				b.WriteString(ansiBold)
 			}
 		case '~':
-			b.WriteString(fgHex(shadow) + "▀" + ansiReset)
+			b.WriteString(fgHex(shadow) + bgSeq + "▀" + ansiReset)
 			if bold {
 				b.WriteString(ansiBold)
 			}
 		case ' ':
-			b.WriteString(" ")
+			b.WriteString(bgSeq + " " + ansiReset)
+			if bold {
+				b.WriteString(ansiBold)
+			}
 		default:
-			b.WriteString(fgHex(fg))
+			b.WriteString(fgHex(fg) + bgSeq)
 			b.WriteRune(r)
 			b.WriteString(ansiReset)
 			if bold {
@@ -358,56 +363,76 @@ func (s *session) renderLogoLocked(cols int) []string {
 	return out
 }
 func (s *session) renderSplashLocked(cols, rows int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
-	promptWidth := cols - 4
-	if promptWidth > 76 {
-		promptWidth = 76
-	}
-	if promptWidth < 32 {
-		promptWidth = cols
+	var promptWidth int
+	if cols >= 44 {
+		promptWidth = cols - 4
+		if promptWidth > 75 {
+			promptWidth = 75
+		}
+	} else {
+		promptWidth = cols - 2
+		if promptWidth < 10 {
+			promptWidth = cols
+		}
 	}
 	promptPad := 0
 	if cols > promptWidth {
 		promptPad = (cols - promptWidth) / 2
 	}
 
-	var center []string
-	center = append(center, s.renderLogoLocked(cols)...)
-	center = append(center, "")
-
+	logoLines := s.renderLogoLocked(cols)
 	promptLines := s.renderPromptBoxLocked(promptWidth, st, footer, hasFooter)
 	prefix := strings.Repeat(" ", promptPad)
+
+	// Fixed vertical layout for [logo, "", promptBox] so opening/shrinking
+	// the autocomplete popup never shifts the logo or prompt box.
+	var center []string
+	center = append(center, logoLines...)
+	center = append(center, "")
+	promptOffsetInCenter := len(center)
 	for _, pl := range promptLines {
 		center = append(center, prefix+pl)
 	}
 
-	// Autocomplete dropdown below prompt if present.
-	if below, ok := s.findDockBelowLocked(); ok {
-		ac := s.renderAutocompleteLocked(below, promptWidth)
-		for _, al := range ac {
-			center = append(center, prefix+al)
-		}
-	}
-
-	// Home footer pinned to bottom row (matching OpenCode v2.4.3 routes/home.tsx).
+	// Home footer pinned to bottom row (matching OpenCode v2.4.3 home/footer.tsx).
 	rightStr := appDisplayVersion
-	leftBudget := cols - visibleWidth(rightStr) - 2
-	leftStr := ""
-	if hasFooter && footer.Cwd != "" {
-		leftStr = footer.Cwd
+	margin := 2
+	if cols < 44 {
+		margin = 1
+	}
+	availCols := cols - margin*2
+	if availCols < 10 {
+		availCols = cols
+		margin = 0
+	}
+	leftBudget := availCols - visibleWidth(rightStr) - 2
+	var leftStyled string
+	if st.mcp != "" {
+		mcpLabel := formatHomeMCPStatus(st.mcp)
+		if leftBudget > 4 && visibleWidth(mcpLabel) > leftBudget {
+			mcpLabel = clipANSI(mcpLabel, leftBudget)
+		}
+		leftStyled = styleFg(s.theme.Success, "⊙") + " " + styleFg(s.theme.Text, mcpLabel) + " " + styleFg(s.theme.TextMuted, "/mcps")
+		if leftBudget > 4 && visibleWidth(leftStyled) > leftBudget {
+			leftStyled = clipANSI(leftStyled, leftBudget)
+		}
+	} else if hasFooter && footer.Cwd != "" {
+		leftStr := footer.Cwd
 		if footer.GitBranch != "" {
 			leftStr += ":" + footer.GitBranch
 		}
 		if leftBudget > 4 && visibleWidth(leftStr) > leftBudget {
 			leftStr = truncateLeft(leftStr, leftBudget)
 		}
+		leftStyled = styleFg(s.theme.TextMuted, leftStr)
 	}
-	leftStyled := styleFg(s.theme.TextMuted, leftStr)
 	rightStyled := styleFg(s.theme.TextMuted, rightStr)
-	gap := cols - visibleWidth(leftStyled) - visibleWidth(rightStyled)
+	gap := availCols - visibleWidth(leftStyled) - visibleWidth(rightStyled)
 	if gap < 1 {
 		gap = 1
 	}
-	footerLine := leftStyled + strings.Repeat(" ", gap) + rightStyled
+	marginPad := strings.Repeat(" ", margin)
+	footerLine := marginPad + leftStyled + strings.Repeat(" ", gap) + rightStyled + marginPad
 
 	// Fill full terminal height: flexGrow spacers above & below centered block,
 	// with footer anchored to the final row.
@@ -433,7 +458,42 @@ func (s *session) renderSplashLocked(cols, rows int, st opencodeStatus, footer f
 		lines = append(lines, "")
 	}
 	lines = append(lines, footerLine)
+
+	// Composite autocomplete popup flush ABOVE the prompt box (OpenCode v2.4.3
+	// autocomplete.tsx: position="absolute" top={anchor.y - height}).
+	if below, ok := s.findDockBelowLocked(); ok {
+		ac := s.renderAutocompleteLocked(below, promptWidth)
+		if len(ac) > 0 {
+			promptStartRow := topPad + promptOffsetInCenter
+			startRow := promptStartRow - len(ac)
+			if startRow < 0 {
+				ac = ac[-startRow:]
+				startRow = 0
+			}
+			for i, al := range ac {
+				r := startRow + i
+				if r >= 0 && r < promptStartRow && r < len(lines) {
+					lines[r] = prefix + al
+				}
+			}
+		}
+	}
+
 	return lines
+}
+
+func formatHomeMCPStatus(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	fields := strings.Fields(trimmed)
+	if len(fields) > 0 {
+		if _, err := strconv.Atoi(fields[0]); err == nil {
+			return fields[0] + " MCP"
+		}
+	}
+	return trimmed
 }
 
 func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
@@ -473,19 +533,15 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 		}
 	}
 
-	// Build bottom-docked prompt + autocomplete block.
-	var dockLines []string
-	dockLines = append(dockLines, s.renderPromptBoxLocked(mainCols, st, footer, hasFooter)...)
-	if below, ok := s.findDockBelowLocked(); ok {
-		dockLines = append(dockLines, s.renderAutocompleteLocked(below, mainCols)...)
-	}
+	// Bottom-docked prompt box.
+	promptLines := s.renderPromptBoxLocked(mainCols, st, footer, hasFooter)
 
-	// Pin dockLines to the bottom of the fullscreen viewport; show tail of transcript above.
+	// Pin promptLines to the bottom of the fullscreen viewport; show tail of transcript above.
 	viewRows := rows
-	if viewRows < len(dockLines)+1 {
-		viewRows = len(dockLines) + 1
+	if viewRows < len(promptLines)+1 {
+		viewRows = len(promptLines) + 1
 	}
-	transcriptBudget := viewRows - len(dockLines)
+	transcriptBudget := viewRows - len(promptLines)
 	if transcriptBudget < 0 {
 		transcriptBudget = 0
 	}
@@ -499,8 +555,27 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	for len(mainLines) < transcriptBudget {
 		mainLines = append(mainLines, "")
 	}
-	mainLines = append(mainLines, dockLines...)
+	promptStartRow := len(mainLines)
+	mainLines = append(mainLines, promptLines...)
 
+	// Composite autocomplete popup flush ABOVE the prompt box, overlaying the
+	// bottom rows of the transcript viewport rather than shifting the prompt.
+	if below, ok := s.findDockBelowLocked(); ok {
+		ac := s.renderAutocompleteLocked(below, mainCols)
+		if len(ac) > 0 {
+			startRow := promptStartRow - len(ac)
+			if startRow < 0 {
+				ac = ac[-startRow:]
+				startRow = 0
+			}
+			for i, al := range ac {
+				r := startRow + i
+				if r >= 0 && r < promptStartRow && r < len(mainLines) {
+					mainLines[r] = al
+				}
+			}
+		}
+	}
 	if !showSidebar {
 		return mainLines
 	}
@@ -527,10 +602,12 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	return merged
 }
 
-// renderPromptBoxLocked draws OpenCode's prompt box:
-// - Left vertical accent bar `┃` ONLY in agent accent color
-// - `BackgroundElement` tinted prompt area with placeholder or inverse-video cursor
-// - Inside-prompt footer row: `[Build]` / `[Plan]` + `· <model> <provider>` + thinking
+// renderPromptBoxLocked draws OpenCode v2.4.3's prompt box:
+// - Top padding row inside tinted BackgroundElement box
+// - Left vertical accent bar `┃` in agent accent color
+// - Inner padding (2 spaces when width >= 44, else 1) with placeholder or cursor
+// - Blank separator row before metadata
+// - Inside-prompt metadata row: `Build` / `Plan` / `Shell` + `· <model> <provider>` + thinking
 // - Bottom half-cell lip `╹` + `▀`
 // - Below-prompt hint row: workspace/spinner on left, keybinds/tokens on right
 func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
@@ -544,17 +621,31 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 	}
 	accent := s.agentColorLocked(displayAgent)
 	bg := s.theme.BackgroundElement
-	innerW := width - 2 // "┃ " + content
-	if innerW < 4 {
-		innerW = 4
+	hPad := 2
+	if width < 44 {
+		hPad = 1
 	}
+	// Layout: "┃" (1) + leftPad (hPad) + content (innerW) + rightPad (hPad)
+	innerW := width - 1 - hPad*2
+	if innerW < 4 {
+		hPad = 1
+		innerW = width - 3
+		if innerW < 4 {
+			innerW = 4
+		}
+	}
+	sidePad := strings.Repeat(" ", hPad)
 
 	bar := fgHex(accent) + bgHex(bg) + "┃" + ansiReset
 	padRow := func(content string) string {
-		return bar + bgHex(bg) + " " + ansiReset + padRightBg(content, bg, innerW)
+		return bar + bgHex(bg) + sidePad + ansiReset + padRightBg(content, bg, innerW) + bgHex(bg) + sidePad + ansiReset
 	}
 
 	var lines []string
+	// 1. Top padding row (paddingTop={1}).
+	lines = append(lines, padRow(""))
+
+	// 2. Editor text line(s) or placeholder.
 	if !hasEd || ed.Text == "" {
 		placeholder := `Ask anything… "Fix a TODO in the codebase"`
 		if hasEd && ed.Placeholder != "" {
@@ -570,26 +661,31 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 		}
 	}
 
-	// Inside-prompt footer row: [Build] / [Plan] / [Shell] · <model> <provider> [thinking]
-	agentBadge := ansiBold + fgHex(accent) + bgHex(bg) + "[" + displayAgent + "]" + ansiReset
+	// 3. Blank separator row between editor and metadata (paddingTop={1} on metadata).
+	lines = append(lines, padRow(""))
+
+	// 4. Inside-prompt metadata row (no square brackets): Build · <model> <provider> · <thinking>
+	agentBadge := ansiBold + fgHex(accent) + bgHex(bg) + displayAgent + ansiReset
 	meta := ""
 	if hasFooter && footer.Model != "" {
-		modelPart := footer.Model
+		meta = fgHex(s.theme.TextMuted) + bgHex(bg) + " · " + ansiReset +
+			fgHex(s.theme.Text) + bgHex(bg) + footer.Model + ansiReset
 		if footer.Provider != "" {
-			modelPart += " " + footer.Provider
+			meta += fgHex(s.theme.TextMuted) + bgHex(bg) + " " + footer.Provider + ansiReset
 		}
 		if footer.ThinkingLevel != "" && footer.ThinkingLevel != "off" {
-			modelPart += " · " + footer.ThinkingLevel
+			meta += fgHex(s.theme.TextMuted) + bgHex(bg) + " · " + ansiReset +
+				ansiBold + fgHex(s.theme.Warning) + bgHex(bg) + footer.ThinkingLevel + ansiReset
 		}
-		meta = fgHex(s.theme.TextMuted) + bgHex(bg) + " · " + modelPart + ansiReset
 	}
 	lines = append(lines, padRow(agentBadge+meta))
 
-	// Bottom half-cell lip: `╹` + `▀` line.
-	lip := fgHex(accent) + "╹" + ansiReset + fgHex(bg) + strings.Repeat("▀", width-1) + ansiReset
+	// 5. Bottom half-cell lip: `╹` in accent + `▀` (fg=promptBg, bg=pageBg).
+	pageBg := bgHex(s.theme.Background)
+	lip := fgHex(accent) + pageBg + "╹" + ansiReset + fgHex(bg) + pageBg + strings.Repeat("▀", width-1) + ansiReset
 	lines = append(lines, lip)
 
-	// Below-prompt hint row
+	// 6. Below-prompt hint row.
 	var leftHint, rightHint string
 	if w, working := s.findWorkingLocked(); working {
 		frame := blockSpinnerFrames[s.spinFrame%len(blockSpinnerFrames)]
@@ -690,48 +786,169 @@ func utf16OffsetToByteOffset(s string, u16 int) int {
 }
 
 func (s *session) renderAutocompleteLocked(below fe.Lines, width int) []string {
-	var out []string
+	if width < 8 {
+		width = 8
+	}
+	innerW := width - 2 // left rail (1) + inner body + right border (1)
+	pageBg := bgHex(s.theme.Background)
+	popupBg := s.theme.popupBg()
+	selBg := s.theme.selectionBg()
+	selBorder := s.theme.selectionBorder()
+	rightRail := fgHex(s.theme.Border) + pageBg + "┃" + ansiReset
+
+	isSlash := false
+	if ed, hasEd := s.findEditorLocked(); hasEd && strings.HasPrefix(strings.TrimLeft(ed.Text, " "), "/") {
+		isSlash = true
+	}
+
+	type acRow struct {
+		name     string
+		desc     string
+		selected bool
+	}
+
+	var rows []acRow
 	if below.View != nil {
 		if list := findSelectList(&below.View.Root); list != nil && len(list.Items) > 0 {
-			maxShow := list.MaxVisible
-			if maxShow <= 0 || maxShow > 8 {
-				maxShow = 8
+			maxShow := 10
+			total := len(list.Items)
+			start := 0
+			if list.Selected >= maxShow {
+				start = list.Selected - maxShow + 1
 			}
-			for i, item := range list.Items {
-				if i >= maxShow {
-					break
-				}
-				label := item.Label
-				if label == "" {
-					label = item.Value
-				}
-				if i == list.Selected {
-					row := fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + "→ " + ansiBold + label + ansiReset
-					if item.Description != "" {
-						row += fgHex(s.theme.TextMuted) + bgHex(s.theme.BackgroundElement) + "  " + item.Description + ansiReset
-					}
-					out = append(out, padRightBg(row, s.theme.BackgroundElement, width))
-				} else {
-					row := fgHex(s.theme.Text) + "  " + label + ansiReset
-					if item.Description != "" {
-						row += fgHex(s.theme.TextMuted) + "  " + item.Description + ansiReset
-					}
-					out = append(out, clipANSI(row, width))
+			if start+maxShow > total {
+				start = total - maxShow
+				if start < 0 {
+					start = 0
 				}
 			}
-			return out
+			end := start + maxShow
+			if end > total {
+				end = total
+			}
+			for i, item := range list.Items[start:end] {
+				name := item.Label
+				if name == "" {
+					name = item.Value
+				}
+				if isSlash && name != "" && !strings.HasPrefix(name, "/") {
+					name = "/" + name
+				}
+				rows = append(rows, acRow{
+					name:     name,
+					desc:     stripProvenanceTag(strings.TrimSpace(item.Description)),
+					selected: start+i == list.Selected,
+				})
+			}
 		}
 	}
-	// Fallback to plain lines if no SelectList view.
-	for _, l := range below.Lines {
-		if strings.TrimSpace(stripANSI(l)) == "" {
-			continue
+
+	// Fallback: parse PiG plain-text autocomplete lines ("→ name   description") into structured rows.
+	if len(rows) == 0 {
+		for _, l := range below.Lines {
+			trimmed := strings.TrimSpace(stripANSI(l))
+			if trimmed == "" {
+				continue
+			}
+			// Skip PiG's "(1/54)" counter footer lines if present.
+			if strings.HasPrefix(trimmed, "(") && strings.HasSuffix(trimmed, ")") && strings.Contains(trimmed, "/") {
+				continue
+			}
+			if len(rows) >= 10 {
+				break
+			}
+			selected := strings.HasPrefix(trimmed, "→") || strings.HasPrefix(trimmed, "▸") || strings.HasPrefix(trimmed, ">")
+			clean := strings.TrimSpace(strings.TrimLeft(trimmed, "→▸>"))
+			name, desc := splitAutocompletePlainLine(clean)
+			if isSlash && name != "" && !strings.HasPrefix(name, "/") {
+				name = "/" + name
+			}
+			rows = append(rows, acRow{name: name, desc: stripProvenanceTag(desc), selected: selected})
 		}
-		out = append(out, clipANSI(l, width))
+	}
+
+	if len(rows) == 0 {
+		return nil
+	}
+
+	maxCmdW := 0
+	for _, r := range rows {
+		if w := visibleWidth(r.name); w > maxCmdW {
+			maxCmdW = w
+		}
+	}
+	if maxCmdW > 22 {
+		maxCmdW = 22
+	}
+	cmdColW := maxCmdW + 2
+	bodyAvail := innerW - 2 // 1 space left + 1 space right padding
+	if bodyAvail < 4 {
+		bodyAvail = 4
+	}
+	if cmdColW > bodyAvail {
+		cmdColW = bodyAvail
+	}
+
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		rowBg := popupBg
+		leftColor := s.theme.Border
+		nameFg := s.theme.Text
+		descFg := s.theme.TextMuted
+		if r.selected {
+			rowBg = selBg
+			leftColor = selBorder
+			nameFg = s.theme.Text
+			descFg = s.theme.Text
+		}
+		leftRail := fgHex(leftColor) + pageBg + "┃" + ansiReset
+
+		nameDisp := clipANSI(r.name, cmdColW)
+		nameW := visibleWidth(nameDisp)
+		padCols := cmdColW - nameW
+		if padCols < 0 {
+			padCols = 0
+		}
+
+		var body string
+		if r.desc != "" && bodyAvail > cmdColW+1 {
+			descMax := bodyAvail - cmdColW - 1
+			desc := clipANSI(r.desc, descMax)
+			body = fgHex(nameFg) + bgHex(rowBg) + " " + nameDisp + strings.Repeat(" ", padCols+1) + ansiReset +
+				fgHex(descFg) + bgHex(rowBg) + desc + ansiReset
+		} else {
+			body = fgHex(nameFg) + bgHex(rowBg) + " " + nameDisp + ansiReset
+		}
+		out = append(out, leftRail+padRightBg(body, rowBg, innerW)+rightRail)
 	}
 	return out
 }
 
+// stripProvenanceTag removes PiG's leading provenance tag ("[t] ", "[u] ", "[p] ", "[u:...] ")
+// from slash command descriptions so the popup matches OpenCode v2.4.3's clean description text.
+func stripProvenanceTag(desc string) string {
+	if strings.HasPrefix(desc, "[") {
+		if closeIdx := strings.IndexByte(desc, ']'); closeIdx > 1 && closeIdx < 24 {
+			rest := strings.TrimSpace(desc[closeIdx+1:])
+			if rest != "" {
+				return rest
+			}
+		}
+	}
+	return desc
+}
+
+// splitAutocompletePlainLine splits a PiG SelectList fallback row ("cmd   description text")
+// into (name, description) on a run of 2+ spaces (or single space if first token is a command).
+func splitAutocompletePlainLine(s string) (name, desc string) {
+	if idx := strings.Index(s, "  "); idx > 0 {
+		return strings.TrimSpace(s[:idx]), strings.TrimSpace(s[idx:])
+	}
+	if idx := strings.IndexByte(s, ' '); idx > 0 {
+		return strings.TrimSpace(s[:idx]), strings.TrimSpace(s[idx+1:])
+	}
+	return s, ""
+}
 func findSelectList(node *fe.ViewNode) *fe.ViewNode {
 	if node == nil {
 		return nil

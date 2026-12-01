@@ -25,6 +25,9 @@ type ThemePalette struct {
 	Background        string
 	BackgroundPanel   string
 	BackgroundElement string
+	PopupBg           string
+	SelectionBg       string
+	SelectionBorder   string
 	Text              string
 	TextMuted         string
 	Border            string
@@ -38,6 +41,27 @@ type ThemePalette struct {
 	Warning           string
 	Success           string
 	Info              string
+}
+
+func (t ThemePalette) popupBg() string {
+	if t.PopupBg != "" {
+		return t.PopupBg
+	}
+	return t.BackgroundElement
+}
+
+func (t ThemePalette) selectionBg() string {
+	if t.SelectionBg != "" {
+		return t.SelectionBg
+	}
+	return tint(t.BackgroundElement, t.Secondary, 0.25)
+}
+
+func (t ThemePalette) selectionBorder() string {
+	if t.SelectionBorder != "" {
+		return t.SelectionBorder
+	}
+	return t.Secondary
 }
 
 var builtinThemes = map[string]ThemePalette{
@@ -660,24 +684,27 @@ var builtinThemes = map[string]ThemePalette{
 	"oc-2": {
 		Name:              "oc-2",
 		Primary:           "#fab283",
-		Secondary:         "#5c9cf5",
-		Accent:            "#9d7cd8",
-		Background:        "#141414",
-		BackgroundPanel:   "#1f1f1f",
-		BackgroundElement: "#302f2f",
-		Text:              "#f1ece8",
-		TextMuted:         "#92908e",
-		Border:            "#545251",
-		BorderActive:      "#777573",
-		BorderSubtle:      "#41403f",
+		Secondary:         "#7699fe",
+		Accent:            "#a383e2",
+		Background:        "#080808",
+		BackgroundPanel:   "#141414",
+		BackgroundElement: "#181818",
+		PopupBg:           "#202020",
+		SelectionBg:       "#23344b",
+		SelectionBorder:   "#7699fe",
+		Text:              "#ffffff",
+		TextMuted:         "#808080",
+		Border:            "#484848",
+		BorderActive:      "#7699fe",
+		BorderSubtle:      "#303030",
 		DiffAdded:         "#c8ffc4",
 		DiffRemoved:       "#fc533a",
 		DiffAddedBg:       "#3d473d",
 		DiffRemovedBg:     "#472824",
-		Error:             "#fc533a",
-		Warning:           "#fcd53a",
-		Success:           "#12c905",
-		Info:              "#edb2f1",
+		Error:             "#ef6c6c",
+		Warning:           "#f5a742",
+		Success:           "#9ee77a",
+		Info:              "#7699fe",
 	},
 	"one-dark": {
 		Name:              "one-dark",
@@ -748,24 +775,27 @@ var builtinThemes = map[string]ThemePalette{
 	"opencode": {
 		Name:              "opencode",
 		Primary:           "#fab283",
-		Secondary:         "#5c9cf5",
-		Accent:            "#9d7cd8",
-		Background:        "#141414",
-		BackgroundPanel:   "#1f1f1f",
-		BackgroundElement: "#302f2f",
-		Text:              "#f1ece8",
-		TextMuted:         "#92908e",
-		Border:            "#545251",
-		BorderActive:      "#777573",
-		BorderSubtle:      "#41403f",
+		Secondary:         "#7699fe",
+		Accent:            "#a383e2",
+		Background:        "#080808",
+		BackgroundPanel:   "#141414",
+		BackgroundElement: "#181818",
+		PopupBg:           "#202020",
+		SelectionBg:       "#23344b",
+		SelectionBorder:   "#7699fe",
+		Text:              "#ffffff",
+		TextMuted:         "#808080",
+		Border:            "#484848",
+		BorderActive:      "#7699fe",
+		BorderSubtle:      "#303030",
 		DiffAdded:         "#c8ffc4",
 		DiffRemoved:       "#fc533a",
 		DiffAddedBg:       "#3d473d",
 		DiffRemovedBg:     "#472824",
-		Error:             "#fc533a",
-		Warning:           "#fcd53a",
-		Success:           "#12c905",
-		Info:              "#edb2f1",
+		Error:             "#ef6c6c",
+		Warning:           "#f5a742",
+		Success:           "#9ee77a",
+		Info:              "#7699fe",
 	},
 	"opencode-classic": {
 		Name:              "opencode-classic",
@@ -1398,6 +1428,38 @@ func padRightBg(s, bg string, width int) string {
 		return clipped
 	}
 	return clipped + bgHex(bg) + strings.Repeat(" ", width-w) + ansiReset
+}
+
+// paintRowOnBg paints line across the full cols width on the given background hex,
+// ensuring internal ANSI resets restore bg instead of bleeding the terminal default.
+func paintRowOnBg(line, bg string, cols int) string {
+	if cols <= 0 {
+		return ""
+	}
+	clipped := clipANSI(line, cols)
+	w := visibleWidth(clipped)
+	bgSeq := bgHex(bg)
+	if bgSeq == "" {
+		if w < cols {
+			return clipped + strings.Repeat(" ", cols-w)
+		}
+		return clipped
+	}
+	if clipped == "" {
+		return bgSeq + strings.Repeat(" ", cols) + ansiReset
+	}
+	body := strings.ReplaceAll(clipped, ansiReset, ansiReset+bgSeq)
+	var b strings.Builder
+	b.Grow(len(bgSeq) + len(body) + (cols - w) + 2*len(ansiReset) + len(bgSeq))
+	b.WriteString(bgSeq)
+	b.WriteString(body)
+	if w < cols {
+		b.WriteString(ansiReset)
+		b.WriteString(bgSeq)
+		b.WriteString(strings.Repeat(" ", cols-w))
+	}
+	b.WriteString(ansiReset)
+	return b.String()
 }
 
 // wrapPlain wraps plain text to maxCols per line, preserving explicit newlines.

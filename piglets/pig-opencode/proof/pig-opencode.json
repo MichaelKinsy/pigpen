@@ -626,6 +626,49 @@
           "requireAlive": true
         },
         {
+          "name": "open-slash-autocomplete",
+          "action": "type",
+          "text": "/"
+        },
+        {
+          "name": "assert-slash-autocomplete-alphabetical",
+          "action": "wait_settle",
+          "ms": 2500,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "containsAny": [
+            "/agents",
+            "/btw"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "dismiss-slash-autocomplete",
+          "action": "key",
+          "text": "Esc"
+        },
+        {
+          "name": "settle-slash-esc",
+          "action": "wait_settle",
+          "ms": 1200,
+          "settleQuietMs": 250,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "clear-slash-line",
+          "action": "type",
+          "text": "\u0015"
+        },
+        {
+          "name": "settle-slash-dismiss",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 300,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
           "name": "run-status",
           "action": "type",
           "text": "/status\r"

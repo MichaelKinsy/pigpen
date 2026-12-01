@@ -642,6 +642,7 @@ func (s *runtimeState) handleWrite(ctx sdk.Context, params map[string]any) (any,
 	}
 
 	s.recordModifiedFile(ctx, absPath)
+	s.runFormattersForFile(absPath)
 	patch := buildUnifiedDiff(absPath, oldContent, content)
 
 	return sdk.ToolResult{

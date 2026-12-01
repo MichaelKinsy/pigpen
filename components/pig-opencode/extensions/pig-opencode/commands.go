@@ -80,6 +80,10 @@ func (s *runtimeState) registerShortcuts(ext *sdk.Extension) {
 	ext.Shortcut("ctrl+p", "Open OpenCode command palette", func(ctx sdk.Context) error {
 		return s.openCommandPalette(ctx)
 	})
+
+	ext.Shortcut("f2", "Cycle recent OpenCode models", func(ctx sdk.Context) error {
+		return s.cmdModels(ctx, "--recent")
+	})
 }
 
 func (s *runtimeState) openCommandPalette(ctx sdk.Context) error {
@@ -306,6 +310,26 @@ func (s *runtimeState) cmdThemes(ctx sdk.Context, args string) error {
 
 func (s *runtimeState) cmdModels(ctx sdk.Context, args string) error {
 	target := strings.TrimSpace(args)
+	if target == "--recent" || target == "-r" {
+		recent := s.getRecentModels()
+		if len(recent) < 2 {
+			if len(recent) == 1 {
+				safeNotify(ctx, fmt.Sprintf("Only one recent model recorded (%s).", recent[0]), "info")
+			} else {
+				safeNotify(ctx, "No recent models recorded yet. Switch models with /models first.", "info")
+			}
+			return nil
+		}
+		prev := recent[1]
+		if _, setErr := safeSetModelNamed(ctx, prev); setErr != nil {
+			safeNotify(ctx, fmt.Sprintf("Failed to switch to previous model %s: %v", prev, setErr), "warning")
+			return nil
+		}
+		s.recordRecentModel(prev)
+		s.syncActiveTools(ctx, prev)
+		safeNotify(ctx, fmt.Sprintf("Switched to recent model %s", prev), "info")
+		return nil
+	}
 	avail, err := ctx.ModelRegistry().GetAvailable()
 	if err != nil {
 		ctx.Notify(fmt.Sprintf("Failed to list models: %v", err), "warning")
@@ -363,6 +387,7 @@ func (s *runtimeState) cmdModels(ctx sdk.Context, args string) error {
 				s.syncActiveTools(ctx, id)
 			}
 		}
+		s.recordRecentModel(target)
 		ctx.Notify(fmt.Sprintf("Switched model to %s", target), "info")
 		return nil
 	}
@@ -373,6 +398,7 @@ func (s *runtimeState) cmdModels(ctx sdk.Context, args string) error {
 		return nil
 	}
 	s.syncActiveTools(ctx, target)
+	s.recordRecentModel(target)
 	ctx.Notify(fmt.Sprintf("Switched model to %s", target), "info")
 	return nil
 }
@@ -447,6 +473,12 @@ func (s *runtimeState) cmdStatus(ctx sdk.Context) error {
 	}
 	fmt.Fprintf(&b, "  Skills:   %d discovered\n", len(cfg.DiscoveredSkills))
 	fmt.Fprintf(&b, "  MCP:      %s\n", formatMCPStatus(cfg, regMCP))
+	if len(cfg.LSP) > 0 {
+		fmt.Fprintf(&b, "  LSP:      %d configured\n", len(cfg.LSP))
+	}
+	if sp := s.getSpeed(); sp != "" && sp != "standard" {
+		fmt.Fprintf(&b, "  Speed:    %s\n", sp)
+	}
 	fmt.Fprintf(&b, "  Todos:    %d\n", len(todos))
 	fmt.Fprintf(&b, "  Modified: %d file(s)\n", len(modified))
 	if len(cfg.Warnings) > 0 {
@@ -825,6 +857,11 @@ func (s *runtimeState) cmdExport(ctx sdk.Context, args string) error {
 			fmt.Fprintf(&b, "- `%s`\n", f)
 		}
 	}
+	if len(branch) > 0 || len(modified) > 0 {
+		b.WriteString("\n## Summary\n\n```\n")
+		b.WriteString(GenerateSessionSummary(branch, modified))
+		b.WriteString("\n```\n")
+	}
 	b.WriteString("\n## Transcript\n\n")
 	for _, entry := range branch {
 		if entry.Type != "message" {
@@ -929,28 +966,43 @@ func (s *runtimeState) cmdHelp(ctx sdk.Context) error {
 	help := strings.Join([]string{
 		"OpenCode v2.4.3 commands:",
 		"  /agents [name]     Switch agent (build, plan, custom) [alias: /agent]",
+		"  /btw <question>    Ask an ephemeral side question from current context",
 		"  /build             Switch to build mode",
-		"  /plan              Switch to plan mode (read-only)",
-		"  /themes [name]     Switch OpenCode theme (47 themes)",
-		"  /models [spec]     List or switch models",
-		"  /thinking [level]  Cycle or set thinking level (off|minimal|low|medium|high) [alias: /variants]",
-		"  /mcps              List registered & configured MCP servers",
-		"  /status            Show agent, model, config, skills, MCP, modified files",
-		"  /skills            List discovered skills",
-		"  /diff              Show git diff & --stat",
-		"  /undo              Revert last turn's file edits & conversation branch",
-		"  /redo              Restore last undone turn's file edits & branch",
-		"  /copy              Copy last assistant response to clipboard",
-		"  /export [path]     Export session transcript to Markdown",
-		"  /sessions          List or switch saved sessions",
-		"  /new               Start a new session",
+		"  /cd <dir>          Change working directory and reload OpenCode config",
+		"  /clear             Start a new session (alias for /new)",
 		"  /compact           Compact session context",
-		"  /find <query>      Search messages in current session",
-		"  /init              Generate AGENTS.md for this repository",
-		"  /review [ref]      Review recent changes",
+		"  /connect [prov]    Inspect or configure provider auth [alias: /auth]",
+		"  /copy              Copy last assistant response to clipboard",
+		"  /debug             Show OpenCode diagnostics (cwd, tools, config, MCP, LSP)",
 		"  /details           Toggle tool output expansion",
+		"  /diff              Show git diff & --stat",
+		"  /editor            Edit prompt in external $VISUAL / $EDITOR",
 		"  /exit /quit /q     Exit OpenCode",
-		"Shortcuts: Shift+Tab (cycle agent), Ctrl+T (cycle thinking), Ctrl+P (command palette), !<cmd> (shell)",
+		"  /export [path]     Export session transcript to Markdown",
+		"  /find <query>      Search messages in current session",
+		"  /highlights        Show OpenCode v2.4.3 release highlights",
+		"  /init              Generate AGENTS.md for this repository",
+		"  /mcps              List registered & configured MCP servers",
+		"  /models [spec]     List or switch models (--recent cycles previous)",
+		"  /new               Start a new session",
+		"  /open [path]       Show current project info or switch directory",
+		"  /plan              Switch to plan mode (read-only)",
+		"  /plugins           List configured plugins and fused components",
+		"  /redo              Restore last undone turn's file edits & branch",
+		"  /rename <title>    Rename the current session",
+		"  /review [ref]      Review recent changes",
+		"  /sessions          List or switch saved sessions",
+		"  /skills            List discovered skills",
+		"  /speed [tier]      Toggle or set model speed tier (standard|fast)",
+		"  /stats             Show session statistics (turns, tools, tokens, cost)",
+		"  /status            Show agent, model, config, skills, MCP, modified files",
+		"  /themes [name]     Switch OpenCode theme (47 themes)",
+		"  /thinking [level]  Cycle or set thinking level [alias: /variants]",
+		"  /timeline          Browse conversation branch timeline and jump",
+		"  /undo              Revert last turn's file edits & conversation branch",
+		"  /usage             Show model context window utilization and pricing",
+		"  /worktrees [cmd]   Manage git worktrees (list|create|remove)",
+		"Shortcuts: Shift+Tab (cycle agent), Ctrl+T (cycle thinking), F2 (recent model), Ctrl+P (command palette), !<cmd> (shell)",
 	}, "\n")
 	ctx.Notify(help, "info")
 	return nil

@@ -1,12 +1,14 @@
 package pigopencode
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
-
+	"time"
 	"github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
@@ -66,6 +68,7 @@ func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, 
 			return nil, sdk.NewToolError(fmt.Sprintf("failed to write %s: %v", absPath, err))
 		}
 		s.recordModifiedFile(ctx, absPath)
+		s.runFormattersForFile(absPath)
 		return sdk.ToolResult{
 			Content: "Edit applied successfully.",
 			Preview: fmt.Sprintf("edited %s", filepath.Base(absPath)),
@@ -101,6 +104,7 @@ func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, 
 	}
 
 	s.recordModifiedFile(ctx, absPath)
+	s.runFormattersForFile(absPath)
 	patch := buildUnifiedDiff(absPath, normContent, updated)
 
 	return sdk.ToolResult{
@@ -610,4 +614,66 @@ func buildUnifiedDiff(filePath, oldText, newText string) string {
 		fmt.Fprintf(&b, " %s\n", oldLines[i])
 	}
 	return b.String()
+}
+
+// runFormattersForFile runs any configured, enabled post-edit auto-formatter
+// whose extension list matches absPath. Failures are best-effort and non-fatal.
+func (s *runtimeState) runFormattersForFile(absPath string) {
+	cfg := s.getConfig()
+	if cfg == nil || len(cfg.Formatter) == 0 || absPath == "" {
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(absPath))
+	names := make([]string, 0, len(cfg.Formatter))
+	for k := range cfg.Formatter {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		fc := cfg.Formatter[name]
+		if fc.Disabled || len(fc.Command) == 0 {
+			continue
+		}
+		if len(fc.Extensions) > 0 {
+			matched := false
+			for _, allowed := range fc.Extensions {
+				norm := strings.ToLower(strings.TrimSpace(allowed))
+				if norm != "" && !strings.HasPrefix(norm, ".") {
+					norm = "." + norm
+				}
+				if norm == ext {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		args := make([]string, 0, len(fc.Command))
+		hasPlaceholder := false
+		for _, tok := range fc.Command {
+			if strings.Contains(tok, "$FILE") {
+				hasPlaceholder = true
+				tok = strings.ReplaceAll(tok, "$FILE", absPath)
+			}
+			args = append(args, tok)
+		}
+		if !hasPlaceholder {
+			args = append(args, absPath)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Dir = filepath.Dir(absPath)
+		if len(fc.Environment) > 0 {
+			env := os.Environ()
+			for k, v := range fc.Environment {
+				env = append(env, fmt.Sprintf("%s=%s", k, expandEnvTokens(v)))
+			}
+			cmd.Env = env
+		}
+		_ = cmd.Run()
+		cancel()
+	}
 }

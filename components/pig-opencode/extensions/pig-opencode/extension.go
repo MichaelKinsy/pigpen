@@ -36,6 +36,8 @@ type runtimeState struct {
 	agent            string
 	leftPlanMode     bool
 	theme            string
+	speed            string
+	recentModels     []string
 	todos            []TodoItem
 	modifiedFiles    []string
 	modifiedSet      map[string]bool
@@ -87,6 +89,7 @@ func Extension() *sdk.Extension {
 	state.registerTools(ext)
 	state.registerV2Tools(ext)
 	state.registerCommands(ext)
+	state.registerV2Commands(ext)
 	state.registerShortcuts(ext)
 
 	ext.OnSessionStart(func(ctx sdk.Context, _ map[string]any) (any, error) {
@@ -108,6 +111,7 @@ func Extension() *sdk.Extension {
 		if ctx.HasUI() {
 			_ = ctx.RegisterSprite(OpenCodeSpriteDefinition())
 			_ = ctx.SetLogin(OpenCodeLoginDefinition())
+			_ = ctx.AddAutocompleteProvider(alphabeticalSlashAutocompleteFactory)
 		}
 		state.publishStatus(ctx)
 		return nil, nil
@@ -115,10 +119,21 @@ func Extension() *sdk.Extension {
 
 	ext.OnEvent(sdk.EventModelSelect, func(ctx sdk.Context, data map[string]any) (any, error) {
 		modelID := ""
+		providerID := ""
 		if m, ok := data["model"].(map[string]any); ok {
 			if id, ok := m["id"].(string); ok {
 				modelID = id
 			}
+			if p, ok := m["provider"].(string); ok {
+				providerID = p
+			}
+		}
+		if modelID != "" {
+			spec := modelID
+			if providerID != "" && !strings.Contains(modelID, "/") {
+				spec = providerID + "/" + modelID
+			}
+			state.recordRecentModel(spec)
 		}
 		state.syncActiveTools(ctx, modelID)
 		return nil, nil
@@ -155,6 +170,7 @@ func Extension() *sdk.Extension {
 
 	ext.OnEvent(sdk.EventAgentEnd, func(ctx sdk.Context, _ map[string]any) (any, error) {
 		state.commitCurrentTurnSnapshots(ctx)
+		state.maybeAutoTitleSession(ctx)
 		return nil, nil
 	})
 
@@ -401,6 +417,9 @@ func (s *runtimeState) snapshotBeforeEdit(absPath string) {
 	if absPath == "" {
 		return
 	}
+	if cfg := s.getConfig(); !cfg.SnapshotsEnabled() {
+		return
+	}
 	clean := filepath.Clean(absPath)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -512,6 +531,12 @@ func (s *runtimeState) publishStatus(ctx sdk.Context) {
 	s.safeSetStatus(ctx, "opencode:mcp", formatMCPStatus(s.getConfig(), regMCP))
 	if lvl, err := safeGetThinkingLevel(ctx); err == nil && lvl != "" {
 		s.safeSetStatus(ctx, "opencode:thinking", lvl)
+	}
+	if sp := s.getSpeed(); sp != "" {
+		s.safeSetStatus(ctx, "opencode:speed", sp)
+	}
+	if cfg := s.getConfig(); cfg != nil && strings.TrimSpace(cfg.Username) != "" {
+		s.safeSetStatus(ctx, "opencode:user", strings.TrimSpace(cfg.Username))
 	}
 }
 
@@ -634,4 +659,278 @@ func (s *runtimeState) discoverUpwardAgentsMD(filePath, cwd string) string {
 	}
 	b.WriteString("</system-reminder>")
 	return b.String()
+}
+
+// sortSlashAutocompleteItems sorts slash-command autocomplete items alphabetically
+// by display label (or value), matching OpenCode v2.4.3 autocomplete.tsx:505.
+
+func stripSlashProvenanceTag(desc string) string {
+	if strings.HasPrefix(desc, "[") {
+		if closeIdx := strings.IndexByte(desc, ']'); closeIdx > 1 && closeIdx < 24 {
+			if rest := strings.TrimSpace(desc[closeIdx+1:]); rest != "" {
+				return rest
+			}
+		}
+	}
+	return desc
+}
+
+func sortSlashAutocompleteItems(items []sdk.AutocompleteItem) []sdk.AutocompleteItem {
+	if len(items) == 0 {
+		return items
+	}
+	out := make([]sdk.AutocompleteItem, len(items))
+	for i, it := range items {
+		it.Description = stripSlashProvenanceTag(it.Description)
+		out[i] = it
+	}
+	if len(out) <= 1 {
+		return out
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		ki := strings.ToLower(strings.TrimPrefix(out[i].Value, "/"))
+		kj := strings.ToLower(strings.TrimPrefix(out[j].Value, "/"))
+		if ki == "" {
+			ki = strings.ToLower(strings.TrimPrefix(out[i].Label, "/"))
+		}
+		if kj == "" {
+			kj = strings.ToLower(strings.TrimPrefix(out[j].Label, "/"))
+		}
+		if ki == kj {
+			return out[i].Value < out[j].Value
+		}
+		return ki < kj
+	})
+	return out
+}
+func isSlashCommandQuery(lines []string, cursorLine, cursorCol int) bool {
+	if cursorLine < 0 || cursorLine >= len(lines) {
+		return false
+	}
+	line := lines[cursorLine]
+	if cursorCol >= 0 && cursorCol < len(line) {
+		line = line[:cursorCol]
+	}
+	return strings.HasPrefix(line, "/") && !strings.ContainsAny(line, " \t")
+}
+
+func alphabeticalSlashAutocompleteFactory(_ sdk.Context, prev *sdk.AutocompleteProvider) (*sdk.AutocompleteProvider, error) {
+	if prev == nil {
+		return nil, nil
+	}
+	return &sdk.AutocompleteProvider{
+		TriggerCharacters:           prev.TriggerCharacters,
+		ApplyCompletion:             prev.ApplyCompletion,
+		ShouldTriggerFileCompletion: prev.ShouldTriggerFileCompletion,
+		GetSuggestions: func(ctx sdk.Context, lines []string, cursorLine, cursorCol int, force bool) (*sdk.AutocompleteSuggestions, error) {
+			if prev.GetSuggestions == nil {
+				return nil, nil
+			}
+			sugg, err := prev.GetSuggestions(ctx, lines, cursorLine, cursorCol, force)
+			if err != nil || sugg == nil {
+				return sugg, err
+			}
+			if isSlashCommandQuery(lines, cursorLine, cursorCol) {
+				sugg = &sdk.AutocompleteSuggestions{
+					Prefix: sugg.Prefix,
+					Items:  sortSlashAutocompleteItems(sugg.Items),
+				}
+			}
+			return sugg, nil
+		},
+	}, nil
+}
+
+func (s *runtimeState) getSpeed() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.speed == "" {
+		return "standard"
+	}
+	return s.speed
+}
+
+func (s *runtimeState) setSpeed(ctx sdk.Context, tier string) {
+	s.mu.Lock()
+	s.speed = tier
+	s.mu.Unlock()
+	s.safeSetStatus(ctx, "opencode:speed", tier)
+}
+
+func (s *runtimeState) recordRecentModel(spec string) {
+	spec = strings.TrimSpace(spec)
+	if spec == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := make([]string, 0, len(s.recentModels)+1)
+	next = append(next, spec)
+	for _, existing := range s.recentModels {
+		if existing != spec {
+			next = append(next, existing)
+		}
+		if len(next) >= 10 {
+			break
+		}
+	}
+	s.recentModels = next
+}
+
+func (s *runtimeState) getRecentModels() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]string, len(s.recentModels))
+	copy(out, s.recentModels)
+	return out
+}
+
+// setCwd validates target as an existing directory, updates runtimeState.cwd,
+// reloads OpenCode config for the new directory, and publishes updated status.
+func (s *runtimeState) setCwd(ctx sdk.Context, rawDir string) (string, error) {
+	target := strings.TrimSpace(rawDir)
+	if target == "" {
+		return "", fmt.Errorf("directory path is required")
+	}
+	target = expandHomePath(target)
+	if !filepath.IsAbs(target) {
+		base := s.effectiveCwd(ctx)
+		if base != "" {
+			target = filepath.Join(base, target)
+		}
+	}
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return "", fmt.Errorf("invalid directory %q: %w", rawDir, err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", fmt.Errorf("directory %q does not exist: %w", abs, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%q is not a directory", abs)
+	}
+	s.reloadForCwd(abs)
+	s.publishStatus(ctx)
+	return abs, nil
+}
+
+// maybeAutoTitleSession derives a concise 3-5 word session title on the first
+// completed turn if the session is still unnamed (OpenCode v2.4.3 agent:title).
+func (s *runtimeState) maybeAutoTitleSession(ctx sdk.Context) {
+	namePtr, err := safeGetSessionName(ctx)
+	if err == nil && namePtr != nil && strings.TrimSpace(*namePtr) != "" {
+		return
+	}
+	branch, err := safeGetBranch(ctx)
+	if err != nil || len(branch) == 0 {
+		return
+	}
+	firstPrompt := ""
+	for _, entry := range branch {
+		if entry.Type == "message" && entry.Role == "user" && strings.TrimSpace(entry.Content) != "" {
+			firstPrompt = strings.TrimSpace(entry.Content)
+			break
+		}
+	}
+	if firstPrompt == "" {
+		return
+	}
+	title := deriveSessionTitle(firstPrompt)
+	if title == "" {
+		return
+	}
+	_ = safeSetSessionName(ctx, title)
+}
+
+// deriveSessionTitle produces a clean 3-5 word session title from the first user prompt.
+func deriveSessionTitle(prompt string) string {
+	cleaned := strings.ReplaceAll(strings.ReplaceAll(prompt, "\r", " "), "\n", " ")
+	cleaned = strings.TrimSpace(cleaned)
+	if cleaned == "" {
+		return ""
+	}
+	words := strings.Fields(cleaned)
+	out := make([]string, 0, 5)
+	for _, w := range words {
+		trimmed := strings.Trim(w, "`\"'.,:;!?()[]{}")
+		if trimmed == "" {
+			continue
+		}
+		out = append(out, trimmed)
+		if len(out) >= 5 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	title := strings.Join(out, " ")
+	if len(title) > 50 {
+		title = strings.TrimSpace(title[:50])
+	}
+	return title
+}
+
+// GenerateSessionSummary formats a PR-style summary of conversation turns,
+// tool calls, and modified files (OpenCode v2.4.3 agent:summary helper).
+func GenerateSessionSummary(branch []sdk.BranchEntry, modifiedFiles []string) string {
+	userTurns := 0
+	assistantTurns := 0
+	toolCalls := 0
+	totalInput := 0
+	totalOutput := 0
+	firstPrompt := ""
+	for _, entry := range branch {
+		if entry.Type != "message" {
+			continue
+		}
+		switch entry.Role {
+		case "user":
+			userTurns++
+			if firstPrompt == "" && strings.TrimSpace(entry.Content) != "" {
+				firstPrompt = truncateSingleLine(strings.TrimSpace(entry.Content), 100)
+			}
+		case "assistant":
+			assistantTurns++
+			toolCalls += len(entry.ToolCalls)
+			if entry.Usage != nil {
+				totalInput += entry.Usage.Input
+				totalOutput += entry.Usage.Output
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("Session Summary\n")
+	if firstPrompt != "" {
+		fmt.Fprintf(&b, "  Topic:     %s\n", firstPrompt)
+	}
+	fmt.Fprintf(&b, "  Turns:     %d user, %d assistant\n", userTurns, assistantTurns)
+	fmt.Fprintf(&b, "  Tools:     %d call(s)\n", toolCalls)
+	if totalInput > 0 || totalOutput > 0 {
+		fmt.Fprintf(&b, "  Tokens:    %d in / %d out\n", totalInput, totalOutput)
+	}
+	fmt.Fprintf(&b, "  Modified:  %d file(s)\n", len(modifiedFiles))
+	for _, f := range modifiedFiles {
+		fmt.Fprintf(&b, "    - %s\n", f)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func safeGetSessionName(ctx sdk.Context) (name *string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("host unavailable: %v", r)
+		}
+	}()
+	return ctx.GetSessionName()
+}
+
+func safeSetSessionName(ctx sdk.Context, name string) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("host unavailable: %v", r)
+		}
+	}()
+	return ctx.SetSessionName(name)
 }

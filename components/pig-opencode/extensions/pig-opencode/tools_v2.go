@@ -1,6 +1,7 @@
 package pigopencode
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -8,16 +9,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
-
 	"github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
@@ -424,18 +426,61 @@ func (s *runtimeState) handleWebSearch(ctx sdk.Context, params map[string]any) (
 	var err error
 	provider := "duckduckgo"
 
-	switch {
-	case strings.TrimSpace(os.Getenv("EXA_API_KEY")) != "":
-		provider = "exa"
-		results, err = searchExa(reqCtx, client, query, strings.TrimSpace(os.Getenv("EXA_API_KEY")))
-	case strings.TrimSpace(os.Getenv("TAVILY_API_KEY")) != "":
-		provider = "tavily"
-		results, err = searchTavily(reqCtx, client, query, strings.TrimSpace(os.Getenv("TAVILY_API_KEY")))
-	case strings.TrimSpace(os.Getenv("PARALLEL_API_KEY")) != "":
-		provider = "parallel"
-		results, err = searchParallel(reqCtx, client, query, strings.TrimSpace(os.Getenv("PARALLEL_API_KEY")))
-	default:
-		results, err = searchDuckDuckGo(reqCtx, client, query)
+	cfg := s.getConfig()
+	cfgProvider := strings.ToLower(strings.TrimSpace(cfg.Websearch.Provider))
+	cfgKey := strings.TrimSpace(expandEnvTokens(cfg.Websearch.APIKey))
+	cfgBaseURL := strings.TrimRight(strings.TrimSpace(expandEnvTokens(cfg.Websearch.BaseURL)), "/")
+
+	if cfgProvider != "" {
+		provider = cfgProvider
+		switch cfgProvider {
+		case "exa":
+			key := cfgKey
+			if key == "" {
+				key = strings.TrimSpace(os.Getenv("EXA_API_KEY"))
+			}
+			results, err = searchExa(reqCtx, client, query, key, cfgBaseURL)
+		case "tavily":
+			key := cfgKey
+			if key == "" {
+				key = strings.TrimSpace(os.Getenv("TAVILY_API_KEY"))
+			}
+			results, err = searchTavily(reqCtx, client, query, key, cfgBaseURL)
+		case "brave":
+			key := cfgKey
+			if key == "" {
+				key = strings.TrimSpace(os.Getenv("BRAVE_API_KEY"))
+			}
+			results, err = searchBrave(reqCtx, client, query, key, cfgBaseURL)
+		case "parallel":
+			key := cfgKey
+			if key == "" {
+				key = strings.TrimSpace(os.Getenv("PARALLEL_API_KEY"))
+			}
+			results, err = searchParallel(reqCtx, client, query, key, cfgBaseURL)
+		case "ddg", "duckduckgo":
+			provider = "duckduckgo"
+			results, err = searchDuckDuckGo(reqCtx, client, query, cfgBaseURL)
+		default:
+			return nil, sdk.NewToolError(fmt.Sprintf("unsupported websearch provider %q", cfgProvider))
+		}
+	} else {
+		switch {
+		case strings.TrimSpace(os.Getenv("EXA_API_KEY")) != "":
+			provider = "exa"
+			results, err = searchExa(reqCtx, client, query, strings.TrimSpace(os.Getenv("EXA_API_KEY")), cfgBaseURL)
+		case strings.TrimSpace(os.Getenv("TAVILY_API_KEY")) != "":
+			provider = "tavily"
+			results, err = searchTavily(reqCtx, client, query, strings.TrimSpace(os.Getenv("TAVILY_API_KEY")), cfgBaseURL)
+		case strings.TrimSpace(os.Getenv("BRAVE_API_KEY")) != "":
+			provider = "brave"
+			results, err = searchBrave(reqCtx, client, query, strings.TrimSpace(os.Getenv("BRAVE_API_KEY")), cfgBaseURL)
+		case strings.TrimSpace(os.Getenv("PARALLEL_API_KEY")) != "":
+			provider = "parallel"
+			results, err = searchParallel(reqCtx, client, query, strings.TrimSpace(os.Getenv("PARALLEL_API_KEY")), cfgBaseURL)
+		default:
+			results, err = searchDuckDuckGo(reqCtx, client, query, cfgBaseURL)
+		}
 	}
 	if err != nil {
 		return nil, sdk.NewToolError(fmt.Sprintf("websearch (%s) failed: %v", provider, err))
@@ -465,13 +510,17 @@ func (s *runtimeState) handleWebSearch(ctx sdk.Context, params map[string]any) (
 	}, nil
 }
 
-func searchExa(ctx context.Context, client *http.Client, query, apiKey string) ([]webSearchResult, error) {
+func searchExa(ctx context.Context, client *http.Client, query, apiKey, baseURL string) ([]webSearchResult, error) {
 	payload, _ := json.Marshal(map[string]any{
 		"query":      query,
 		"numResults": 8,
 		"contents":   map[string]any{"text": map[string]any{"maxCharacters": 500}},
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.exa.ai/search", bytes.NewReader(payload))
+	endpoint := "https://api.exa.ai/search"
+	if baseURL != "" {
+		endpoint = baseURL + "/search"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
@@ -502,13 +551,17 @@ func searchExa(ctx context.Context, client *http.Client, query, apiKey string) (
 	return out, nil
 }
 
-func searchTavily(ctx context.Context, client *http.Client, query, apiKey string) ([]webSearchResult, error) {
+func searchTavily(ctx context.Context, client *http.Client, query, apiKey, baseURL string) ([]webSearchResult, error) {
 	payload, _ := json.Marshal(map[string]any{
 		"api_key":     apiKey,
 		"query":       query,
 		"max_results": 8,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.tavily.com/search", bytes.NewReader(payload))
+	endpoint := "https://api.tavily.com/search"
+	if baseURL != "" {
+		endpoint = baseURL + "/search"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
@@ -538,12 +591,57 @@ func searchTavily(ctx context.Context, client *http.Client, query, apiKey string
 	return out, nil
 }
 
-func searchParallel(ctx context.Context, client *http.Client, query, apiKey string) ([]webSearchResult, error) {
+func searchBrave(ctx context.Context, client *http.Client, query, apiKey, baseURL string) ([]webSearchResult, error) {
+	endpoint := "https://api.search.brave.com/res/v1/web/search"
+	if baseURL != "" {
+		endpoint = baseURL + "/res/v1/web/search"
+	}
+	u := endpoint + "?q=" + url.QueryEscape(query) + "&count=8"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if apiKey != "" {
+		req.Header.Set("X-Subscription-Token", apiKey)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var parsed struct {
+		Web struct {
+			Results []struct {
+				Title       string `json:"title"`
+				URL         string `json:"url"`
+				Description string `json:"description"`
+			} `json:"results"`
+		} `json:"web"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil, err
+	}
+	out := make([]webSearchResult, 0, len(parsed.Web.Results))
+	for _, r := range parsed.Web.Results {
+		out = append(out, webSearchResult{Title: r.Title, URL: r.URL, Snippet: strings.TrimSpace(r.Description)})
+	}
+	return out, nil
+}
+
+func searchParallel(ctx context.Context, client *http.Client, query, apiKey, baseURL string) ([]webSearchResult, error) {
 	payload, _ := json.Marshal(map[string]any{
 		"objective":   query,
 		"max_results": 8,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.parallel.ai/v1beta/search", bytes.NewReader(payload))
+	endpoint := "https://api.parallel.ai/v1beta/search"
+	if baseURL != "" {
+		endpoint = baseURL + "/v1beta/search"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
@@ -576,8 +674,12 @@ func searchParallel(ctx context.Context, client *http.Client, query, apiKey stri
 
 var reDDGLink = regexp.MustCompile(`(?is)<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
 
-func searchDuckDuckGo(ctx context.Context, client *http.Client, query string) ([]webSearchResult, error) {
-	u := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(query)
+func searchDuckDuckGo(ctx context.Context, client *http.Client, query, baseURL string) ([]webSearchResult, error) {
+	endpoint := "https://html.duckduckgo.com/html/"
+	if baseURL != "" {
+		endpoint = baseURL + "/"
+	}
+	u := endpoint + "?q=" + url.QueryEscape(query)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
@@ -614,6 +716,23 @@ func searchDuckDuckGo(ctx context.Context, client *http.Client, query string) ([
 // execute tool (OpenCode v2.4.3 Code Mode)
 // ---------------------------------------------------------------------------
 
+func codeModeCatalog() []map[string]any {
+	return []map[string]any{
+		{"name": "tools.opencode.models", "description": "Filter and paginate available models configured in OpenCode ({ provider?, query?, limit?, offset? })"},
+		{"name": "tools.opencode.cd", "description": "Change the session working directory ({ path })"},
+		{"name": "tools.cd", "description": "Alias for tools.opencode.cd ({ path })"},
+		{"name": "tools.opencode.session_rename", "description": "Rename the current session ({ title })"},
+		{"name": "tools.opencode.session_read", "description": "Read messages from the current session transcript ({ limit?, offset?, role? })"},
+		{"name": "tools.opencode.session_search", "description": "Full-text search across the current session and saved sessions ({ query, limit? })"},
+		{"name": "tools.opencode.session_move", "description": "Move the current session working directory ({ directory })"},
+		{"name": "tools.opencode.session_interrupt", "description": "Interrupt active background shells/subagents or current turn ({ sessionID? })"},
+		{"name": "tools.opencode.worktree_list", "description": "List git worktrees in the current repository"},
+		{"name": "tools.opencode.worktree_create", "description": "Create a new git worktree ({ branch, path?, base? })"},
+		{"name": "tools.opencode.worktree_remove", "description": "Remove a git worktree ({ path, force? })"},
+		{"name": "tools.opencode.list_mcp_resources", "description": "List configured and registered MCP servers/resources"},
+	}
+}
+
 func (s *runtimeState) handleExecute(ctx sdk.Context, params map[string]any) (any, error) {
 	code := sdk.Param[string](params, "code")
 	if strings.TrimSpace(code) == "" {
@@ -623,16 +742,8 @@ func (s *runtimeState) handleExecute(ctx sdk.Context, params map[string]any) (an
 		return nil, sdk.NewToolError(err.Error())
 	}
 
-	catalog := []map[string]any{
-		{"name": "tools.opencode.models", "description": "List available models configured in OpenCode"},
-		{"name": "tools.opencode.session_rename", "description": "Rename the current session"},
-		{"name": "tools.opencode.worktree_list", "description": "List git worktrees in the current repository"},
-		{"name": "tools.opencode.list_mcp_resources", "description": "List configured MCP server resources"},
-	}
-
-	modelsList := s.listCatalogModels(ctx)
+	catalog := codeModeCatalog()
 	catalogJSON, _ := json.Marshal(catalog)
-	modelsJSON, _ := json.Marshal(modelsList)
 
 	// Prefer node or bun if installed on PATH for full JS execution.
 	runtimeBin := ""
@@ -643,11 +754,421 @@ func (s *runtimeState) handleExecute(ctx sdk.Context, params map[string]any) (an
 	}
 
 	if runtimeBin != "" {
-		return s.runJSCodeMode(ctx, runtimeBin, code, string(catalogJSON), string(modelsJSON))
+		return s.runJSCodeMode(ctx, runtimeBin, code, string(catalogJSON))
 	}
 
-	// Pure-Go fallback interpreter for common Code Mode expressions.
-	return s.runGoCodeModeFallback(code, catalog, modelsList)
+	// Pure-Go fallback interpreter for common Code Mode expressions when neither bun nor node is installed.
+	return s.runGoCodeModeFallback(ctx, code, catalog)
+}
+
+// dispatchCodeModeCall executes a real Go-backed Code Mode tool against live runtimeState and sdk.Context.
+func (s *runtimeState) dispatchCodeModeCall(ctx sdk.Context, method string, args map[string]any) (any, error) {
+	if args == nil {
+		args = map[string]any{}
+	}
+	switch method {
+	case "opencode.models":
+		return s.codeModeModels(ctx, args), nil
+	case "cd", "opencode.cd":
+		rawPath := sdk.Param[string](args, "path")
+		if strings.TrimSpace(rawPath) == "" {
+			rawPath = sdk.Param[string](args, "directory")
+		}
+		abs, err := s.setCwd(ctx, rawPath)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"cwd": abs}, nil
+	case "opencode.session_rename", "opencode.session.rename":
+		title := strings.TrimSpace(sdk.Param[string](args, "title"))
+		if title == "" {
+			return nil, fmt.Errorf("title is required")
+		}
+		err := safeSetSessionName(ctx, title)
+		return map[string]any{"renamed": err == nil, "title": title, "sessionID": safeSessionID(ctx)}, nil
+	case "opencode.session_read", "opencode.session.read":
+		return s.codeModeSessionRead(ctx, args), nil
+	case "opencode.session_search", "opencode.session.search":
+		return s.codeModeSessionSearch(ctx, args), nil
+	case "opencode.session_move", "opencode.session.move":
+		dir := strings.TrimSpace(sdk.Param[string](args, "directory"))
+		if dir == "" {
+			dir = strings.TrimSpace(sdk.Param[string](args, "path"))
+		}
+		abs, err := s.setCwd(ctx, dir)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"sessionID": safeSessionID(ctx), "directory": abs}, nil
+	case "opencode.session_interrupt", "opencode.session.interrupt":
+		return s.codeModeSessionInterrupt(ctx, args), nil
+	case "opencode.worktree_list":
+		list, err := listGitWorktrees(s.effectiveCwd(ctx))
+		if err != nil {
+			return nil, err
+		}
+		return list, nil
+	case "opencode.worktree_create":
+		branch := strings.TrimSpace(sdk.Param[string](args, "branch"))
+		if branch == "" {
+			branch = strings.TrimSpace(sdk.Param[string](args, "name"))
+		}
+		targetPath := strings.TrimSpace(sdk.Param[string](args, "path"))
+		baseRef := strings.TrimSpace(sdk.Param[string](args, "base"))
+		entry, err := s.createGitWorktree(s.effectiveCwd(ctx), branch, targetPath, baseRef)
+		if err != nil {
+			return nil, err
+		}
+		return entry, nil
+	case "opencode.worktree_remove":
+		targetPath := strings.TrimSpace(sdk.Param[string](args, "path"))
+		if targetPath == "" {
+			targetPath = strings.TrimSpace(sdk.Param[string](args, "directory"))
+		}
+		force := paramBool(args, "force", false)
+		if err := s.checkPermission(ctx, "edit", targetPath); err != nil {
+			return nil, err
+		}
+		if err := removeGitWorktree(s.effectiveCwd(ctx), targetPath, force); err != nil {
+			return nil, err
+		}
+		return map[string]any{"path": targetPath, "removed": true}, nil
+	case "opencode.list_mcp_resources":
+		return s.codeModeListMCPResources(ctx, args), nil
+	default:
+		return nil, fmt.Errorf("unknown Code Mode tool %q", method)
+	}
+}
+
+func (s *runtimeState) codeModeModels(ctx sdk.Context, args map[string]any) map[string]any {
+	allModels := s.listCatalogModels(ctx)
+	providerFilter := strings.ToLower(strings.TrimSpace(sdk.Param[string](args, "provider")))
+	query := strings.ToLower(strings.TrimSpace(sdk.Param[string](args, "query")))
+	queryTerms := strings.Fields(query)
+	limit := paramInt(args, "limit", 20)
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	offset := paramInt(args, "offset", 0)
+	if offset < 0 {
+		offset = 0
+	}
+
+	filtered := make([]map[string]any, 0, len(allModels))
+	for _, m := range allModels {
+		prov := strings.ToLower(fmt.Sprint(m["provider"]))
+		if m["provider"] == nil {
+			prov = ""
+		}
+		id := fmt.Sprint(m["id"])
+		name := fmt.Sprint(m["name"])
+		if m["name"] == nil {
+			name = ""
+		}
+		if providerFilter != "" && prov != providerFilter {
+			continue
+		}
+		if len(queryTerms) > 0 {
+			hay := strings.ToLower(prov + "/" + id + " " + name)
+			ok := true
+			for _, term := range queryTerms {
+				if !strings.Contains(hay, term) {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+		}
+		filtered = append(filtered, m)
+	}
+
+	total := len(filtered)
+	start := offset
+	if start > total {
+		start = total
+	}
+	end := start + limit
+	if end > total {
+		end = total
+	}
+	page := filtered[start:end]
+	var next any
+	if end < total {
+		next = end
+	}
+	return map[string]any{
+		"models": page,
+		"total":  total,
+		"offset": offset,
+		"limit":  limit,
+		"next":   next,
+	}
+}
+
+func (s *runtimeState) codeModeSessionRead(ctx sdk.Context, args map[string]any) map[string]any {
+	branch, _ := safeGetBranch(ctx)
+	roleFilter := strings.ToLower(strings.TrimSpace(sdk.Param[string](args, "role")))
+	limit := paramInt(args, "limit", 20)
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	offset := paramInt(args, "offset", 0)
+	if offset < 0 {
+		offset = 0
+	}
+
+	var msgs []map[string]any
+	for _, entry := range branch {
+		if entry.Type != "message" {
+			continue
+		}
+		if roleFilter != "" && strings.ToLower(entry.Role) != roleFilter {
+			continue
+		}
+		item := map[string]any{
+			"id":      entry.ID,
+			"role":    entry.Role,
+			"content": entry.Content,
+		}
+		if entry.ToolName != "" {
+			item["toolName"] = entry.ToolName
+		}
+		if len(entry.ToolCalls) > 0 {
+			calls := make([]string, 0, len(entry.ToolCalls))
+			for _, tc := range entry.ToolCalls {
+				calls = append(calls, tc.Name)
+			}
+			item["toolCalls"] = calls
+		}
+		msgs = append(msgs, item)
+	}
+	total := len(msgs)
+	start := offset
+	if start > total {
+		start = total
+	}
+	end := start + limit
+	if end > total {
+		end = total
+	}
+	return map[string]any{
+		"sessionID": safeSessionID(ctx),
+		"total":     total,
+		"offset":    offset,
+		"messages":  msgs[start:end],
+	}
+}
+
+func (s *runtimeState) codeModeSessionSearch(ctx sdk.Context, args map[string]any) map[string]any {
+	query := strings.TrimSpace(sdk.Param[string](args, "query"))
+	limit := paramInt(args, "limit", 10)
+	if limit <= 0 {
+		limit = 10
+	}
+	qLower := strings.ToLower(query)
+
+	var results []map[string]any
+	if branch, err := safeGetBranch(ctx); err == nil {
+		curID := safeSessionID(ctx)
+		for _, entry := range branch {
+			if entry.Type != "message" || strings.TrimSpace(entry.Content) == "" {
+				continue
+			}
+			if qLower != "" && !strings.Contains(strings.ToLower(entry.Content), qLower) {
+				continue
+			}
+			results = append(results, map[string]any{
+				"sessionID": curID,
+				"messageID": entry.ID,
+				"role":      entry.Role,
+				"snippet":   extractMatchSnippet(entry.Content, query, 160),
+				"source":    "current",
+			})
+			if len(results) >= limit {
+				break
+			}
+		}
+	}
+
+	// Also scan saved .jsonl session files in the session directory when available.
+	if len(results) < limit {
+		if sessFilePtr, err := safeGetSessionFile(ctx); err == nil && sessFilePtr != nil && *sessFilePtr != "" {
+			curClean := filepath.Clean(*sessFilePtr)
+			sessDir := filepath.Dir(curClean)
+			if entries, readErr := os.ReadDir(sessDir); readErr == nil {
+				for _, e := range entries {
+					if len(results) >= limit {
+						break
+					}
+					if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".jsonl") {
+						continue
+					}
+					full := filepath.Join(sessDir, e.Name())
+					if filepath.Clean(full) == curClean {
+						continue
+					}
+					matches := searchSessionJSONLFile(full, qLower, query, limit-len(results))
+					results = append(results, matches...)
+				}
+			}
+		}
+	}
+
+	return map[string]any{
+		"query":   query,
+		"total":   len(results),
+		"matches": results,
+	}
+}
+
+func searchSessionJSONLFile(path, qLower, query string, maxMatches int) []map[string]any {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	sessID := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	var out []map[string]any
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var entry sdk.BranchEntry
+		if err := json.Unmarshal(line, &entry); err != nil {
+			continue
+		}
+		if entry.Type != "message" || strings.TrimSpace(entry.Content) == "" {
+			continue
+		}
+		if qLower != "" && !strings.Contains(strings.ToLower(entry.Content), qLower) {
+			continue
+		}
+		out = append(out, map[string]any{
+			"sessionID": sessID,
+			"messageID": entry.ID,
+			"role":      entry.Role,
+			"snippet":   extractMatchSnippet(entry.Content, query, 160),
+			"source":    path,
+		})
+		if len(out) >= maxMatches {
+			break
+		}
+	}
+	return out
+}
+
+func (s *runtimeState) codeModeSessionInterrupt(ctx sdk.Context, args map[string]any) map[string]any {
+	targetID := strings.TrimSpace(sdk.Param[string](args, "sessionID"))
+	stoppedShells := 0
+	stoppedSubagents := 0
+
+	// Stop matching or active background shells.
+	bgShells.mu.Lock()
+	for id, proc := range bgShells.procs {
+		if proc.Done {
+			continue
+		}
+		if targetID == "" || targetID == id {
+			if proc.cmd != nil {
+				killProcessGroup(proc.cmd)
+			}
+			proc.Done = true
+			stoppedShells++
+		}
+	}
+	bgShells.mu.Unlock()
+
+	// Abort matching or active child subagent sessions.
+	s.mu.Lock()
+	var children []*sdk.AgentSession
+	for id, sub := range s.subagentSessions {
+		if sub != nil && sub.Child != nil && (targetID == "" || targetID == id) {
+			children = append(children, sub.Child)
+		}
+	}
+	s.mu.Unlock()
+	for _, child := range children {
+		_ = child.Abort()
+		stoppedSubagents++
+	}
+
+	if targetID == "" && stoppedShells == 0 && stoppedSubagents == 0 {
+		func() {
+			defer func() { _ = recover() }()
+			ctx.Abort()
+		}()
+	}
+
+	return map[string]any{
+		"interrupted":      true,
+		"sessionID":        targetID,
+		"stoppedShells":    stoppedShells,
+		"stoppedSubagents": stoppedSubagents,
+	}
+}
+
+func (s *runtimeState) codeModeListMCPResources(ctx sdk.Context, args map[string]any) map[string]any {
+	serverFilter := strings.ToLower(strings.TrimSpace(sdk.Param[string](args, "server")))
+	var servers []map[string]any
+	seen := make(map[string]bool)
+
+	if reg, err := safeGetMcpServers(ctx); err == nil {
+		for _, srv := range reg {
+			if serverFilter != "" && strings.ToLower(srv.Name) != serverFilter {
+				continue
+			}
+			seen[srv.Name] = true
+			servers = append(servers, map[string]any{
+				"name":   srv.Name,
+				"type":   srv.Config.Type,
+				"url":    srv.Config.URL,
+				"status": "registered",
+			})
+		}
+	}
+	cfg := s.getConfig()
+	if cfg != nil {
+		names := make([]string, 0, len(cfg.MCP))
+		for k := range cfg.MCP {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if seen[name] {
+				continue
+			}
+			if serverFilter != "" && strings.ToLower(name) != serverFilter {
+				continue
+			}
+			entry := cfg.MCP[name]
+			status := "configured"
+			if entry.Enabled != nil && !*entry.Enabled {
+				status = "disabled"
+			}
+			servers = append(servers, map[string]any{
+				"name":   name,
+				"type":   entry.Type,
+				"url":    entry.URL,
+				"status": status,
+			})
+		}
+	}
+	return map[string]any{
+		"servers":   servers,
+		"resources": []map[string]any{},
+		"templates": []map[string]any{},
+	}
 }
 
 func (s *runtimeState) listCatalogModels(ctx sdk.Context) []map[string]any {
@@ -668,13 +1189,109 @@ func (s *runtimeState) listCatalogModels(ctx sdk.Context) []map[string]any {
 		return out
 	}
 	cfg := s.getConfig()
-	if cfg != nil && cfg.Model != "" {
-		out = append(out, map[string]any{"id": cfg.Model})
+	if cfg != nil {
+		if cfg.Model != "" {
+			prov, id := splitProviderModel(cfg.Model)
+			out = append(out, map[string]any{"id": id, "provider": prov, "name": cfg.Model})
+		}
+		provNames := make([]string, 0, len(cfg.Providers))
+		for k := range cfg.Providers {
+			provNames = append(provNames, k)
+		}
+		sort.Strings(provNames)
+		for _, prov := range provNames {
+			pe := cfg.Providers[prov]
+			if pe == nil {
+				continue
+			}
+			mNames := make([]string, 0, len(pe.Models))
+			for mk := range pe.Models {
+				mNames = append(mNames, mk)
+			}
+			sort.Strings(mNames)
+			for _, mk := range mNames {
+				me := pe.Models[mk]
+				id := me.ID
+				if id == "" {
+					id = mk
+				}
+				name := me.Name
+				if name == "" {
+					name = id
+				}
+				out = append(out, map[string]any{"id": id, "provider": prov, "name": name})
+			}
+		}
 	}
 	return out
 }
 
-func (s *runtimeState) runJSCodeMode(ctx sdk.Context, runtimeBin, code, catalogJSON, modelsJSON string) (any, error) {
+func splitProviderModel(spec string) (string, string) {
+	if idx := strings.IndexByte(spec, '/'); idx >= 0 {
+		return spec[:idx], spec[idx+1:]
+	}
+	return "", spec
+}
+
+func (s *runtimeState) startCodeModeBridge(ctx sdk.Context) (string, string, func(), error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", "", nil, err
+	}
+	var tokBytes [16]byte
+	_, _ = rand.Read(tokBytes[:])
+	token := hex.EncodeToString(tokBytes[:])
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/call", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var req struct {
+			Method string         `json:"method"`
+			Args   map[string]any `json:"args"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+			return
+		}
+		result, callErr := s.dispatchCodeModeCall(ctx, req.Method, req.Args)
+		w.Header().Set("Content-Type", "application/json")
+		if callErr != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": callErr.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": result})
+	})
+
+	srv := &http.Server{Handler: mux}
+	go func() {
+		_ = srv.Serve(ln)
+	}()
+	cleanup := func() {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutCtx)
+		_ = ln.Close()
+	}
+	return "http://" + ln.Addr().String() + "/call", token, cleanup, nil
+}
+
+func (s *runtimeState) runJSCodeMode(ctx sdk.Context, runtimeBin, code, catalogJSON string) (any, error) {
+	bridgeURL, token, cleanup, err := s.startCodeModeBridge(ctx)
+	if err != nil {
+		return nil, sdk.NewToolError(fmt.Sprintf("failed to start Code Mode bridge: %v", err))
+	}
+	defer cleanup()
+
 	trimmed := strings.TrimSpace(code)
 	execBody := code
 	if !strings.Contains(trimmed, "\n") &&
@@ -689,9 +1306,13 @@ func (s *runtimeState) runJSCodeMode(ctx sdk.Context, runtimeBin, code, catalogJ
 		!strings.Contains(trimmed, ";") {
 		execBody = "return (" + strings.TrimSuffix(trimmed, ";") + ");"
 	}
+
+	bridgeURLJSON, _ := json.Marshal(bridgeURL)
+	tokenJSON, _ := json.Marshal(token)
 	wrapper := fmt.Sprintf(`
 const __catalog = %s;
-const __models = %s;
+const __bridgeURL = %s;
+const __bridgeToken = %s;
 const __logs = [];
 const console = {
   log: (...a) => __logs.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')),
@@ -703,17 +1324,43 @@ function search(query) {
   if (!q) return __catalog;
   return __catalog.filter(t => t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q));
 }
-const tools = {
-  opencode: {
-    models: async (opts) => {
-      if (opts && opts.provider) {
-        return __models.filter(m => String(m.provider || '').toLowerCase() === String(opts.provider).toLowerCase());
-      }
-      return __models;
+async function __call(method, args) {
+  const resp = await fetch(__bridgeURL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + __bridgeToken,
     },
-    session_rename: async ({ title }) => ({ renamed: true, title: String(title || '') }),
-    worktree_list: async () => [],
-    list_mcp_resources: async () => [],
+    body: JSON.stringify({ method, args: args || {} }),
+  });
+  const data = await resp.json();
+  if (!resp.ok || data.error) {
+    throw new Error(data.error || ('bridge HTTP ' + resp.status));
+  }
+  return data.result;
+}
+const __sessionApi = {
+  rename: (opts) => __call('opencode.session_rename', opts),
+  read: (opts) => __call('opencode.session_read', opts),
+  search: (opts) => __call('opencode.session_search', opts),
+  move: (opts) => __call('opencode.session_move', opts),
+  interrupt: (opts) => __call('opencode.session_interrupt', opts),
+};
+const tools = {
+  cd: (opts) => __call('opencode.cd', typeof opts === 'string' ? { path: opts } : opts),
+  opencode: {
+    models: (opts) => __call('opencode.models', opts),
+    cd: (opts) => __call('opencode.cd', typeof opts === 'string' ? { path: opts } : opts),
+    session: __sessionApi,
+    session_rename: (opts) => __call('opencode.session_rename', opts),
+    session_read: (opts) => __call('opencode.session_read', opts),
+    session_search: (opts) => __call('opencode.session_search', opts),
+    session_move: (opts) => __call('opencode.session_move', opts),
+    session_interrupt: (opts) => __call('opencode.session_interrupt', opts),
+    worktree_list: (opts) => __call('opencode.worktree_list', opts),
+    worktree_create: (opts) => __call('opencode.worktree_create', opts),
+    worktree_remove: (opts) => __call('opencode.worktree_remove', opts),
+    list_mcp_resources: (opts) => __call('opencode.list_mcp_resources', opts),
   },
 };
 (async () => {
@@ -732,7 +1379,7 @@ const tools = {
     process.exit(1);
   }
 })();
-`, catalogJSON, modelsJSON, execBody)
+`, catalogJSON, string(bridgeURLJSON), string(tokenJSON), execBody)
 	execCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(execCtx, runtimeBin, "-e", wrapper)
@@ -740,7 +1387,7 @@ const tools = {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil {
 		errText := strings.TrimSpace(stderr.String())
 		if errText == "" {
@@ -758,15 +1405,29 @@ const tools = {
 	}, nil
 }
 
-func (s *runtimeState) runGoCodeModeFallback(code string, catalog []map[string]any, models []map[string]any) (any, error) {
+func (s *runtimeState) runGoCodeModeFallback(ctx sdk.Context, code string, catalog []map[string]any) (any, error) {
 	trimmed := strings.TrimSpace(code)
 	if strings.Contains(trimmed, "search(") {
 		b, _ := json.MarshalIndent(catalog, "", "  ")
 		return sdk.ToolResult{Content: string(b), Preview: "code mode search"}, nil
 	}
-	if strings.Contains(trimmed, "tools.opencode.models") {
-		b, _ := json.MarshalIndent(models, "", "  ")
-		return sdk.ToolResult{Content: string(b), Preview: "code mode models"}, nil
+	for _, pair := range []struct {
+		needle string
+		method string
+	}{
+		{"tools.opencode.models", "opencode.models"},
+		{"tools.opencode.worktree_list", "opencode.worktree_list"},
+		{"tools.opencode.session_read", "opencode.session_read"},
+		{"tools.opencode.list_mcp_resources", "opencode.list_mcp_resources"},
+	} {
+		if strings.Contains(trimmed, pair.needle) {
+			res, err := s.dispatchCodeModeCall(ctx, pair.method, nil)
+			if err != nil {
+				return nil, sdk.NewToolError(err.Error())
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			return sdk.ToolResult{Content: string(b), Preview: pair.method}, nil
+		}
 	}
 	return sdk.ToolResult{
 		Content: "(executed in fallback mode; install node or bun for full JS Code Mode)",
@@ -912,6 +1573,7 @@ func (s *runtimeState) handlePatch(ctx sdk.Context, params map[string]any) (any,
 				return nil, sdk.NewToolError(fmt.Sprintf("failed to write %s: %v", p.absPath, err))
 			}
 			s.recordModifiedFile(ctx, p.absPath)
+			s.runFormattersForFile(p.absPath)
 		}
 		if p.deleteAt != "" && p.deleteAt != p.absPath {
 			if err := os.Remove(p.deleteAt); err != nil {

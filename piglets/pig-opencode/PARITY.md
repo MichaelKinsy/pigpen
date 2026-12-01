@@ -124,6 +124,10 @@
 | `cfg:worktree` | worktree | `GAP` | `unproven` | — | Git worktree strategy config not yet wired. |
 
 ## keybind
+- **Name:** `opencode`
+- **Version:** `2.4.3`
+- **Repo:** https://github.com/anomalyco/opencode
+- **Commit:** `4e517ca4987fd57daffef1b47dd16c31c165b114`
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
@@ -150,8 +154,18 @@
 | `key:escape` | escape | `HOST` | `host-provided` | — | host: PiG v0.9.0 interactive Escape interrupt + D91 Env.Interrupt |
 | `key:f2` | f2 | `GAP` | `unproven` | — | F2 cycle recent model keybind not yet wired. |
 | `key:shift+tab` | shift+tab | `PORTED` | `runtime-proven` | `piglets/pig-opencode/frontend/frontend.go:HandleInput`, `components/pig-opencode/extensions/pig-opencode/commands.go:registerShortcuts` | `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit`; `piglets/pig-opencode/frontend/frontend_test.go:TestAgentCyclingKeybinds` |
+## Summary
 
 ## theme
+| Category | Total | Ported | Host | Designed Out | Gap | In-Scope % | Actionable % | Diff | Runtime | Unit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `agent` | 7 | 6 | 1 | 0 | 0 | 100.0% | 100.0% | 1 | 3 | 2 |
+| `command` | 43 | 32 | 4 | 6 | 1 | 97.3% | 97.0% | 0 | 10 | 22 |
+| `config` | 37 | 28 | 2 | 7 | 0 | 100.0% | 100.0% | 0 | 13 | 15 |
+| `keybind` | 23 | 21 | 1 | 1 | 0 | 100.0% | 100.0% | 0 | 4 | 17 |
+| `theme` | 47 | 47 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 1 | 46 |
+| `tool` | 44 | 24 | 2 | 18 | 0 | 100.0% | 100.0% | 12 | 0 | 12 |
+| **overall** | **201** | **158** | **10** | **32** | **1** | **99.4%** | **99.4%** | **13** | **31** | **114** |
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
@@ -202,8 +216,18 @@
 | `theme:vscode` | vscode | `PORTED` | `unit-proven` | `piglets/pig-opencode/frontend/themes.go:"vscode"` | `piglets/pig-opencode/frontend/frontend_test.go:TestAll47OpenCodeV243ThemesResolve` |
 | `theme:witchhazel` | witchhazel | `PORTED` | `unit-proven` | `piglets/pig-opencode/frontend/themes.go:"witchhazel"` | `piglets/pig-opencode/frontend/frontend_test.go:TestAll47OpenCodeV243ThemesResolve` |
 | `theme:zenburn` | zenburn | `PORTED` | `unit-proven` | `piglets/pig-opencode/frontend/themes.go:"zenburn"` | `piglets/pig-opencode/frontend/frontend_test.go:TestAll47OpenCodeV243ThemesResolve` |
+## agent
 
 ## tool
+| ID | Name | Status | Proof Tier | Code | Proof / Rationale |
+| --- | --- | --- | --- | --- | --- |
+| `agent:build` | build | `PORTED` | `diff-proven` | `components/pig-opencode/extensions/pig-opencode/permissions.go:BuiltinAgents` | `diff/opencode-v243-upstream-vs-pig-opencode-core-flow`; `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit`; `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestPermissionEngineLastMatchWinsAndPlanMode` |
+| `agent:compaction` | compaction | `HOST` | `host-provided` | — | host: PiG v0.9.0 native context compaction summarizer |
+| `agent:explore` | explore | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/permissions.go:BuiltinAgents`, `components/pig-opencode/extensions/pig-opencode/tools_subagent.go:handleSubagent` | `e2e/opencode-v2-subagent-real-child-execution` |
+| `agent:general` | general | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/permissions.go:BuiltinAgents`, `components/pig-opencode/extensions/pig-opencode/tools_subagent.go:handleSubagent` | `e2e/opencode-v2-subagent-real-child-execution` |
+| `agent:plan` | plan | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/permissions.go:BuiltinAgents`, `components/pig-opencode/extensions/pig-opencode/prompt.go:planModeSelectedPrompt` | `e2e/opencode-v2-plan-mode-enforced`; `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit`; `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestPermissionEngineLastMatchWinsAndPlanMode` |
+| `agent:summary` | summary | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/extension.go:GenerateSessionSummary` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `agent:title` | title | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/extension.go:maybeAutoTitleSession` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
@@ -251,4 +275,50 @@
 | `tool:webfetch` | webfetch | `PORTED` | `diff-proven` | `components/pig-opencode/extensions/pig-opencode/tools_web.go:handleWebFetch` | `diff/opencode-v243-upstream-vs-pig-opencode-core-flow`; `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestEditWriteBashGlobGrepTodoSkillWebFetch` |
 | `tool:websearch` | websearch | `PORTED` | `diff-proven` | `components/pig-opencode/extensions/pig-opencode/tools_v2.go:handleWebSearch` | `diff/opencode-v243-upstream-vs-pig-opencode-core-flow` |
 | `tool:write` | write | `PORTED` | `diff-proven` | `components/pig-opencode/extensions/pig-opencode/tools.go:handleWrite` | `diff/opencode-v243-upstream-vs-pig-opencode-core-flow`; `e2e/opencode-v2-core-tools-edit-search-shell-skill-execute`; `pty/opencode-v2-tui-multiturn-streaming-diff-undo-export`; `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestEditWriteBashGlobGrepTodoSkillWebFetch` |
+## command
 
+| ID | Name | Status | Proof Tier | Code | Proof / Rationale |
+| --- | --- | --- | --- | --- | --- |
+| `cmd:/agents` | /agents | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdAgents` | `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit` |
+| `cmd:/automation` | /automation | `DESIGNED_OUT` | `designed-out` | — | OpenCode Server/Desktop scheduled automation daemon is out of scope for a CLI Piglet. |
+| `cmd:/btw` | /btw | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdBtw` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/cd` | /cd | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdCd` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/clear` | /clear | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:registerV2Commands` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/compact` | /compact | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdCompact` | `piglets/pig-opencode/frontend/frontend_test.go:TestCommandPaletteModalAndExecution` |
+| `cmd:/connect` | /connect | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdConnect` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/copy` | /copy | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdCopy` | `piglets/pig-opencode/frontend/frontend_test.go:TestLeaderChordSidebarToggleAndShellMode` |
+| `cmd:/debug` | /debug | `HOST` | `host-provided` | — | host: PiG v0.9.0 built-in /debug interactive slash command |
+| `cmd:/diff` | /diff | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdDiff` | `piglets/pig-opencode/frontend/frontend_test.go:TestCommandPaletteModalAndExecution` |
+| `cmd:/editor` | /editor | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdEditor` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/exit` | /exit | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:"exit"` | `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit`; `pty/opencode-v2-tui-multiturn-streaming-diff-undo-export` |
+| `cmd:/export` | /export | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdExport` | `pty/opencode-v2-tui-multiturn-streaming-diff-undo-export` |
+| `cmd:/find` | /find | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdFind` | `piglets/pig-opencode/frontend/frontend_test.go:TestLeaderChordSidebarToggleAndShellMode` |
+| `cmd:/fork` | /fork | `HOST` | `host-provided` | — | host: PiG v0.9.0 built-in /fork interactive slash command |
+| `cmd:/help` | /help | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdHelp` | `piglets/pig-opencode/frontend/frontend_test.go:TestCommandPaletteModalAndExecution` |
+| `cmd:/highlights` | /highlights | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdHighlights` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/init` | /init | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:"init"` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy` |
+| `cmd:/mcps` | /mcps | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdMCPs` | `dropin/opencode-v2-custom-provider-and-mcp-dropin` |
+| `cmd:/models` | /models | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdModels` | `piglets/pig-opencode/frontend/frontend_test.go:TestCommandPaletteModalAndExecution` |
+| `cmd:/new` | /new | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdNew` | `piglets/pig-opencode/frontend/frontend_test.go:TestLeaderChordSidebarToggleAndShellMode` |
+| `cmd:/open` | /open | `DESIGNED_OUT` | `designed-out` | — | OpenCode Server multi-project directory switcher is out of scope for single-cwd PiG sessions. |
+| `cmd:/pair` | /pair | `DESIGNED_OUT` | `designed-out` | — | OpenCode Web/Mobile QR pairing server is out of scope for a local CLI Piglet. |
+| `cmd:/plugins` | /plugins | `DESIGNED_OUT` | `designed-out` | — | OpenCode JS/Effect plugin manager is replaced by PiG's native extension/Piglet architecture. |
+| `cmd:/redo` | /redo | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdRedo` | `pty/opencode-v2-tui-multiturn-streaming-diff-undo-export` |
+| `cmd:/reload` | /reload | `HOST` | `host-provided` | — | host: PiG v0.9.0 built-in /reload interactive slash command |
+| `cmd:/rename` | /rename | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdRename` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/restart` | /restart | `DESIGNED_OUT` | `designed-out` | — | OpenCode runs a background server process; pig-opencode is a single-process binary. |
+| `cmd:/review` | /review | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:"review"` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestOpenCodeV243ToolsPatchExecuteUndoAndModelPolicy` |
+| `cmd:/sessions` | /sessions | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdSessions` | `piglets/pig-opencode/frontend/frontend_test.go:TestCommandPaletteModalAndExecution` |
+| `cmd:/settings` | /settings | `HOST` | `host-provided` | — | host: PiG v0.9.0 built-in /settings interactive menu |
+| `cmd:/skills` | /skills | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdSkills` | `e2e/opencode-v2-core-tools-edit-search-shell-skill-execute` |
+| `cmd:/speed` | /speed | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdSpeed` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/stats` | /stats | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdStats` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/status` | /status | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdStatus` | `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit` |
+| `cmd:/terminal` | /terminal | `GAP` | `unproven` | — | Interactive sub-terminal drawer /terminal not implemented in D91 frontend. |
+| `cmd:/themes` | /themes | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdThemes` | `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit`; `piglets/pig-opencode/frontend/frontend_test.go:TestAll47OpenCodeV243ThemesResolve` |
+| `cmd:/timeline` | /timeline | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdTimeline` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/undo` | /undo | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdUndo` | `pty/opencode-v2-tui-multiturn-streaming-diff-undo-export` |
+| `cmd:/update` | /update | `DESIGNED_OUT` | `designed-out` | — | Piglets update through `pig piglet update` rather than OpenCode's self-updater. |
+| `cmd:/usage` | /usage | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdUsage` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |
+| `cmd:/variants` | /variants | `PORTED` | `runtime-proven` | `components/pig-opencode/extensions/pig-opencode/commands.go:cmdThinking`, `components/pig-opencode/extensions/pig-opencode/commands.go:"variants"` | `pty/opencode-v2-tui-splash-shift-tab-palette-sidebar-exit` |
+| `cmd:/worktrees` | /worktrees | `PORTED` | `unit-proven` | `components/pig-opencode/extensions/pig-opencode/commands_v2.go:cmdWorktrees` | `components/pig-opencode/extensions/pig-opencode/extension_test.go:TestV243CommandsAndCodeModeBridge` |

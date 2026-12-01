@@ -115,6 +115,44 @@ type MCPServerConfig struct {
 	Timeout     int               `json:"timeout,omitempty"`
 }
 
+// FormatterConfig holds an optional post-edit auto-formatter configuration.
+type FormatterConfig struct {
+	Command     []string          `json:"command,omitempty"`
+	Extensions  []string          `json:"extensions,omitempty"`
+	Environment map[string]string `json:"environment,omitempty"`
+	Disabled    bool              `json:"disabled,omitempty"`
+}
+
+// WebsearchConfig holds optional websearch provider settings.
+type WebsearchConfig struct {
+	Provider string `json:"provider,omitempty"` // exa, brave, tavily, parallel, ddg
+	APIKey   string `json:"api_key,omitempty"`
+	BaseURL  string `json:"base_url,omitempty"`
+}
+
+// WorktreeConfig holds optional git worktree defaults.
+type WorktreeConfig struct {
+	BaseDir    string `json:"base_dir,omitempty"`
+	AutoCreate bool   `json:"auto_create,omitempty"`
+	Prefix     string `json:"prefix,omitempty"`
+}
+
+// WatcherConfig holds file watcher / search ignore patterns.
+type WatcherConfig struct {
+	Ignore []string `json:"ignore,omitempty"`
+}
+
+// ReferenceConfig describes an external reference repo/path/URL surfaced in the prompt.
+type ReferenceConfig struct {
+	Name        string `json:"name,omitempty"`
+	Path        string `json:"path,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Repository  string `json:"repository,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	Description string `json:"description,omitempty"`
+	Hidden      bool   `json:"hidden,omitempty"`
+}
+
 // OpenCodeConfig is the merged read-only OpenCode configuration (supports both v1 and v2.4.3 keys).
 type OpenCodeConfig struct {
 	Model        string                     `json:"model,omitempty"`
@@ -138,11 +176,22 @@ type OpenCodeConfig struct {
 	ToolOutput   ToolOutputConfig           `json:"tool_output,omitempty"`
 	Skills       SkillsConfig               `json:"skills,omitempty"`
 	Keybinds     map[string]string          `json:"keybinds,omitempty"`
+	Timezone     string                     `json:"timezone,omitempty"`
+	Username     string                     `json:"username,omitempty"`
+	Formatter    map[string]FormatterConfig `json:"-"`
+	Websearch    WebsearchConfig            `json:"websearch,omitempty"`
+	Snapshots    *bool                      `json:"snapshots,omitempty"`
+	Worktree     WorktreeConfig             `json:"worktree,omitempty"`
+	Policies     any                        `json:"policies,omitempty"`
+	Watcher      WatcherConfig              `json:"watcher,omitempty"`
+	References   []ReferenceConfig          `json:"-"`
+	LSP          map[string]any             `json:"-"`
 
 	// Runtime discovery metadata (never written back to disk).
 	LoadedFiles      []string               `json:"-"`
 	Warnings         []string               `json:"-"`
 	PermissionRules  []PermissionRule       `json:"-"`
+	PolicyRules      []PermissionRule       `json:"-"`
 	CustomAgents     map[string]AgentConfig `json:"-"`
 	CustomCommands   map[string]CommandDef  `json:"-"`
 	DiscoveredSkills map[string]SkillDef    `json:"-"`
@@ -283,6 +332,8 @@ func LoadOpenCodeConfig(cwd string) *OpenCodeConfig {
 		Automations:      make(map[string]any),
 		MCP:              make(map[string]MCPServerConfig),
 		Keybinds:         make(map[string]string),
+		Formatter:        make(map[string]FormatterConfig),
+		LSP:              make(map[string]any),
 		CustomAgents:     make(map[string]AgentConfig),
 		CustomCommands:   make(map[string]CommandDef),
 		DiscoveredSkills: make(map[string]SkillDef),
@@ -456,6 +507,11 @@ func LoadOpenCodeConfig(cwd string) *OpenCodeConfig {
 	mergeCmdMap(cfg.Commands)
 
 	cfg.discoverInstructions(gDir, ancestors, cwd, disableProject)
+	// Re-append high-precedence policies at the end of PermissionRules so org/managed
+	// policies outrank user/project permissions under last-match-wins evaluation.
+	if len(cfg.PolicyRules) > 0 {
+		cfg.PermissionRules = append(cfg.PermissionRules, cfg.PolicyRules...)
+	}
 	return cfg
 }
 
@@ -577,6 +633,85 @@ func (cfg *OpenCodeConfig) mergeConfigBytes(data []byte, source string) bool {
 	for k, v := range partial.Keybinds {
 		cfg.Keybinds[k] = v
 	}
+	if partial.Timezone != "" {
+		cfg.Timezone = partial.Timezone
+	}
+	if partial.Username != "" {
+		cfg.Username = partial.Username
+	}
+	if partial.Snapshots != nil {
+		val := *partial.Snapshots
+		cfg.Snapshots = &val
+	}
+	if partial.Websearch.Provider != "" {
+		cfg.Websearch.Provider = partial.Websearch.Provider
+	}
+	if partial.Websearch.APIKey != "" {
+		cfg.Websearch.APIKey = partial.Websearch.APIKey
+	}
+	if partial.Websearch.BaseURL != "" {
+		cfg.Websearch.BaseURL = partial.Websearch.BaseURL
+	}
+	if partial.Worktree.BaseDir != "" {
+		cfg.Worktree.BaseDir = partial.Worktree.BaseDir
+	}
+	if partial.Worktree.AutoCreate {
+		cfg.Worktree.AutoCreate = true
+	}
+	if partial.Worktree.Prefix != "" {
+		cfg.Worktree.Prefix = partial.Worktree.Prefix
+	}
+	if len(partial.Watcher.Ignore) > 0 {
+		cfg.Watcher.Ignore = append(cfg.Watcher.Ignore, partial.Watcher.Ignore...)
+	}
+	// Formatter: supports false (disable all), true (keep existing), or map[string]FormatterConfig.
+	if fmtRaw, ok := raw["formatter"]; ok && len(fmtRaw) > 0 {
+		var b bool
+		if err := json.Unmarshal(fmtRaw, &b); err == nil {
+			if !b {
+				cfg.Formatter = make(map[string]FormatterConfig)
+			}
+		} else {
+			var fm map[string]FormatterConfig
+			if err := json.Unmarshal(fmtRaw, &fm); err == nil {
+				for name, fc := range fm {
+					cfg.Formatter[name] = fc
+				}
+			}
+		}
+	}
+	// References: supports array of ReferenceConfig or map[string](string|ReferenceConfig).
+	for _, refKey := range []string{"reference", "references"} {
+		if refRaw, ok := raw[refKey]; ok && len(refRaw) > 0 {
+			cfg.References = append(cfg.References, parseReferencesConfig(refRaw)...)
+		}
+	}
+	// LSP: supports false or map[string]any without warning.
+	if lspRaw, ok := raw["lsp"]; ok && len(lspRaw) > 0 {
+		var b bool
+		if err := json.Unmarshal(lspRaw, &b); err == nil {
+			if !b {
+				cfg.LSP = make(map[string]any)
+			}
+		} else {
+			var lm map[string]any
+			if err := json.Unmarshal(lspRaw, &lm); err == nil {
+				for k, v := range lm {
+					cfg.LSP[k] = v
+				}
+			}
+		}
+	}
+	// Policies: high-precedence org/managed permission rules.
+	if polRaw, ok := raw["policies"]; ok && len(polRaw) > 0 {
+		var p any
+		if err := json.Unmarshal(polRaw, &p); err == nil {
+			cfg.Policies = p
+			rules := parsePermissionConfig(p)
+			cfg.PolicyRules = append(cfg.PolicyRules, rules...)
+			cfg.PermissionRules = append(cfg.PermissionRules, rules...)
+		}
+	}
 	// Support both v1 singular `permission` and v2 plural `permissions`.
 	if permRaw, ok := raw["permission"]; ok && len(permRaw) > 0 {
 		var p any
@@ -645,6 +780,88 @@ func mergeProviderEntry(base, over *ProviderEntry) *ProviderEntry {
 		}
 	}
 	return &cp
+}
+
+// parseReferencesConfig decodes OpenCode v2.4.3 references from either an array
+// of ReferenceConfig objects or a map[name](path/url | ReferenceConfig).
+func parseReferencesConfig(raw json.RawMessage) []ReferenceConfig {
+	var arr []ReferenceConfig
+	if err := json.Unmarshal(raw, &arr); err == nil {
+		var out []ReferenceConfig
+		for _, r := range arr {
+			if r.URL == "" && r.Repository != "" {
+				r.URL = r.Repository
+			}
+			if r.Name != "" || r.Path != "" || r.URL != "" {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return nil
+	}
+	keys := make([]string, 0, len(obj))
+	for k := range obj {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []ReferenceConfig
+	for _, name := range keys {
+		val := obj[name]
+		var s string
+		if err := json.Unmarshal(val, &s); err == nil {
+			s = strings.TrimSpace(s)
+			if s == "" {
+				continue
+			}
+			rc := ReferenceConfig{Name: name}
+			if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "git@") {
+				rc.URL = s
+			} else {
+				rc.Path = s
+			}
+			out = append(out, rc)
+			continue
+		}
+		var rc ReferenceConfig
+		if err := json.Unmarshal(val, &rc); err == nil {
+			if rc.Name == "" {
+				rc.Name = name
+			}
+			if rc.URL == "" && rc.Repository != "" {
+				rc.URL = rc.Repository
+			}
+			out = append(out, rc)
+		}
+	}
+	return out
+}
+
+// SnapshotsEnabled reports whether pre-edit file snapshots are enabled (default true).
+func (cfg *OpenCodeConfig) SnapshotsEnabled() bool {
+	if cfg == nil || cfg.Snapshots == nil {
+		return true
+	}
+	return *cfg.Snapshots
+}
+
+// ShouldIgnorePath reports whether relSlash or baseName matches any configured watcher.ignore pattern.
+func (cfg *OpenCodeConfig) ShouldIgnorePath(relSlash, baseName string) bool {
+	if cfg == nil || len(cfg.Watcher.Ignore) == 0 {
+		return false
+	}
+	for _, pat := range cfg.Watcher.Ignore {
+		p := strings.TrimSpace(filepath.ToSlash(pat))
+		if p == "" {
+			continue
+		}
+		if matchGlobPath(p, relSlash) || matchGlobPath(p, baseName) {
+			return true
+		}
+	}
+	return false
 }
 
 // ExperimentalBool returns true if cfg.Experimental[key] is boolean true.

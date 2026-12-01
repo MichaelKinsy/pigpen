@@ -135,7 +135,15 @@ func BuildSystemPromptWithModel(cwd, providerID, modelID, agentName string, left
 		isGitStr = "yes"
 	}
 	wsRoot := workspaceRoot(cwd)
-	today := time.Now().Format("Mon Jan 02 2006")
+	now := time.Now()
+	tzName := ""
+	if cfg != nil && strings.TrimSpace(cfg.Timezone) != "" {
+		if loc, err := time.LoadLocation(strings.TrimSpace(cfg.Timezone)); err == nil {
+			now = now.In(loc)
+			tzName = loc.String()
+		}
+	}
+	today := now.Format("Mon Jan 02 2006")
 	fmt.Fprintf(&b, "Today's date: %s\n\n", today)
 	b.WriteString("Here is some useful information about the environment you are running in:\n")
 	b.WriteString("<env>\n")
@@ -144,8 +152,46 @@ func BuildSystemPromptWithModel(cwd, providerID, modelID, agentName string, left
 	fmt.Fprintf(&b, "  Is directory a git repo: %s\n", isGitStr)
 	fmt.Fprintf(&b, "  Platform: %s\n", runtime.GOOS)
 	fmt.Fprintf(&b, "  Today's date: %s\n", today)
+	if tzName != "" {
+		fmt.Fprintf(&b, "  Timezone: %s\n", tzName)
+	}
+	if cfg != nil && strings.TrimSpace(cfg.Username) != "" {
+		fmt.Fprintf(&b, "  Username: %s\n", strings.TrimSpace(cfg.Username))
+	}
 	b.WriteString("</env>\n")
 
+	// 4b. External references configured in opencode.json.
+	if cfg != nil && len(cfg.References) > 0 {
+		var visible []ReferenceConfig
+		for _, ref := range cfg.References {
+			if !ref.Hidden {
+				visible = append(visible, ref)
+			}
+		}
+		if len(visible) > 0 {
+			b.WriteString("\n<references>\n")
+			for _, ref := range visible {
+				b.WriteString("  <reference>\n")
+				if ref.Name != "" {
+					fmt.Fprintf(&b, "    <name>%s</name>\n", ref.Name)
+				}
+				if ref.Path != "" {
+					fmt.Fprintf(&b, "    <path>%s</path>\n", ref.Path)
+				}
+				if ref.URL != "" {
+					fmt.Fprintf(&b, "    <url>%s</url>\n", ref.URL)
+				}
+				if ref.Branch != "" {
+					fmt.Fprintf(&b, "    <branch>%s</branch>\n", ref.Branch)
+				}
+				if ref.Description != "" {
+					fmt.Fprintf(&b, "    <description>%s</description>\n", ref.Description)
+				}
+				b.WriteString("  </reference>\n")
+			}
+			b.WriteString("</references>\n")
+		}
+	}
 	// 5. Discovered instruction files (AGENTS.md / CLAUDE.md).
 	if cfg != nil && len(cfg.InstructionFiles) > 0 {
 		for _, inst := range cfg.InstructionFiles {

@@ -124,6 +124,21 @@ var defaultPaletteItems = []paletteItem{
 	{Command: "/mcps", Description: "Manage MCP servers"},
 	{Command: "/skills", Description: "List available skills"},
 	{Command: "/thinking", Description: "Cycle thinking effort level"},
+	{Command: "/btw", Description: "Ask a side question without polluting context"},
+	{Command: "/cd", Description: "Change working directory"},
+	{Command: "/clear", Description: "Clear current session view"},
+	{Command: "/connect", Description: "Connect an AI provider"},
+	{Command: "/editor", Description: "Open prompt in external editor"},
+	{Command: "/highlights", Description: "Toggle syntax highlights"},
+	{Command: "/open", Description: "Open file or workspace item"},
+	{Command: "/plugins", Description: "Manage installed plugins"},
+	{Command: "/rename", Description: "Rename current session"},
+	{Command: "/speed", Description: "Toggle fast / speed mode"},
+	{Command: "/stats", Description: "Show session token and cost statistics"},
+	{Command: "/timeline", Description: "Jump to a turn in the session timeline"},
+	{Command: "/usage", Description: "Show token and billing usage"},
+	{Command: "/worktrees", Description: "Manage git worktrees"},
+	{Command: "/debug", Description: "Show debug diagnostics"},
 	{Command: "/help", Description: "Show available commands and shortcuts"},
 	{Command: "/exit", Description: "Exit OpenCode session"},
 }
@@ -324,6 +339,16 @@ func (s *session) HandleInput(data string) bool {
 			sendCmd = "/compact"
 		case "a", "A":
 			sendCmd = "/agents"
+		case "e", "E":
+			sendCmd = "/editor"
+		case "g", "G":
+			sendCmd = "/timeline"
+		case "l", "L":
+			sendCmd = "/sessions"
+		case "m", "M":
+			sendCmd = "/models"
+		case "t", "T":
+			sendCmd = "/themes"
 		default:
 			// Unrecognized leader key: cancel leader cleanly.
 			s.mu.Unlock()
@@ -362,11 +387,36 @@ func (s *session) HandleInput(data string) bool {
 		return true
 	}
 
-	// 6. Ctrl+B: toggle sidebar visibility.
+	// 6. Ctrl+B: background active tool when working, otherwise toggle sidebar visibility.
 	if data == "\x02" || data == "\x1b[98;5u" {
+		if _, working := s.findWorkingLocked(); working {
+			s.mu.Unlock()
+			if s.env.Send != nil {
+				s.env.Send("/background")
+			}
+			return true
+		}
 		s.sidebarHidden = !s.sidebarHidden
 		_ = s.paintLocked()
 		s.mu.Unlock()
+		return true
+	}
+
+	// 6b. Ctrl+O: open file/workspace picker.
+	if data == "\x0f" || data == "\x1b[111;5u" {
+		s.mu.Unlock()
+		if s.env.Send != nil {
+			s.env.Send("/open")
+		}
+		return true
+	}
+
+	// 6c. F2: cycle recent model.
+	if data == "\x1bOQ" || data == "\x1b[1;1Q" || data == "\x1b[12~" {
+		s.mu.Unlock()
+		if s.env.Send != nil {
+			s.env.Send("/models --recent")
+		}
 		return true
 	}
 
@@ -839,6 +889,10 @@ func (s *session) paintLocked() error {
 	for len(lines) < rows {
 		lines = append(lines, "")
 	}
+	painted := make([]string, rows)
+	for i, line := range lines {
+		painted[i] = paintRowOnBg(line, s.theme.Background, cols)
+	}
 
 	var b strings.Builder
 	// DEC 2026 synchronized update begin + hide cursor during paint.
@@ -847,21 +901,19 @@ func (s *session) paintLocked() error {
 	fullRedraw := len(s.prevLines) != rows || s.prevWidth != cols || s.prevHeight != rows
 	if fullRedraw {
 		b.WriteString("\x1b[2J\x1b[H")
-		for i, line := range lines {
+		for i, line := range painted {
 			if i > 0 {
 				b.WriteString("\r\n")
 			}
-			b.WriteString(clipANSI(line, cols))
-			b.WriteString("\x1b[K")
+			b.WriteString(line)
 		}
 	} else {
-		for i, line := range lines {
+		for i, line := range painted {
 			if s.prevLines[i] == line {
 				continue
 			}
 			fmt.Fprintf(&b, "\x1b[%d;1H", i+1)
-			b.WriteString(clipANSI(line, cols))
-			b.WriteString("\x1b[K")
+			b.WriteString(line)
 		}
 	}
 
@@ -869,7 +921,7 @@ func (s *session) paintLocked() error {
 	// editor cursor inline inside the prompt box.
 	b.WriteString("\x1b[?25l\x1b[?2026l")
 
-	s.prevLines = append(s.prevLines[:0], lines...)
+	s.prevLines = append(s.prevLines[:0], painted...)
 	s.prevWidth = cols
 	s.prevHeight = rows
 

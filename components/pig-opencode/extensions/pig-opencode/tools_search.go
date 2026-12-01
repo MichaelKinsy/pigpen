@@ -43,6 +43,7 @@ func (s *runtimeState) handleGlob(ctx sdk.Context, params map[string]any) (any, 
 		mtime time.Time
 	}
 	var matches []fileMatch
+	cfg := s.getConfig()
 	normPattern := filepath.ToSlash(pattern)
 	patterns := expandBraces(normPattern)
 
@@ -52,6 +53,17 @@ func (s *runtimeState) handleGlob(ctx sdk.Context, params map[string]any) (any, 
 		}
 		name := d.Name()
 		if path != searchPath {
+			rel, relErr := filepath.Rel(searchPath, path)
+			relSlash := name
+			if relErr == nil {
+				relSlash = filepath.ToSlash(rel)
+			}
+			if cfg != nil && cfg.ShouldIgnorePath(relSlash, name) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if d.IsDir() {
 				if name == ".git" || name == "node_modules" {
 					return filepath.SkipDir
@@ -195,6 +207,7 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 		return nil
 	}
 
+	cfg := s.getConfig()
 	if stat, err := os.Stat(searchPath); err == nil && !stat.IsDir() {
 		_ = searchFile(searchPath, stat)
 	} else {
@@ -203,6 +216,17 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 				return nil
 			}
 			name := d.Name()
+			rel, relErr := filepath.Rel(searchPath, path)
+			relSlash := name
+			if relErr == nil {
+				relSlash = filepath.ToSlash(rel)
+			}
+			if path != searchPath && cfg != nil && cfg.ShouldIgnorePath(relSlash, name) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if d.IsDir() {
 				if name == ".git" || name == "node_modules" {
 					return filepath.SkipDir
@@ -210,11 +234,6 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 				return nil
 			}
 			if len(includePatterns) > 0 {
-				rel, relErr := filepath.Rel(searchPath, path)
-				relSlash := name
-				if relErr == nil {
-					relSlash = filepath.ToSlash(rel)
-				}
 				if !matchesAnyGlob(includePatterns, relSlash) && !matchesAnyGlob(includePatterns, name) {
 					return nil
 				}
@@ -226,7 +245,6 @@ func (s *runtimeState) handleGrep(ctx sdk.Context, params map[string]any) (any, 
 			return searchFile(path, info)
 		})
 	}
-
 	if len(allMatches) == 0 {
 		return sdk.ToolResult{
 			Content: "No files found",

@@ -22,7 +22,7 @@ skills: []
 tools: []
 strip:
   extensions: [tool-search, codemode]
-  commands: [/compact, /copy, /export, /new, /thinking]
+  commands: [/bug, /changelog, /clone, /compact, /copy, /debug, /export, /hotkeys, /import, /logout, /model, /name, /new, /piglet, /scoped-models, /session, /share, /thinking, /tree, /trust]
 slots:
   frontend:
     member: ./frontend
