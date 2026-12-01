@@ -9,12 +9,12 @@ import (
 )
 
 const (
-	ansiReset   = "\x1b[0m"
-	ansiBold    = "\x1b[1m"
-	ansiDim     = "\x1b[2m"
-	ansiItalic  = "\x1b[3m"
+	ansiReset     = "\x1b[0m"
+	ansiBold      = "\x1b[1m"
+	ansiDim       = "\x1b[2m"
+	ansiItalic    = "\x1b[3m"
 	ansiUnderline = "\x1b[4m"
-	ansiReverse = "\x1b[7m"
+	ansiReverse   = "\x1b[7m"
 )
 
 // ThemePalette holds OpenCode's exact semantic color tokens as #rrggbb hex strings.

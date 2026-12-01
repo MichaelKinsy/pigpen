@@ -176,8 +176,8 @@ type session struct {
 	spinCancel  chan struct{}
 
 	// Interactive UX state.
-	sidebarHidden bool
-	leaderPending bool
+	sidebarHidden   bool
+	leaderPending   bool
 	detailsExpanded bool
 	scrollOffset    int
 	maxScroll       int
