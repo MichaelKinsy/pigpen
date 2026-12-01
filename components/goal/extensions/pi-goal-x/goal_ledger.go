@@ -941,6 +941,7 @@ func writeLedgerCheckpointAtomic(filePath string, cp *ledgerCheckpoint) {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
+		reportDiagnostic(nil, fmt.Sprintf("[goal-ledger] checkpoint write failed: %v", err))
 	}
 }
 

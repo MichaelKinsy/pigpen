@@ -3,6 +3,7 @@ package pi_goal_x
 import (
 	"context"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -104,6 +105,7 @@ func newCore(h host) *core { return newGoalCore(h, goalDeps{}) }
 func newGoalCore(h host, deps goalDeps) *core {
 	c := &core{h: h, deps: deps, goals: newPool(), tasksEnabled: true, budgetWarnings: map[string]bool{}}
 	if h != nil {
+		bindDiagnosticHost(h)
 		c.st = storage{cwd: h.Cwd()}
 	}
 	c.afterBase = time.AfterFunc
@@ -253,11 +255,40 @@ func (r coreServiceRef) onFocusChanged(string, string) {
 	r.c.clearActiveAccounting()
 }
 
+var (
+	diagHostMu sync.RWMutex
+	diagHost   host
+)
+
+// bindDiagnosticHost records the active host for package-level ledger checkpoint diagnostics.
+func bindDiagnosticHost(h host) {
+	diagHostMu.Lock()
+	diagHost = h
+	diagHostMu.Unlock()
+}
+
+// reportDiagnostic routes a non-fatal diagnostic through the host UI when one is attached,
+// and falls back to stderr in print/json/rpc modes where stderr is safe.
+func reportDiagnostic(h host, msg string) {
+	if h == nil {
+		diagHostMu.RLock()
+		h = diagHost
+		diagHostMu.RUnlock()
+	}
+	if h != nil && h.HasUI() {
+		h.Notify(msg, "warning")
+		return
+	}
+	fmt.Fprintln(os.Stderr, msg)
+}
+
 // onDiagnostic is the non-fatal failure sink: ledger appends never roll back the authoritative state write, but they stay observable.
 func (r coreServiceRef) onDiagnostic(d goalDiagnostic) {
-	if r.c != nil && r.c.h != nil && r.c.h.HasUI() {
-		r.c.h.Notify(fmt.Sprintf("[pi-goal] %s diagnostic: %s", d.source, d.message), "warning")
+	var h host
+	if r.c != nil {
+		h = r.c.h
 	}
+	reportDiagnostic(h, fmt.Sprintf("[pi-goal] %s diagnostic: %s", d.source, d.message))
 }
 
 // ---- tool profile ----
@@ -600,9 +631,7 @@ func (c *core) syncGoalPromptFromDisk() bool {
 // persist writes the focused goal back through the service (a new updatedAt, a revision bump when nobody else changed it).
 func (c *core) persist() {
 	if _, err := c.goalService.persist(c.st); err != nil {
-		if c.h != nil && c.h.HasUI() {
-			c.h.Notify(fmt.Sprintf("[pi-goal] persist failed: %v", err), "warning")
-		}
+		reportDiagnostic(c.h, fmt.Sprintf("[pi-goal] persist failed: %v", err))
 	}
 	c.updateUI()
 }

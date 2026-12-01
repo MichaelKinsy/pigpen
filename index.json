@@ -644,7 +644,7 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-with-batteries"
       },
-      "manifestSha256": "bc6d30d0a77060c14a42007752470461f51fa76a52d6f9514a6c9c6662fc5c09",
+      "manifestSha256": "240ccbdbeaa10f7bdb3de97f19f886ce229dfc17a80d514e0a0e4b9e2f67845b",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",

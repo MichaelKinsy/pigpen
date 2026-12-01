@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 )
@@ -538,7 +539,32 @@ func (s *store) takeReverting(state *settings, model modelRef) bool {
 	return true
 }
 
-// logf is a silent sink for background store/settings diagnostics so fused TUI output is never corrupted by direct stderr writes.
+var (
+	logMu   sync.RWMutex
+	logSink func(message, level string)
+)
+
+// bindLogSink routes store and settings diagnostics to the host UI when one is active,
+// and clears the sink back to stderr otherwise.
+func bindLogSink(ctx sdk.Context) {
+	logMu.Lock()
+	defer logMu.Unlock()
+	if ctx.HasUI() {
+		logSink = ctx.Notify
+	} else {
+		logSink = nil
+	}
+}
+
+// logf reports a store or settings problem that the user cannot otherwise see.
 func logf(format string, args ...any) {
-	_ = fmt.Sprintf(extensionName+": "+format, args...)
+	msg := fmt.Sprintf(extensionName+": "+format, args...)
+	logMu.RLock()
+	sink := logSink
+	logMu.RUnlock()
+	if sink != nil {
+		sink(msg, "warning")
+		return
+	}
+	fmt.Fprintln(os.Stderr, msg)
 }

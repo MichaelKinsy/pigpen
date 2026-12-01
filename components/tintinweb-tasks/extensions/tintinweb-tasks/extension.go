@@ -47,9 +47,11 @@ func newRequestID() string {
 	return hex.EncodeToString(b)
 }
 
-// debug is a no-op sink in fused mode so direct stderr writes cannot corrupt the TUI.
+// debug traces the RPC conversation to stderr when PI_TASKS_DEBUG is set. upstream: index.ts:37-40.
 func debug(args ...any) {
-	_ = args
+	if os.Getenv("PI_TASKS_DEBUG") != "" {
+		fmt.Fprintln(os.Stderr, append([]any{"[pi-tasks]"}, args...)...)
+	}
 }
 
 // jsonString is JSON.stringify: compact, no HTML escaping, numbers as JavaScript writes them and array-index keys

@@ -51,9 +51,12 @@ func (a *app) reload(cwd string) {
 	setFallbackSubagent(st.FallbackSubagent)
 	setDefaultsDisabled(st.DisableDefaultAgents != nil && *st.DisableDefaultAgents)
 	custom, warnings := loadCustomAgents(cwd)
-	if ctx, ok := a.context(); ok && ctx.HasUI() {
-		for _, w := range warnings {
+	ctx, hasCtx := a.context()
+	for _, w := range warnings {
+		if hasCtx && ctx.HasUI() {
 			ctx.Notify("[pi-subagents] "+w, "warning")
+		} else {
+			fmt.Fprintf(os.Stderr, "[pi-subagents] %s\n", w)
 		}
 	}
 	a.mu.Lock()

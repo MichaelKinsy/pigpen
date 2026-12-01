@@ -204,10 +204,15 @@ func (rt *runtime) listen(ctx sdk.Context, access settings.Access, host string, 
 		WrapStore:            rt.wrapStore,
 		AdoptForeignTurns:    true,
 		Log: func(format string, args ...any) {
-			if ctx.HasUI() {
-				defer func() { _ = recover() }()
-				ctx.Notify("ahp: "+fmt.Sprintf(format, args...), "warning")
+			msg := "ahp: " + fmt.Sprintf(format, args...)
+			rt.mu.Lock()
+			c, have := rt.ctx, rt.haveCtx
+			rt.mu.Unlock()
+			if have && c.HasUI() {
+				c.Notify(msg, "info")
+				return
 			}
+			fmt.Fprintln(os.Stderr, msg)
 		},
 	}
 	opts.Filesystem, opts.Terminals = accessOptions(access, cwd)

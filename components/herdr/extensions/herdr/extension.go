@@ -621,13 +621,11 @@ func (r *reporter) send(kind, method string, params any) {
 // setNotify captures a UI notification callback when the host has an interactive UI, avoiding direct stderr writes
 // that would corrupt a fused TUI.
 func (r *reporter) setNotify(ctx sdk.Context) {
-	if !ctx.HasUI() {
-		return
-	}
 	r.mu.Lock()
-	r.notify = func(message, level string) {
-		defer func() { _ = recover() }()
-		ctx.Notify(message, level)
+	if ctx.HasUI() {
+		r.notify = ctx.Notify
+	} else {
+		r.notify = nil
 	}
 	r.mu.Unlock()
 }
