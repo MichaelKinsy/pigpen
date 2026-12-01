@@ -1,7 +1,6 @@
 package porter
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -70,11 +69,8 @@ func Extension() *sdk.Extension {
 				Jobs:     intParam(params, "jobs"),
 				RepoRoot: repoRoot,
 			}
-			runCtx := ctx.Signal()
-			if runCtx == nil {
-				runCtx = context.Background()
-			}
-			rep, err := VerifySuite(runCtx, suitePath, opts, strParam(params, "ternBin"))
+			// ctx.Signal() always returns a non-nil context (context.Background() when unattached to a run).
+			rep, err := VerifySuite(ctx.Signal(), suitePath, opts, strParam(params, "ternBin"))
 			if err != nil {
 				return nil, err
 			}
@@ -163,6 +159,7 @@ func Extension() *sdk.Extension {
 					Version:    strParam(params, "version"),
 					SourcePath: src,
 					VersionCmd: strSliceParam(params, "versionCmd"),
+					Context:    ctx.Signal(),
 				})
 				if err != nil {
 					return nil, err
@@ -216,7 +213,7 @@ func Extension() *sdk.Extension {
 					}
 				}
 			}
-			diff, err := pin.DiffVersions(oldBin, newBin, probes, 15*time.Second)
+			diff, err := pin.DiffVersionsContext(ctx.Signal(), oldBin, newBin, probes, 15*time.Second)
 			if err != nil {
 				return nil, err
 			}

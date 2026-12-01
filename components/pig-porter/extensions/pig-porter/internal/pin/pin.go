@@ -55,6 +55,8 @@ type PinOptions struct {
 	VersionCmd []string
 	// Timeout bounds VersionCmd execution (defaults to 15s).
 	Timeout time.Duration
+	// Context optionally cancels VersionCmd execution when aborted by the host.
+	Context context.Context
 }
 
 // ProbeDiff holds the result of running one deterministic probe command against two binaries.
@@ -172,7 +174,7 @@ func Pin(opts PinOptions) (*Manifest, error) {
 		if timeout <= 0 {
 			timeout = defaultCommandTimeout
 		}
-		out, exitCode, runErr := runProbe(tmpPath, opts.VersionCmd, timeout)
+		out, exitCode, runErr := runProbe(opts.Context, tmpPath, opts.VersionCmd, timeout)
 		if runErr != nil {
 			return nil, fmt.Errorf("pin: version probe %v failed (exit %d): %w (output: %q)", opts.VersionCmd, exitCode, runErr, strings.TrimSpace(out))
 		}
@@ -301,6 +303,14 @@ func List(cacheDir string) ([]*Manifest, error) {
 // DiffVersions runs deterministic probe commands against oldBin and newBin and
 // returns per-probe unified line diffs showing CLI/help surface changes.
 func DiffVersions(oldBin, newBin string, probeArgs [][]string, timeout time.Duration) (*VersionDiff, error) {
+	return DiffVersionsContext(context.Background(), oldBin, newBin, probeArgs, timeout)
+}
+
+// DiffVersionsContext is like DiffVersions but cancels running probes when ctx ends.
+func DiffVersionsContext(ctx context.Context, oldBin, newBin string, probeArgs [][]string, timeout time.Duration) (*VersionDiff, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if strings.TrimSpace(oldBin) == "" || strings.TrimSpace(newBin) == "" {
 		return nil, errors.New("diff versions: oldBin and newBin are required")
 	}
@@ -318,15 +328,14 @@ func DiffVersions(oldBin, newBin string, probeArgs [][]string, timeout time.Dura
 	}
 
 	for _, args := range probeArgs {
-		oldOut, oldCode, oldErr := runProbe(oldBin, args, timeout)
+		oldOut, oldCode, oldErr := runProbe(ctx, oldBin, args, timeout)
 		if oldErr != nil {
 			return nil, fmt.Errorf("diff versions: run oldBin %s %v: %w", oldBin, args, oldErr)
 		}
-		newOut, newCode, newErr := runProbe(newBin, args, timeout)
+		newOut, newCode, newErr := runProbe(ctx, newBin, args, timeout)
 		if newErr != nil {
 			return nil, fmt.Errorf("diff versions: run newBin %s %v: %w", newBin, args, newErr)
 		}
-
 		oldNorm := normalizeNewlines(oldOut)
 		newNorm := normalizeNewlines(newOut)
 		changed := oldCode != newCode || oldNorm != newNorm
@@ -465,7 +474,10 @@ func hashFileSHA256(path string) (string, error) {
 // runProbe executes bin with args inside an isolated sandbox (CleanEnv + process-group kill)
 // under a bounded timeout. Non-zero exit codes are returned in exitCode with err == nil;
 // start/timeout errors return non-nil err.
-func runProbe(bin string, args []string, timeout time.Duration) (output string, exitCode int, err error) {
+func runProbe(ctx context.Context, bin string, args []string, timeout time.Duration) (output string, exitCode int, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	tmpRoot, err := os.MkdirTemp("", "porter-probe-*")
 	if err != nil {
 		return "", -1, fmt.Errorf("create probe sandbox root: %w", err)
@@ -477,7 +489,7 @@ func runProbe(bin string, args []string, timeout time.Duration) (output string, 
 		return "", -1, fmt.Errorf("create probe sandbox: %w", err)
 	}
 
-	out, runErr := sb.RunCmd(context.Background(), bin, args, sb.CleanEnv("", nil), timeout)
+	out, runErr := sb.RunCmd(ctx, bin, args, sb.CleanEnv("", nil), timeout)
 	combined := out.Stdout + out.Stderr
 	if out.TimedOut {
 		return combined, -1, fmt.Errorf("command timed out after %s", timeout)

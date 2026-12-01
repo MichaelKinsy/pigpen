@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/pin"
 )
 
 func TestExtensionRegistersPorterTools(t *testing.T) {
@@ -160,5 +162,42 @@ func TestVerifySuiteCancelTerminatesChildren(t *testing.T) {
 	}
 	if len(rep.LeakedPIDs) > 0 {
 		t.Fatalf("expected 0 leaked PIDs after cancel, got %v", rep.LeakedPIDs)
+	}
+}
+
+func TestDiffVersionsCancelTerminatesProbe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script test")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "probe-started")
+	slowBin := filepath.Join(dir, "slow-probe.sh")
+	body := "#!/bin/sh\necho $$ > " + marker + "\nsleep 30 &\nwait\n"
+	if err := os.WriteFile(slowBin, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(marker); err == nil {
+				cancel()
+				return
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		cancel()
+	}()
+
+	start := time.Now()
+	_, err := pin.DiffVersionsContext(ctx, slowBin, slowBin, [][]string{{"--version"}}, 30*time.Second)
+	elapsed := time.Since(start)
+	if err == nil {
+		t.Fatalf("expected cancellation error from DiffVersionsContext")
+	}
+	if elapsed > 10*time.Second {
+		t.Fatalf("DiffVersionsContext did not cancel promptly (took %s)", elapsed)
 	}
 }
