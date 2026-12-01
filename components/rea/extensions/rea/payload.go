@@ -34,11 +34,11 @@ type payloadInfo struct {
 	Entry string `json:"entry"`
 	// ToolTimeoutSec is the MCP tool deadline REA recommends (what `rea setup --client codex` writes as tool_timeout_sec).
 	ToolTimeoutSec float64 `json:"toolTimeoutSec"`
-	TreeSha256    string `json:"treeSha256"`
-	Files         int    `json:"files"`
-	Bytes         int64  `json:"bytes"`
-	ArchiveSha256 string `json:"archiveSha256"`
-	ArchiveBytes  int64  `json:"archiveBytes"`
+	TreeSha256     string  `json:"treeSha256"`
+	Files          int     `json:"files"`
+	Bytes          int64   `json:"bytes"`
+	ArchiveSha256  string  `json:"archiveSha256"`
+	ArchiveBytes   int64   `json:"archiveBytes"`
 }
 
 // payloadSource is where a payload's description and archive come from: the embedded files in a Binary, a directory in tests.
