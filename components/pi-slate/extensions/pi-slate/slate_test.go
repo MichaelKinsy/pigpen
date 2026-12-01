@@ -292,3 +292,16 @@ func TestExtensionFactoryRegistersAllCommands(t *testing.T) {
 		t.Fatal("Extension() returned nil")
 	}
 }
+
+func TestReservedShortcutGuard(t *testing.T) {
+	for _, blocked := range []string{"ctrl+p", "CTRL+T", "ctrl+c", "ctrl+d", "escape", "tab", ""} {
+		if !isReservedShortcut(blocked) {
+			t.Errorf("expected %q to be rejected as reserved shortcut", blocked)
+		}
+	}
+	for _, allowed := range []string{"f8", "ctrl+shift+s", "alt+shift+t"} {
+		if isReservedShortcut(allowed) {
+			t.Errorf("expected %q to be allowed as user shortcut", allowed)
+		}
+	}
+}

@@ -275,6 +275,34 @@ func (s *slateState) wire() {
 	s.registerConfiguredShortcuts()
 }
 
+var reservedShortcuts = map[string]bool{
+	"ctrl+a": true, "ctrl+b": true, "ctrl+c": true, "ctrl+d": true,
+	"ctrl+e": true, "ctrl+f": true, "ctrl+g": true, "ctrl+h": true,
+	"ctrl+i": true, "ctrl+j": true, "ctrl+k": true, "ctrl+l": true,
+	"ctrl+m": true, "ctrl+n": true, "ctrl+o": true, "ctrl+p": true,
+	"ctrl+q": true, "ctrl+r": true, "ctrl+s": true, "ctrl+t": true,
+	"ctrl+u": true, "ctrl+v": true, "ctrl+w": true, "ctrl+x": true,
+	"ctrl+y": true, "ctrl+z": true, "ctrl+-": true, "ctrl+]": true,
+	"ctrl+alt+]": true, "ctrl+home": true, "ctrl+end": true,
+	"ctrl+up": true, "ctrl+down": true, "ctrl+left": true, "ctrl+right": true,
+	"ctrl+pageup": true, "ctrl+pagedown": true,
+	"ctrl+shift+up": true, "ctrl+shift+down": true,
+	"ctrl+shift+f": true, "ctrl+shift+g": true,
+	"escape": true, "esc": true, "enter": true, "return": true,
+	"tab": true, "shift+tab": true, "shift+enter": true,
+	"backspace": true, "delete": true, "home": true, "end": true,
+	"pageup": true, "pagedown": true, "up": true, "down": true,
+	"left": true, "right": true,
+}
+
+func isReservedShortcut(key string) bool {
+	norm := strings.ToLower(strings.TrimSpace(key))
+	if norm == "" {
+		return true
+	}
+	return reservedShortcuts[norm]
+}
+
 func (s *slateState) registerConfiguredShortcuts() {
 	s.mu.Lock()
 	sc := s.cfg.Shortcuts
@@ -299,6 +327,9 @@ func (s *slateState) registerConfiguredShortcuts() {
 		if !ok || strings.TrimSpace(rawKey) == "" {
 			continue
 		}
+		if isReservedShortcut(rawKey) {
+			continue
+		}
 		fn := spec.fn
 		s.ext.Shortcut(rawKey, spec.label, func(ctx sdk.Context) error {
 			return fn(ctx)
@@ -309,25 +340,11 @@ func (s *slateState) registerConfiguredShortcuts() {
 func (s *slateState) onSessionStart(ctx sdk.Context) {
 	cfgPath := s.resolveConfigPath(ctx)
 	s.loadInitialConfig(cfgPath)
-	// When running fused with the native D91 Slate frontend and no pi-slate.json
-	// exists yet, default Focused to false so toggling `/slate focused` matches
-	// the visible sidebar immediately.
-	if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
-		if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-			s.mu.Lock()
-			s.cfg.Focused = false
-			s.mu.Unlock()
-		}
-	}
 	// Ensure all 63 Slate theme JSON files exist in PiG's active agent/themes directory
-	// (PIG_CODING_AGENT_DIR / PI_CODING_AGENT_DIR / <ConfigHome>/agent/themes)
-	// so fused pig-slate binaries can load and live-preview every theme natively.
+	// synchronously on session start so themes are immediately on disk without spawning
+	// an async ctx.Reload() race.
 	if agentDir := resolveAgentDir(&ctx); agentDir != "" {
-		if EnsureInstalledThemes(agentDir) > 0 {
-			go func() {
-				_ = ctx.Reload()
-			}()
-		}
+		_ = EnsureInstalledThemes(agentDir)
 	}
 	s.mu.Lock()
 	s.sessionStartedAt = time.Now()
@@ -365,22 +382,14 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 		s.diag.Set("session-notices", "active", "Compact Slate header mounted; native notices retained.")
 	}
 
-	if HasSurface(selected, "footer") && os.Getenv("PIG_SLATE_NATIVE_FRONTEND") != "1" {
-		_ = ctx.SetFooter([]string{})
-	}
-
 	if HasSurface(selected, "editor") {
 		_ = ctx.SetHiddenThinkingLabel("Thought")
 		// PiG's delegated SetEditorComponent suppresses native `/` and `@` autocomplete
 		// (`tui/editor_autocomplete_request.go:54` returns early when `e.forwards()` is true).
-		// Under the fused native D91 Slate frontend (`PIG_SLATE_NATIVE_FRONTEND=1`),
-		// the frontend renders Slate's full bordered composer + animations + autocomplete
-		// directly around PiG's native Editor. Under stock ANSI TUI, keep PiG's native
-		// Editor intact by default so slash-command and @-file hinting never disappear;
+		// Keep PiG's native Editor + Footer intact so both the native D91 Slate frontend
+		// and stock ANSI TUI preserve slash-command and @-file autocomplete hinting;
 		// users can opt into the delegated SlateComposer via PIG_SLATE_CUSTOM_EDITOR=1.
-		if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
-			s.diag.Set("surface-host", "active", "Native Slate D91 frontend owns bordered composer, autocomplete hints, and split sidebar.")
-		} else if os.Getenv("PIG_SLATE_CUSTOM_EDITOR") == "1" {
+		if os.Getenv("PIG_SLATE_CUSTOM_EDITOR") == "1" {
 			err := ctx.SetEditorComponent(func(base *sdk.Editor) sdk.EditorComponent {
 				return NewSlateComposer(base, func() ComposerSnapshot {
 					return s.composerSnapshot()
@@ -396,7 +405,7 @@ func (s *slateState) onSessionStart(ctx sdk.Context) {
 				s.diag.Set("surface-host", "active", "Delegated SlateComposer mounted (PIG_SLATE_CUSTOM_EDITOR=1).")
 			}
 		} else {
-			s.diag.Set("surface-host", "active", "Native editor retained in stock TUI mode to preserve / and @ autocomplete hinting.")
+			s.diag.Set("surface-host", "active", "Native editor retained; D91 Slate frontend owns bordered composer, autocomplete hints, and split sidebar.")
 		}
 	}
 
@@ -493,20 +502,6 @@ func (s *slateState) composerSnapshot() ComposerSnapshot {
 
 func (s *slateState) applyPatch(ctx sdk.Context, patch map[string]any, message string) {
 	cfgPath := s.resolveConfigPath(ctx)
-	// When saving for the first time under the fused native D91 frontend, preserve
-	// the visible sidebar (`focused: false`) unless the patch explicitly sets `focused`.
-	if os.Getenv("PIG_SLATE_NATIVE_FRONTEND") == "1" {
-		if _, hasFocused := patch["focused"]; !hasFocused {
-			if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-				cp := make(map[string]any, len(patch)+1)
-				for k, v := range patch {
-					cp[k] = v
-				}
-				cp["focused"] = false
-				patch = cp
-			}
-		}
-	}
 	next, warning, err := SaveConfigPatch(cfgPath, patch)
 	if err != nil {
 		ctx.Notify(fmt.Sprintf("Could not save Slate settings: %v", err), "error")
@@ -599,9 +594,7 @@ func (s *slateState) toggleFooter(ctx sdk.Context, val string) error {
 
 func (s *slateState) runThemePicker(ctx sdk.Context) error {
 	if agentDir := resolveAgentDir(&ctx); agentDir != "" {
-		if EnsureInstalledThemes(agentDir) > 0 {
-			_ = ctx.Reload()
-		}
+		_ = EnsureInstalledThemes(agentDir)
 	}
 	initial := ctx.UITheme().Name
 	if initial == "" {
@@ -761,6 +754,9 @@ func (s *slateState) runShortcutsMenu(ctx sdk.Context) error {
 			}
 			if ks == "" {
 				delete(nextMap, actions[i].id)
+			} else if isReservedShortcut(ks) {
+				ctx.Notify(fmt.Sprintf("Shortcut %q is reserved by PiG; choose another key (e.g. f8 or ctrl+shift+s).", ks), "warning")
+				return nil
 			} else {
 				nextMap[actions[i].id] = ks
 			}

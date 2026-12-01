@@ -1,4 +1,4 @@
-//go:build !darwin && !freebsd && !openbsd && !netbsd && !linux
+//go:build !darwin && !freebsd && !openbsd && !netbsd && !linux && !windows
 
 package frontend
 

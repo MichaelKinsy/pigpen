@@ -2,7 +2,7 @@
   "version": 1,
   "name": "pig-slate-dogfood",
   "agent": "pig-slate",
-  "binary": "/Users/kinsy/.local/bin/pig-slate",
+  "binary": "pig-slate",
   "protocol": "openai",
   "model": {
     "provider": "porter",
