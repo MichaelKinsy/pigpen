@@ -203,7 +203,17 @@ func (rt *runtime) listen(ctx sdk.Context, access settings.Access, host string, 
 		DeleteFile:           rt.deleteFile(access),
 		WrapStore:            rt.wrapStore,
 		AdoptForeignTurns:    true,
-		Log:                  func(format string, args ...any) { fmt.Fprintf(os.Stderr, "ahp: "+format+"\n", args...) },
+		Log: func(format string, args ...any) {
+			msg := "ahp: " + fmt.Sprintf(format, args...)
+			rt.mu.Lock()
+			c, have := rt.ctx, rt.haveCtx
+			rt.mu.Unlock()
+			if have && c.HasUI() {
+				c.Notify(msg, "info")
+				return
+			}
+			fmt.Fprintln(os.Stderr, msg)
+		},
 	}
 	opts.Filesystem, opts.Terminals = accessOptions(access, cwd)
 	built, err := compose.Build(opts)

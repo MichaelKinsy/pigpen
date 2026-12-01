@@ -252,7 +252,6 @@ func (rt *runtime) runTunnel(ctx sdk.Context, requested string) {
 	var shown int
 	var shownMu sync.Mutex
 	hosted, err := hostTunnel(id, func(line string) {
-		fmt.Fprintf(os.Stderr, "ahp: devtunnel host: %s\n", line)
 		shownMu.Lock()
 		shown++
 		show := shown <= hostOutputNotices
