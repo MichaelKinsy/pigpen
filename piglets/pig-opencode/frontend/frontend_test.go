@@ -174,6 +174,20 @@ func TestTranscriptAndToolCards(t *testing.T) {
 		t.Fatalf("Apply failed: %v", err)
 	}
 
+	// Default collapsed state groups consecutive completed tools into a summary row.
+	collapsedPlain := stripANSI(out.String())
+	if !strings.Contains(collapsedPlain, "+ 1 command, 4 tools") {
+		t.Fatalf("expected collapsed tool group summary in transcript output, got:\n%s", collapsedPlain)
+	}
+	if !strings.Contains(collapsedPlain, "▣ Build") {
+		t.Fatalf("expected assistant badge in transcript output, got:\n%s", collapsedPlain)
+	}
+
+	// Pressing Ctrl+E expands all tool cards.
+	out.Reset()
+	if !s.HandleInput("\x05") {
+		t.Fatalf("expected Ctrl+E to toggle tool group expansion")
+	}
 	plain := stripANSI(out.String())
 	for _, want := range []string{
 		"→ Read main.go",
@@ -184,7 +198,7 @@ func TestTranscriptAndToolCards(t *testing.T) {
 		"▣ Build",
 	} {
 		if !strings.Contains(plain, want) {
-			t.Fatalf("expected %q in transcript output, got:\n%s", want, plain)
+			t.Fatalf("expected %q in expanded transcript output, got:\n%s", want, plain)
 		}
 	}
 }
@@ -590,28 +604,44 @@ func TestStructuredTranscriptNodesAndFormSubmit(t *testing.T) {
 		t.Fatalf("Apply failed: %v", err)
 	}
 
-	plain := stripANSI(out.String())
+	// Default collapsed state shows Thought (1 line) and + 1 command, 5 tools.
+	collapsedPlain := stripANSI(out.String())
 	for _, want := range []string{
 		"⚠ Rate limit approaching",
-		"Checking config",
+		"Thought (1 line)",
 		"All checks passed.",
 		"1.5k tok",
 		"$0.0125",
 		"1.5s",
+		"+ 1 command, 5 tools",
+		"Choose database",
+		"▸ ◉ 1. SQLite",
+	} {
+		if !strings.Contains(collapsedPlain, want) {
+			t.Fatalf("expected %q in collapsed output, got:\n%s", want, collapsedPlain)
+		}
+	}
+
+	// Expand details to verify individual tool cards and thinking text.
+	s.(*session).detailsExpanded = true
+	out.Reset()
+	if err := s.Apply(fe.Frame{}); err != nil {
+		t.Fatalf("re-Apply failed: %v", err)
+	}
+	plain := stripANSI(out.String())
+	for _, want := range []string{
+		"Checking config",
 		"$ echo hi",
 		"✓ Subagent [explore] Find handlers",
 		"? Question Pick database",
 		"⚡ CodeMode batch lookup",
 		"← Patch",
 		`◈ WebSearch "opencode v2.4.3"`,
-		"Choose database",
-		"▸ ◉ 1. SQLite",
 	} {
 		if !strings.Contains(plain, want) {
-			t.Fatalf("expected %q in rendered output, got:\n%s", want, plain)
+			t.Fatalf("expected %q in expanded rendered output, got:\n%s", want, plain)
 		}
 	}
-
 	// Down selects second option ("postgres"), Enter submits FormCard via Env.SubmitForm.
 	if !s.HandleInput("\x1b[B") {
 		t.Fatalf("expected Down arrow on FormCard to be handled")
@@ -1028,11 +1058,161 @@ func TestRuntimeSessionBannerSuppressionTabBarAndKnightRiderSpinner(t *testing.T
 		t.Fatalf("expected sliding-bar spinner + esc interrupt on left and token%% on right, got %q", lastRow)
 	}
 
-	// 3. Verify native Ctrl+T dispatches /thinking without extension shortcut conflict.
+	// 3. Remove working node (session idle), then verify native Ctrl+T dispatches /thinking.
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{{Kind: fe.Remove, Region: fe.RegionDock, ID: "working"}},
+	}); err != nil {
+		t.Fatalf("Apply remove working failed: %v", err)
+	}
 	if !s.HandleInput("\x14") {
-		t.Fatalf("expected Ctrl+T to be handled natively")
+		t.Fatalf("expected Ctrl+T to be handled natively when idle")
 	}
 	if len(sent) != 1 || sent[0] != "/thinking" {
 		t.Fatalf("expected Ctrl+T to send /thinking, got %v", sent)
+	}
+}
+
+func TestTranscriptScrollingAndJumpToLatest(t *testing.T) {
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 80,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil || s == nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	sess := s.(*session)
+	sess.cols = 80
+	sess.rows = 18
+
+	ops := []fe.Op{
+		{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+		{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{Model: "claude-sonnet-4"}},
+	}
+	for i := range 20 {
+		ops = append(ops, fe.Op{
+			Kind:   fe.Insert,
+			Region: fe.RegionMain,
+			ID:     "m" + string(rune('a'+i)),
+			Index:  i,
+			Node:   fe.MarkdownText{Role: fe.RoleUser, Text: "Message line " + string(rune('A'+i))},
+		})
+	}
+	if err := s.Apply(fe.Frame{Ops: ops}); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+	if sess.maxScroll <= 0 {
+		t.Fatalf("expected positive maxScroll for tall transcript, got %d", sess.maxScroll)
+	}
+
+	// PgUp scrolls up and shows "Jump to latest ↓".
+	out.Reset()
+	if !s.HandleInput("\x1b[5~") {
+		t.Fatalf("expected PgUp to be handled")
+	}
+	if sess.scrollOffset <= 0 {
+		t.Fatalf("expected scrollOffset > 0 after PgUp, got %d", sess.scrollOffset)
+	}
+	if !strings.Contains(stripANSI(out.String()), "Jump to latest ↓") {
+		t.Fatalf("expected Jump to latest indicator when scrolled up")
+	}
+
+	// SGR wheel down moves back toward bottom.
+	prev := sess.scrollOffset
+	if !s.HandleInput("\x1b[<65;10;10M") {
+		t.Fatalf("expected SGR wheel down to be handled")
+	}
+	if sess.scrollOffset >= prev {
+		t.Fatalf("expected scrollOffset to decrease after wheel down: prev=%d now=%d", prev, sess.scrollOffset)
+	}
+
+	// End jumps straight back to bottom.
+	if !s.HandleInput("\x1b[F") {
+		t.Fatalf("expected End to jump to latest")
+	}
+	if sess.scrollOffset != 0 {
+		t.Fatalf("expected scrollOffset=0 after End, got %d", sess.scrollOffset)
+	}
+}
+
+func TestMarkdownAndCodeBlockRendering(t *testing.T) {
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 90,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil || s == nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	sess := s.(*session)
+	sess.cols = 90
+	sess.rows = 36
+
+	md := "# Title\n## Subtitle\n- Item with **bold** and `inline`\n> Quoted line\n---\n```go\nfunc main() {\n\treturn\n}\n```"
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "a1", Index: 0, Node: fe.MarkdownText{Role: fe.RoleAssistant, Text: md}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+	raw := out.String()
+	plain := stripANSI(raw)
+	for _, want := range []string{"Title", "Subtitle", "• Item with bold and inline", "┃ Quoted line", "───", "go", "func main()"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("expected %q in rendered markdown, got:\n%s", want, plain)
+		}
+	}
+	if strings.Contains(plain, "# Title") || strings.Contains(plain, "**bold**") || strings.Contains(plain, "```go") {
+		t.Fatalf("raw markdown syntax should be stripped, got:\n%s", plain)
+	}
+}
+
+func TestBorderlessModalsAndSoftWrappedComposer(t *testing.T) {
+	out := &syncBuffer{}
+	s, err := Frontend().Open(fe.Env{
+		Out:     out,
+		Columns: 80,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil || s == nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	sess := s.(*session)
+	sess.cols = 80
+	sess.rows = 30
+
+	longText := strings.Repeat("word ", 25)
+	if err := s.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: longText, Cursor: len(longText), Sendable: true}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{Model: "claude-sonnet-4"}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply failed: %v", err)
+	}
+	// Verify soft-wrapped composer renders multiple editor lines without clipping.
+	edLines := renderEditorWithCursor(longText, len(longText), 40, 6, sess.theme.Text, sess.theme.BackgroundElement, "#080808", sess.theme.Primary)
+	if len(edLines) < 3 {
+		t.Fatalf("expected soft-wrapped editor to span >=3 lines at width 40, got %d", len(edLines))
+	}
+
+	// Open Command Palette: verify borderless style (no ┌──┐ boxes, has ▌ selection bar and esc header).
+	out.Reset()
+	if !s.HandleInput("\x10") {
+		t.Fatalf("expected Ctrl+P to open command palette")
+	}
+	modalPlain := stripANSI(out.String())
+	if strings.Contains(modalPlain, "┌") || strings.Contains(modalPlain, "└") {
+		t.Fatalf("expected borderless modal without box-drawing corners, got:\n%s", modalPlain)
+	}
+	if !strings.Contains(modalPlain, "Commands") || !strings.Contains(modalPlain, "esc") || !strings.Contains(modalPlain, "▌") {
+		t.Fatalf("expected borderless modal header + ▌ selection indicator, got:\n%s", modalPlain)
 	}
 }

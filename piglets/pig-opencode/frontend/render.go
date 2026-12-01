@@ -631,7 +631,21 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	tabBar := s.renderSessionTabBarLocked(mainCols, footer, hasFooter)
 
 	var transcriptLines []string
-	for _, tn := range s.mainNodes {
+	for i := 0; i < len(s.mainNodes); i++ {
+		tn := s.mainNodes[i]
+		// Collapse consecutive runs of Thinking + completed ToolCards when detailsExpanded == false.
+		if !s.detailsExpanded && isCollapsibleNode(tn.node) {
+			runEnd := i + 1
+			for runEnd < len(s.mainNodes) && isCollapsibleNode(s.mainNodes[runEnd].node) {
+				runEnd++
+			}
+			if runEnd-i >= 2 {
+				summary := s.renderCollapsedGroupSummaryLocked(s.mainNodes[i:runEnd], contentCols)
+				transcriptLines = append(transcriptLines, mPad+summary, "")
+				i = runEnd - 1
+				continue
+			}
+		}
 		switch node := tn.node.(type) {
 		case fe.MarkdownText:
 			for _, l := range s.renderMarkdownNodeLocked(node, contentCols, st, footer, hasFooter) {
@@ -687,7 +701,7 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 		promptLines[i] = mPad + pl
 	}
 
-	// Layout: [tabBar (1 row)] + [blank (1 row)] + [transcript] + [promptLines]
+	// Layout: [tabBar (1 row)] + [blank (1 row)] + [transcript] + [optional jump row] + [promptLines]
 	headerRows := 2 // tab bar + 1-row top breathing room
 	viewRows := rows
 	if viewRows < headerRows+len(promptLines)+1 {
@@ -697,20 +711,59 @@ func (s *session) renderSessionLocked(cols, rows int, st opencodeStatus, footer 
 	if transcriptBudget < 0 {
 		transcriptBudget = 0
 	}
-	visibleTranscript := transcriptLines
-	if len(visibleTranscript) > transcriptBudget {
-		visibleTranscript = visibleTranscript[len(visibleTranscript)-transcriptBudget:]
+	s.maxScroll = len(transcriptLines) - transcriptBudget
+	if s.maxScroll < 0 {
+		s.maxScroll = 0
+	}
+	if s.scrollOffset > s.maxScroll {
+		s.scrollOffset = s.maxScroll
+	}
+	if s.scrollOffset < 0 {
+		s.scrollOffset = 0
+	}
+
+	showJump := s.scrollOffset > 0 && transcriptBudget >= 2
+	effectiveBudget := transcriptBudget
+	if showJump {
+		effectiveBudget = transcriptBudget - 1
+	}
+
+	var visibleTranscript []string
+	if len(transcriptLines) > effectiveBudget {
+		end := len(transcriptLines) - s.scrollOffset
+		if end > len(transcriptLines) {
+			end = len(transcriptLines)
+		}
+		start := end - effectiveBudget
+		if start < 0 {
+			start = 0
+			end = effectiveBudget
+			if end > len(transcriptLines) {
+				end = len(transcriptLines)
+			}
+		}
+		visibleTranscript = transcriptLines[start:end]
+	} else {
+		visibleTranscript = transcriptLines
 	}
 
 	mainLines := make([]string, 0, viewRows)
 	mainLines = append(mainLines, tabBar, "")
 	mainLines = append(mainLines, visibleTranscript...)
-	for len(mainLines) < headerRows+transcriptBudget {
+	for len(mainLines) < headerRows+effectiveBudget {
 		mainLines = append(mainLines, "")
+	}
+	if showJump {
+		jumpLabel := styleFg(s.theme.Info, "Jump to latest ↓")
+		jw := visibleWidth(jumpLabel)
+		pad := contentCols - jw
+		if pad < 0 {
+			pad = 0
+		}
+		mainLines = append(mainLines, mPad+strings.Repeat(" ", pad)+jumpLabel)
 	}
 	promptStartRow := len(mainLines)
 	mainLines = append(mainLines, promptLines...)
-
 	// Composite autocomplete popup flush ABOVE the prompt box, overlaying the
 	// bottom rows of the transcript viewport rather than shifting the prompt.
 	if below, ok := s.findDockBelowLocked(); ok {
@@ -838,21 +891,26 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 	lines = append(lines, padRow(""))
 
 	// 2. Editor text line(s) or placeholder.
+	cursorBg := s.theme.Primary
+	cursorFg := "#080808"
 	if !hasEd || ed.Text == "" {
 		placeholder := `Ask anything… "Fix a TODO in the codebase"`
 		if hasEd && ed.Placeholder != "" {
 			placeholder = ed.Placeholder
 		}
-		cursorCell := fgHex(s.theme.Text) + bgHex(bg) + ansiReverse + " " + ansiReset
+		cursorCell := fgHex(cursorFg) + bgHex(cursorBg) + " " + ansiReset
 		ph := fgHex(s.theme.TextMuted) + bgHex(bg) + clipANSI(placeholder, innerW-1) + ansiReset
 		lines = append(lines, padRow(cursorCell+ph))
 	} else {
-		edLines := renderEditorWithCursor(ed.Text, ed.Cursor, innerW, s.theme.Text, bg)
+		maxComposerRows := s.rows / 3
+		if maxComposerRows < 6 {
+			maxComposerRows = 6
+		}
+		edLines := renderEditorWithCursor(ed.Text, ed.Cursor, innerW, maxComposerRows, s.theme.Text, bg, cursorFg, cursorBg)
 		for _, el := range edLines {
 			lines = append(lines, padRow(el))
 		}
 	}
-
 	// 3. Blank separator row between editor and metadata (paddingTop={1} on metadata).
 	lines = append(lines, padRow(""))
 
@@ -930,38 +988,113 @@ func (s *session) renderPromptBoxLocked(width int, st opencodeStatus, footer fe.
 	return lines
 }
 
-// renderEditorWithCursor places an inverse-video cursor at exact UTF-16 offset.
-func renderEditorWithCursor(text string, cursorUTF16, width int, fg, bg string) []string {
-	// Convert UTF-16 offset to byte offset in text.
+// renderEditorWithCursor soft-wraps multiline text to width, places a subtle accent
+// cursor at exact UTF-16 offset, and caps visible height to maxRows (keeping the
+// cursor line in view).
+func renderEditorWithCursor(text string, cursorUTF16, width, maxRows int, fg, bg, cursorFg, cursorBg string) []string {
+	if width < 1 {
+		width = 1
+	}
+	if maxRows < 1 {
+		maxRows = 6
+	}
 	byteOff := utf16OffsetToByteOffset(text, cursorUTF16)
-	before := text[:byteOff]
-	after := text[byteOff:]
 
-	var curChar string
-	if len(after) > 0 {
-		r, sz := utf8.DecodeRuneInString(after)
-		if r == '\n' {
-			curChar = " "
-		} else {
-			curChar = string(r)
-			after = after[sz:]
-		}
-	} else {
-		curChar = " "
+	type cell struct {
+		ch     string
+		w      int
+		cursor bool
+	}
+	var lines [][]cell
+	curLine := make([]cell, 0, width)
+	curW := 0
+	cursorRow := 0
+	placedCursor := false
+
+	flush := func() {
+		lines = append(lines, curLine)
+		curLine = make([]cell, 0, width)
+		curW = 0
 	}
 
-	styled := fgHex(fg) + bgHex(bg) + before + ansiReverse + curChar + ansiReset + fgHex(fg) + bgHex(bg) + after + ansiReset
-	rawLines := strings.Split(styled, "\n")
-	out := make([]string, 0, len(rawLines))
-	for _, rl := range rawLines {
-		out = append(out, clipANSI(rl, width))
+	for i := 0; i < len(text); {
+		r, sz := utf8.DecodeRuneInString(text[i:])
+		isCur := i == byteOff
+		if r == '\n' {
+			if isCur {
+				if curW+1 > width && curW > 0 {
+					flush()
+				}
+				curLine = append(curLine, cell{ch: " ", w: 1, cursor: true})
+				cursorRow = len(lines)
+				placedCursor = true
+			}
+			flush()
+			i += sz
+			continue
+		}
+		rw := runeWidth(r)
+		if rw == 0 {
+			rw = 1
+		}
+		if curW+rw > width && curW > 0 {
+			flush()
+		}
+		if isCur {
+			cursorRow = len(lines)
+			placedCursor = true
+		}
+		curLine = append(curLine, cell{ch: string(r), w: rw, cursor: isCur})
+		curW += rw
+		i += sz
+	}
+	if !placedCursor {
+		if curW+1 > width && curW > 0 {
+			flush()
+		}
+		curLine = append(curLine, cell{ch: " ", w: 1, cursor: true})
+		cursorRow = len(lines)
+	}
+	lines = append(lines, curLine)
+
+	start := 0
+	if len(lines) > maxRows {
+		start = cursorRow - maxRows + 1
+		if start < 0 {
+			start = 0
+		}
+		if start+maxRows > len(lines) {
+			start = len(lines) - maxRows
+		}
+		lines = lines[start : start+maxRows]
+	}
+
+	baseStyle := fgHex(fg) + bgHex(bg)
+	curStyle := fgHex(cursorFg) + bgHex(cursorBg)
+	out := make([]string, 0, len(lines))
+	for _, rowCells := range lines {
+		var b strings.Builder
+		inCur := false
+		b.WriteString(baseStyle)
+		for _, c := range rowCells {
+			if c.cursor != inCur {
+				if c.cursor {
+					b.WriteString(curStyle)
+				} else {
+					b.WriteString(ansiReset + baseStyle)
+				}
+				inCur = c.cursor
+			}
+			b.WriteString(c.ch)
+		}
+		b.WriteString(ansiReset)
+		out = append(out, b.String())
 	}
 	if len(out) == 0 {
 		out = append(out, "")
 	}
 	return out
 }
-
 func utf16OffsetToByteOffset(s string, u16 int) int {
 	if u16 <= 0 {
 		return 0
@@ -1192,12 +1325,8 @@ func (s *session) renderMarkdownNodeLocked(node fe.MarkdownText, width int, st o
 		return out
 	}
 
-	// Assistant message: wrapped Markdown + footer `▣ Build · <model>`
-	wrapped := wrapPlain(node.Text, width)
-	out := make([]string, 0, len(wrapped)+1)
-	for _, wl := range wrapped {
-		out = append(out, styleFg(s.theme.Text, wl))
-	}
+	// Assistant message: rendered Markdown + footer `▣ Build · <model>`
+	out := s.renderMarkdownBodyLocked(node.Text, width)
 	if !node.Streaming {
 		model := ""
 		if hasFooter && footer.Model != "" {
@@ -1208,6 +1337,331 @@ func (s *session) renderMarkdownNodeLocked(node fe.MarkdownText, width int, st o
 	}
 	return out
 }
+
+// isCollapsibleNode reports whether a transcript node can be collapsed into an
+// OpenCode v2.4.3 summary group when detailsExpanded is false. Active/running,
+// errored, or explicitly expanded tool cards are never collapsed.
+func isCollapsibleNode(n fe.Node) bool {
+	switch node := n.(type) {
+	case fe.Thinking:
+		return !node.Streaming
+	case fe.ToolCard:
+		if node.Expanded || node.Status == fe.ToolRunning || node.Status == fe.ToolError {
+			return false
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *session) renderCollapsedGroupSummaryLocked(nodes []treeNode, width int) string {
+	var thoughts, commands, tools int
+	for _, tn := range nodes {
+		switch n := tn.node.(type) {
+		case fe.Thinking:
+			thoughts++
+		case fe.ToolCard:
+			name := strings.ToLower(strings.TrimSpace(n.Name))
+			if name == "bash" || name == "shell" {
+				commands++
+			} else {
+				tools++
+			}
+		}
+	}
+	var parts []string
+	if commands > 0 {
+		if commands == 1 {
+			parts = append(parts, "1 command")
+		} else {
+			parts = append(parts, fmt.Sprintf("%d commands", commands))
+		}
+	}
+	if thoughts > 0 {
+		if thoughts == 1 {
+			parts = append(parts, "1 thought")
+		} else {
+			parts = append(parts, fmt.Sprintf("%d thoughts", thoughts))
+		}
+	}
+	if tools > 0 {
+		if tools == 1 {
+			parts = append(parts, "1 tool")
+		} else {
+			parts = append(parts, fmt.Sprintf("%d tools", tools))
+		}
+	}
+	label := "+ " + strings.Join(parts, ", ")
+	hint := "  ctrl+e expand"
+	return clipANSI(styleFg(s.theme.TextMuted, label)+styleFg(s.theme.Border, hint), width)
+}
+
+// renderMarkdownBodyLocked renders assistant Markdown with fenced code blocks,
+// ATX headings, lists, blockquotes, horizontal rules, and inline formatting.
+func (s *session) renderMarkdownBodyLocked(text string, width int) []string {
+	if width < 4 {
+		width = 4
+	}
+	rawLines := strings.Split(text, "\n")
+	out := make([]string, 0, len(rawLines))
+	inFence := false
+	fenceLang := ""
+	var codeBuf []string
+
+	flushCode := func() {
+		bg := s.theme.BackgroundPanel
+		bar := fgHex(s.theme.BorderSubtle) + bgHex(bg) + "┃" + ansiReset
+		innerW := width - 2
+		if innerW < 4 {
+			innerW = 4
+		}
+		if fenceLang != "" {
+			hdr := fgHex(s.theme.TextMuted) + bgHex(bg) + fenceLang + ansiReset
+			out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(hdr, bg, innerW))
+		}
+		for _, cl := range codeBuf {
+			styled := s.highlightCodeLineLocked(cl, fenceLang, bg)
+			out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(styled, bg, innerW))
+		}
+		codeBuf = codeBuf[:0]
+	}
+
+	for _, raw := range rawLines {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(trimmed, "```") {
+			if !inFence {
+				inFence = true
+				fenceLang = strings.TrimSpace(strings.TrimPrefix(trimmed, "```"))
+				codeBuf = codeBuf[:0]
+			} else {
+				flushCode()
+				inFence = false
+				fenceLang = ""
+			}
+			continue
+		}
+		if inFence {
+			codeBuf = append(codeBuf, raw)
+			continue
+		}
+		if trimmed == "" {
+			out = append(out, "")
+			continue
+		}
+		// Horizontal rules.
+		if trimmed == "---" || trimmed == "***" || trimmed == "___" {
+			ruleW := width
+			if ruleW > 60 {
+				ruleW = 60
+			}
+			out = append(out, styleFg(s.theme.BorderSubtle, strings.Repeat("─", ruleW)))
+			continue
+		}
+		// ATX headings.
+		if strings.HasPrefix(trimmed, "### ") {
+			h := strings.TrimSpace(strings.TrimPrefix(trimmed, "### "))
+			for _, wl := range wrapPlain(h, width) {
+				out = append(out, styleFgBold(s.theme.Text, wl))
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "## ") {
+			h := strings.TrimSpace(strings.TrimPrefix(trimmed, "## "))
+			for _, wl := range wrapPlain(h, width) {
+				out = append(out, styleFgBold(s.theme.Secondary, wl))
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "# ") {
+			h := strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
+			for _, wl := range wrapPlain(h, width) {
+				out = append(out, styleFgBold(s.theme.Primary, wl))
+			}
+			continue
+		}
+		// Blockquotes.
+		if strings.HasPrefix(trimmed, "> ") || trimmed == ">" {
+			q := strings.TrimSpace(strings.TrimPrefix(trimmed, ">"))
+			for _, wl := range wrapPlain(q, width-2) {
+				out = append(out, styleFg(s.theme.Border, "┃")+" "+fgHex(s.theme.TextMuted)+ansiItalic+wl+ansiReset)
+			}
+			continue
+		}
+		// Unordered bullet lists.
+		if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") {
+			indent := len(raw) - len(strings.TrimLeft(raw, " "))
+			if indent > 8 {
+				indent = 8
+			}
+			lead := strings.Repeat(" ", indent)
+			body := trimmed[2:]
+			avail := width - indent - 2
+			if avail < 4 {
+				avail = 4
+			}
+			wrapped := wrapPlain(body, avail)
+			for i, wl := range wrapped {
+				if i == 0 {
+					out = append(out, lead+styleFg(s.theme.TextMuted, "•")+" "+s.renderInlineMarkdownLocked(wl))
+				} else {
+					out = append(out, lead+"  "+s.renderInlineMarkdownLocked(wl))
+				}
+			}
+			continue
+		}
+		// Ordered lists (`1. item`).
+		if dot := strings.Index(trimmed, ". "); dot > 0 && dot <= 3 {
+			allDigits := true
+			for _, r := range trimmed[:dot] {
+				if r < '0' || r > '9' {
+					allDigits = false
+					break
+				}
+			}
+			if allDigits {
+				numPrefix := trimmed[:dot+2]
+				body := trimmed[dot+2:]
+				avail := width - len(numPrefix)
+				if avail < 4 {
+					avail = 4
+				}
+				pad := strings.Repeat(" ", len(numPrefix))
+				for i, wl := range wrapPlain(body, avail) {
+					if i == 0 {
+						out = append(out, styleFg(s.theme.TextMuted, numPrefix)+s.renderInlineMarkdownLocked(wl))
+					} else {
+						out = append(out, pad+s.renderInlineMarkdownLocked(wl))
+					}
+				}
+				continue
+			}
+		}
+		// Normal paragraph text with inline formatting.
+		for _, wl := range wrapPlain(raw, width) {
+			out = append(out, s.renderInlineMarkdownLocked(wl))
+		}
+	}
+	if inFence && len(codeBuf) > 0 {
+		flushCode()
+	}
+	return out
+}
+
+func (s *session) highlightCodeLineLocked(line, lang, bg string) string {
+	trimmed := strings.TrimSpace(line)
+	if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "--") {
+		return fgHex(s.theme.TextMuted) + bgHex(bg) + ansiItalic + line + ansiReset
+	}
+	// Lightweight keyword tinting for common languages.
+	var b strings.Builder
+	b.WriteString(fgHex(s.theme.Text) + bgHex(bg))
+	i := 0
+	for i < len(line) {
+		ch := line[i]
+		if ch == '"' || ch == '\'' || ch == '`' {
+			quote := ch
+			j := i + 1
+			for j < len(line) {
+				if line[j] == '\\' && j+1 < len(line) {
+					j += 2
+					continue
+				}
+				if line[j] == quote {
+					j++
+					break
+				}
+				j++
+			}
+			b.WriteString(fgHex(s.theme.Success) + bgHex(bg) + line[i:j] + fgHex(s.theme.Text) + bgHex(bg))
+			i = j
+			continue
+		}
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' {
+			j := i + 1
+			for j < len(line) && ((line[j] >= 'a' && line[j] <= 'z') || (line[j] >= 'A' && line[j] <= 'Z') || (line[j] >= '0' && line[j] <= '9') || line[j] == '_') {
+				j++
+			}
+			word := line[i:j]
+			if isCodeKeyword(word) {
+				b.WriteString(fgHex(s.theme.Accent) + bgHex(bg) + word + fgHex(s.theme.Text) + bgHex(bg))
+			} else {
+				b.WriteString(word)
+			}
+			i = j
+			continue
+		}
+		b.WriteByte(ch)
+		i++
+	}
+	b.WriteString(ansiReset)
+	return b.String()
+}
+
+func isCodeKeyword(w string) bool {
+	switch w {
+	case "func", "return", "if", "else", "for", "range", "switch", "case", "type", "struct", "interface", "package", "import", "var", "const", "defer", "go", "select",
+		"function", "let", "async", "await", "export", "from", "class", "new", "try", "catch", "throw",
+		"def", "elif", "while", "with", "as", "in", "not", "and", "or", "True", "False", "None",
+		"true", "false", "null", "nil":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *session) renderInlineMarkdownLocked(line string) string {
+	var b strings.Builder
+	baseFg := fgHex(s.theme.Text)
+	b.WriteString(baseFg)
+	for i := 0; i < len(line); {
+		// Inline code: `code`
+		if line[i] == '`' {
+			if end := strings.IndexByte(line[i+1:], '`'); end >= 0 {
+				code := line[i+1 : i+1+end]
+				b.WriteString(fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + code + ansiReset + baseFg)
+				i += end + 2
+				continue
+			}
+		}
+		// Bold: **text**
+		if i+1 < len(line) && line[i] == '*' && line[i+1] == '*' {
+			if end := strings.Index(line[i+2:], "**"); end >= 0 {
+				b.WriteString(ansiBold + line[i+2:i+2+end] + ansiReset + baseFg)
+				i += end + 4
+				continue
+			}
+		}
+		// Italic: *text*
+		if line[i] == '*' && (i+1 >= len(line) || line[i+1] != '*') {
+			if end := strings.IndexByte(line[i+1:], '*'); end > 0 {
+				b.WriteString(ansiItalic + line[i+1:i+1+end] + ansiReset + baseFg)
+				i += end + 2
+				continue
+			}
+		}
+		// Link: [label](url)
+		if line[i] == '[' {
+			if closeBracket := strings.IndexByte(line[i+1:], ']'); closeBracket > 0 {
+				after := i + 1 + closeBracket + 1
+				if after < len(line) && line[after] == '(' {
+					if closeParen := strings.IndexByte(line[after+1:], ')'); closeParen > 0 {
+						label := line[i+1 : i+1+closeBracket]
+						url := line[after+1 : after+1+closeParen]
+						b.WriteString(ansiUnderline + fgHex(s.theme.Info) + label + ansiReset + fgHex(s.theme.TextMuted) + " (" + url + ")" + ansiReset + baseFg)
+						i = after + 1 + closeParen + 1
+						continue
+					}
+				}
+			}
+		}
+		b.WriteByte(line[i])
+		i++
+	}
+	b.WriteString(ansiReset)
+	return b.String()
+}
+
 func (s *session) renderThinkingNodeLocked(node fe.Thinking, width int) []string {
 	if node.Hidden || strings.TrimSpace(node.Text) == "" {
 		label := "Thought"
@@ -1215,6 +1669,14 @@ func (s *session) renderThinkingNodeLocked(node fe.Thinking, width int) []string
 			label = "Thinking…"
 		}
 		return []string{styleFg(s.theme.Warning, ansiItalic+label)}
+	}
+	if !s.detailsExpanded && !node.Streaming {
+		lineCount := len(strings.Split(strings.TrimSpace(node.Text), "\n"))
+		label := fmt.Sprintf("Thought (%d lines)", lineCount)
+		if lineCount == 1 {
+			label = "Thought (1 line)"
+		}
+		return []string{styleFg(s.theme.TextMuted, ansiItalic+label)}
 	}
 	header := "Thought"
 	if node.Streaming {
@@ -1234,10 +1696,7 @@ func (s *session) renderAssistantTurnLocked(turn fe.AssistantTurn, width int, st
 			out = append(out, s.renderThinkingNodeLocked(*part.Thinking, width)...)
 		}
 		if part.Markdown != nil {
-			wrapped := wrapPlain(part.Markdown.Text, width)
-			for _, wl := range wrapped {
-				out = append(out, styleFg(s.theme.Text, wl))
-			}
+			out = append(out, s.renderMarkdownBodyLocked(part.Markdown.Text, width)...)
 		}
 	}
 	for _, errLine := range turn.TerminalError {
@@ -1598,15 +2057,20 @@ func (s *session) renderToolCardLocked(card fe.ToolCard, width int) []string {
 
 func (s *session) renderSidebarLocked(width int, st opencodeStatus, footer fe.Footer, hasFooter bool) []string {
 	bg := s.theme.BackgroundPanel
-	innerW := width - 2
+	innerW := width - 4
+	if innerW < 4 {
+		innerW = 4
+	}
 	row := func(content string) string {
-		return bgHex(bg) + " " + ansiReset + padRightBg(content, bg, innerW) + bgHex(bg) + " " + ansiReset
+		return bgHex(bg) + "  " + ansiReset + padRightBg(content, bg, innerW) + bgHex(bg) + "  " + ansiReset
 	}
 	heading := func(title string) string {
 		return row(ansiBold + fgHex(s.theme.Text) + bgHex(bg) + title + ansiReset)
 	}
 
 	var out []string
+	// Top padding row (paddingTop=1).
+	out = append(out, row(""))
 	// Session Title
 	title := "New Session"
 	if hasFooter && footer.SessionName != "" {
@@ -1614,7 +2078,6 @@ func (s *session) renderSidebarLocked(width int, st opencodeStatus, footer fe.Fo
 	}
 	out = append(out, heading(title))
 	out = append(out, row(""))
-
 	// Context
 	out = append(out, heading("Context"))
 	toks := 0
@@ -1661,76 +2124,117 @@ func (s *session) renderSidebarLocked(width int, st opencodeStatus, footer fe.Fo
 	out = append(out, row(fgHex(s.theme.TextMuted)+bgHex(bg)+mcpText+ansiReset))
 	out = append(out, row(""))
 
-	// Bottom version
+	// Bottom version + bottom padding row (paddingBottom=1).
 	out = append(out, row(fgHex(s.theme.Success)+bgHex(bg)+"• "+fgHex(s.theme.TextMuted)+appDisplayVersion+ansiReset))
+	out = append(out, row(""))
 
 	return out
 }
 
-func (s *session) renderSelectorModalLocked(sel fe.Selector, cols int) []string {
-	w := cols - 8
-	if w > 64 {
-		w = 64
+// dialogDimensions computes OpenCode v2.4.3 borderless dialog width & inset (DIALOG_INSET = 3).
+func dialogDimensions(cols, maxW int) (w, inset, innerW int) {
+	w = cols - 8
+	if w > maxW {
+		w = maxW
 	}
 	if w < 28 {
 		w = cols - 2
 	}
-	bg := s.theme.BackgroundPanel
-	bd := s.theme.BorderActive
-	innerW := w - 2
+	if w < 14 {
+		w = 14
+	}
+	inset = 3
+	if w < 24 {
+		inset = 1
+	}
+	innerW = w - inset*2
+	if innerW < 6 {
+		innerW = 6
+	}
+	return w, inset, innerW
+}
 
-	var out []string
-	out = append(out, fgHex(bd)+"┌"+strings.Repeat("─", innerW)+"┐"+ansiReset)
+func (s *session) dialogRow(content string, inset, innerW int) string {
+	bg := s.theme.BackgroundPanel
+	pad := strings.Repeat(" ", inset)
+	return bgHex(bg) + pad + ansiReset + padRightBg(content, bg, innerW) + bgHex(bg) + pad + ansiReset
+}
+
+func (s *session) dialogSelectedRow(content string, inset, innerW int) string {
+	bg := s.theme.BackgroundPanel
+	selBg := s.theme.selectionBg()
+	selBar := fgHex(s.theme.selectionBorder()) + bgHex(selBg) + "▌" + ansiReset
+	leftPad := ""
+	if inset > 1 {
+		leftPad = bgHex(bg) + strings.Repeat(" ", inset-1) + ansiReset
+	}
+	rightPad := bgHex(bg) + strings.Repeat(" ", inset) + ansiReset
+	return leftPad + selBar + padRightBg(content, selBg, innerW) + rightPad
+}
+
+func (s *session) dialogHeaderRow(title string, inset, innerW int) string {
+	bg := s.theme.BackgroundPanel
+	left := ansiBold + fgHex(s.theme.Text) + bgHex(bg) + title + ansiReset
+	right := fgHex(s.theme.TextMuted) + bgHex(bg) + "esc" + ansiReset
+	gap := innerW - visibleWidth(left) - visibleWidth(right)
+	if gap < 1 {
+		gap = 1
+	}
+	return s.dialogRow(left+bgHex(bg)+strings.Repeat(" ", gap)+ansiReset+right, inset, innerW)
+}
+
+func (s *session) renderSelectorModalLocked(sel fe.Selector, cols int) []string {
+	_, inset, innerW := dialogDimensions(cols, 64)
+	bg := s.theme.BackgroundPanel
+	selBg := s.theme.selectionBg()
+
 	title := sel.Title
 	if title == "" {
 		title = "Select"
 	}
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+ansiBold+fgHex(s.theme.Text)+bgHex(bg)+title+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+	var out []string
+	out = append(out, s.dialogRow("", inset, innerW))
+	out = append(out, s.dialogHeaderRow(title, inset, innerW))
 	if sel.Searchable {
 		q := sel.Query
 		if q == "" {
 			q = "Type to filter…"
 		}
-		out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+fgHex(s.theme.TextMuted)+bgHex(bg)+q+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+		out = append(out, s.dialogRow(fgHex(s.theme.TextMuted)+bgHex(bg)+q+ansiReset, inset, innerW))
 	}
+	out = append(out, s.dialogRow("", inset, innerW))
 	maxItems := 10
 	for i, item := range sel.Items {
 		if i >= maxItems {
 			break
 		}
-		mark := "  "
+		mark := ""
 		if item.Checked {
 			mark = "✓ "
 		}
 		if item.ID == sel.Selected {
-			line := " " + fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + "→ " + mark + item.Label + ansiReset
-			out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, s.theme.BackgroundElement, innerW)+fgHex(bd)+"│"+ansiReset)
+			line := " " + fgHex(s.theme.Text) + bgHex(selBg) + ansiBold + mark + item.Label + ansiReset
+			out = append(out, s.dialogSelectedRow(line, inset, innerW))
 		} else {
-			line := "   " + fgHex(s.theme.Text) + bgHex(bg) + mark + item.Label + ansiReset
-			out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+			line := " " + fgHex(s.theme.Text) + bgHex(bg) + mark + item.Label + ansiReset
+			out = append(out, s.dialogRow(line, inset, innerW))
 		}
 	}
-	hint := " " + fgHex(s.theme.TextMuted) + bgHex(bg) + "enter select · esc close" + ansiReset
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(hint, bg, innerW)+fgHex(bd)+"│"+ansiReset)
-	out = append(out, fgHex(bd)+"└"+strings.Repeat("─", innerW)+"┘"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
+	out = append(out, s.dialogRow(fgHex(s.theme.TextMuted)+bgHex(bg)+"enter select · esc close"+ansiReset, inset, innerW))
+	out = append(out, s.dialogRow("", inset, innerW))
 	return out
 }
 
 func (s *session) renderSettingsModalLocked(set fe.Settings, cols int) []string {
-	w := cols - 8
-	if w > 64 {
-		w = 64
-	}
-	if w < 28 {
-		w = cols - 2
-	}
+	_, inset, innerW := dialogDimensions(cols, 64)
 	bg := s.theme.BackgroundPanel
-	bd := s.theme.BorderActive
-	innerW := w - 2
+	selBg := s.theme.selectionBg()
 
 	var out []string
-	out = append(out, fgHex(bd)+"┌"+strings.Repeat("─", innerW)+"┐"+ansiReset)
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+ansiBold+fgHex(s.theme.Text)+bgHex(bg)+"Settings"+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
+	out = append(out, s.dialogHeaderRow("Settings", inset, innerW))
+	out = append(out, s.dialogRow("", inset, innerW))
 	for i, item := range set.Items {
 		if i >= 12 {
 			break
@@ -1740,71 +2244,57 @@ func (s *session) renderSettingsModalLocked(set fe.Settings, cols int) []string 
 			val = "›"
 		}
 		if item.ID == set.Selected {
-			line := " " + fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + "→ " + item.Label + "  " + val + ansiReset
-			out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, s.theme.BackgroundElement, innerW)+fgHex(bd)+"│"+ansiReset)
+			line := " " + fgHex(s.theme.Text) + bgHex(selBg) + ansiBold + item.Label + ansiReset +
+				fgHex(s.theme.TextMuted) + bgHex(selBg) + "  " + val + ansiReset
+			out = append(out, s.dialogSelectedRow(line, inset, innerW))
 		} else {
-			line := "   " + fgHex(s.theme.Text) + bgHex(bg) + item.Label + "  " + fgHex(s.theme.TextMuted) + val + ansiReset
-			out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+			line := " " + fgHex(s.theme.Text) + bgHex(bg) + item.Label + "  " + fgHex(s.theme.TextMuted) + val + ansiReset
+			out = append(out, s.dialogRow(line, inset, innerW))
 		}
 	}
-	hint := " " + fgHex(s.theme.TextMuted) + bgHex(bg) + "enter toggle · esc close" + ansiReset
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(hint, bg, innerW)+fgHex(bd)+"│"+ansiReset)
-	out = append(out, fgHex(bd)+"└"+strings.Repeat("─", innerW)+"┘"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
+	out = append(out, s.dialogRow(fgHex(s.theme.TextMuted)+bgHex(bg)+"enter toggle · esc close"+ansiReset, inset, innerW))
+	out = append(out, s.dialogRow("", inset, innerW))
 	return out
 }
 
 func (s *session) renderOverlayModalLocked(ov fe.Overlay, cols int) []string {
-	w := ov.Width + 2
-	if w < 24 {
-		w = 40
+	maxW := ov.Width + 6
+	if maxW < 40 {
+		maxW = 40
 	}
-	if w > cols-2 {
-		w = cols - 2
-	}
-	bg := s.theme.BackgroundPanel
-	bd := s.theme.BorderActive
-	innerW := w - 2
-
+	_, inset, innerW := dialogDimensions(cols, maxW)
 	out := make([]string, 0, len(ov.Lines)+2)
-	out = append(out, fgHex(bd)+"┌"+strings.Repeat("─", innerW)+"┐"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
 	for _, l := range ov.Lines {
-		out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(l, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+		out = append(out, s.dialogRow(l, inset, innerW))
 	}
-	out = append(out, fgHex(bd)+"└"+strings.Repeat("─", innerW)+"┘"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
 	return out
 }
 
 func (s *session) renderCommandPaletteModalLocked(cols int) []string {
-	w := cols - 8
-	if w > 64 {
-		w = 64
-	}
-	if w < 28 {
-		w = cols - 2
-	}
-	if w < 12 {
-		w = 12
-	}
+	_, inset, innerW := dialogDimensions(cols, 64)
 	bg := s.theme.BackgroundPanel
-	bd := s.theme.BorderActive
-	innerW := w - 2
+	selBg := s.theme.selectionBg()
 
 	items := s.filteredPaletteItemsLocked()
 	var out []string
-	out = append(out, fgHex(bd)+"┌"+strings.Repeat("─", innerW)+"┐"+ansiReset)
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+ansiBold+fgHex(s.theme.Text)+bgHex(bg)+"Commands"+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
+	out = append(out, s.dialogHeaderRow("Commands", inset, innerW))
 
 	queryLine := s.paletteQuery
 	if queryLine == "" {
 		queryLine = fgHex(s.theme.TextMuted) + bgHex(bg) + "Type to filter commands…" + ansiReset
 	} else {
-		queryLine = fgHex(s.theme.Text) + bgHex(bg) + "> " + queryLine + ansiReverse + " " + ansiReset
+		queryLine = fgHex(s.theme.Text) + bgHex(bg) + "> " + queryLine + fgHex("#080808") + bgHex(s.theme.Primary) + " " + ansiReset
 	}
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(" "+queryLine, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+	out = append(out, s.dialogRow(queryLine, inset, innerW))
+	out = append(out, s.dialogRow("", inset, innerW))
 
 	maxItems := 10
 	if len(items) == 0 {
-		out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg("   "+fgHex(s.theme.TextMuted)+bgHex(bg)+"No matching commands"+ansiReset, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+		out = append(out, s.dialogRow(fgHex(s.theme.TextMuted)+bgHex(bg)+"No matching commands"+ansiReset, inset, innerW))
 	} else {
 		selIdx := s.paletteIdx
 		if selIdx < 0 || selIdx >= len(items) {
@@ -1817,20 +2307,20 @@ func (s *session) renderCommandPaletteModalLocked(cols int) []string {
 		for i := start; i < len(items) && i < start+maxItems; i++ {
 			it := items[i]
 			if i == selIdx {
-				line := " " + fgHex(s.theme.Secondary) + bgHex(s.theme.BackgroundElement) + "▸ " + ansiBold + it.Command + ansiReset +
-					fgHex(s.theme.TextMuted) + bgHex(s.theme.BackgroundElement) + "  " + it.Description + ansiReset
-				out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, s.theme.BackgroundElement, innerW)+fgHex(bd)+"│"+ansiReset)
+				line := " " + fgHex(s.theme.Text) + bgHex(selBg) + ansiBold + it.Command + ansiReset +
+					fgHex(s.theme.TextMuted) + bgHex(selBg) + "  " + it.Description + ansiReset
+				out = append(out, s.dialogSelectedRow(line, inset, innerW))
 			} else {
-				line := "   " + fgHex(s.theme.Text) + bgHex(bg) + it.Command + ansiReset +
+				line := " " + fgHex(s.theme.Text) + bgHex(bg) + it.Command + ansiReset +
 					fgHex(s.theme.TextMuted) + bgHex(bg) + "  " + it.Description + ansiReset
-				out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(line, bg, innerW)+fgHex(bd)+"│"+ansiReset)
+				out = append(out, s.dialogRow(line, inset, innerW))
 			}
 		}
 	}
 
-	hint := " " + fgHex(s.theme.TextMuted) + bgHex(bg) + "↑/↓ navigate · enter run · esc close" + ansiReset
-	out = append(out, fgHex(bd)+"│"+ansiReset+padRightBg(hint, bg, innerW)+fgHex(bd)+"│"+ansiReset)
-	out = append(out, fgHex(bd)+"└"+strings.Repeat("─", innerW)+"┘"+ansiReset)
+	out = append(out, s.dialogRow("", inset, innerW))
+	out = append(out, s.dialogRow(fgHex(s.theme.TextMuted)+bgHex(bg)+"↑/↓ navigate · enter run · esc close"+ansiReset, inset, innerW))
+	out = append(out, s.dialogRow("", inset, innerW))
 	return out
 }
 
@@ -1843,7 +2333,11 @@ func overlayCentered(base, modal []string, cols int) []string {
 	for len(out) < len(modal) {
 		out = append(out, "")
 	}
-	startR := (len(out) - len(modal)) / 2
+	// Position at top = rows/4 (matching OpenCode dialog.tsx:67) when it fits, else center.
+	startR := len(out) / 4
+	if startR+len(modal) > len(out) {
+		startR = (len(out) - len(modal)) / 2
+	}
 	if startR < 0 {
 		startR = 0
 	}

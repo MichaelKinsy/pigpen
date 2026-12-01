@@ -178,6 +178,9 @@ type session struct {
 	// Interactive UX state.
 	sidebarHidden bool
 	leaderPending bool
+	detailsExpanded bool
+	scrollOffset    int
+	maxScroll       int
 
 	paletteOpen  bool
 	paletteQuery string
@@ -379,16 +382,50 @@ func (s *session) HandleInput(data string) bool {
 		s.mu.Unlock()
 		return true
 	}
-	// 4b. Ctrl+T: cycle thinking/reasoning variant (handled natively so it never
-	// conflicts with PiG's built-in ctrl+t binding).
+	// 4b. Ctrl+T: cycle thinking/reasoning variant when idle (handled natively so it
+	// never conflicts with PiG's built-in ctrl+t binding).
 	if data == "\x14" || data == "\x1b[116;5u" {
-		s.mu.Unlock()
-		if s.env.Send != nil {
-			s.env.Send("/thinking")
+		if _, working := s.findWorkingLocked(); !working {
+			s.mu.Unlock()
+			if s.env.Send != nil {
+				s.env.Send("/thinking")
+			}
+			return true
 		}
-		return true
+		s.mu.Unlock()
+		return false
 	}
 
+	// 4c. Ctrl+E: toggle collapsed tool & thought group details.
+	if data == "\x05" || data == "\x1b[101;5u" {
+		if s.hasConversationLocked() {
+			s.detailsExpanded = !s.detailsExpanded
+			_ = s.paintLocked()
+			s.mu.Unlock()
+			return true
+		}
+	}
+
+	// 4d. Transcript scrolling: PgUp/PgDn, Shift+Up/Shift+Down, Ctrl+U (empty editor),
+	// End (when scrolled up + empty editor), and SGR/X10 mouse wheel events.
+	if s.hasConversationLocked() {
+		if delta, jumpBottom, ok := s.parseScrollInputLocked(data); ok {
+			if jumpBottom {
+				s.scrollOffset = 0
+			} else {
+				s.scrollOffset += delta
+				if s.scrollOffset < 0 {
+					s.scrollOffset = 0
+				}
+				if s.scrollOffset > s.maxScroll {
+					s.scrollOffset = s.maxScroll
+				}
+			}
+			_ = s.paintLocked()
+			s.mu.Unlock()
+			return true
+		}
+	}
 	// 5. Ctrl+X: start leader chord.
 	if data == "\x18" || data == "\x1b[120;5u" {
 		s.leaderPending = true
@@ -455,19 +492,62 @@ func (s *session) HandleInput(data string) bool {
 		return true
 	}
 
-	// 8. Ctrl+T: cycle thinking effort when idle.
-	if data == "\x14" || data == "\x1b[116;5u" {
-		if _, working := s.findWorkingLocked(); !working {
-			s.mu.Unlock()
-			if s.env.Send != nil {
-				s.env.Send("/thinking")
+	s.mu.Unlock()
+	return false
+}
+
+// parseScrollInputLocked recognizes transcript scroll keys and mouse wheel events.
+// Positive delta scrolls UP (into history); negative delta scrolls DOWN (toward latest).
+func (s *session) parseScrollInputLocked(data string) (delta int, jumpBottom bool, ok bool) {
+	halfPage := s.rows / 2
+	if halfPage < 1 {
+		halfPage = 1
+	}
+	editorEmpty := true
+	if ed, hasEd := s.findEditorLocked(); hasEd && ed.Text != "" {
+		editorEmpty = false
+	}
+
+	switch data {
+	case "\x1b[5~", "\x1b[1;2A": // PgUp, Shift+Up
+		return halfPage, false, true
+	case "\x1b[6~", "\x1b[1;2B": // PgDn, Shift+Down
+		return -halfPage, false, true
+	case "\x15", "\x1b[117;5u": // Ctrl+U when editor empty and transcript scrollable
+		if editorEmpty && s.maxScroll > 0 {
+			return halfPage, false, true
+		}
+		return 0, false, false
+	case "\x1b[F", "\x1b[4~", "\x1bOF": // End when scrolled up and editor empty
+		if editorEmpty && s.scrollOffset > 0 {
+			return 0, true, true
+		}
+		return 0, false, false
+	}
+
+	// SGR mouse wheel: \x1b[<64;x;yM (wheel up) / \x1b[<65;x;yM (wheel down).
+	if strings.HasPrefix(data, "\x1b[<") && (strings.HasSuffix(data, "M") || strings.HasSuffix(data, "m")) {
+		body := data[3 : len(data)-1]
+		if semi := strings.IndexByte(body, ';'); semi > 0 {
+			switch body[:semi] {
+			case "64":
+				return 3, false, true
+			case "65":
+				return -3, false, true
 			}
-			return true
 		}
 	}
 
-	s.mu.Unlock()
-	return false
+	// Legacy X10 mouse wheel: \x1b[M<cb><cx><cy> where cb=96 (wheel up) or 97 (wheel down).
+	if len(data) == 6 && strings.HasPrefix(data, "\x1b[M") {
+		switch data[3] {
+		case 96:
+			return 3, false, true
+		case 97:
+			return -3, false, true
+		}
+	}
+	return 0, false, false
 }
 
 func (s *session) filteredPaletteItemsLocked() []paletteItem {
@@ -802,6 +882,11 @@ func (s *session) applyOpLocked(op fe.Op) {
 		copy(list[idx+1:], list[idx:])
 		list[idx] = treeNode{id: op.ID, node: op.Node}
 		*listPtr = list
+		if op.Region == fe.RegionMain {
+			if md, ok := op.Node.(fe.MarkdownText); ok && md.Role == fe.RoleUser {
+				s.scrollOffset = 0
+			}
+		}
 	case fe.Update:
 		for i := range list {
 			if list[i].id == op.ID {
