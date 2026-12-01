@@ -37,7 +37,7 @@ import (
 // col with the role "pig.view.<id>", sets Tern's color variables for the
 // overridden tokens in the member's view stylesheet (viewSheet), corrected
 // to read on the backgrounds they land on in light and dark (contrast.go).
-// Spans and tones name Pi's tokens, which the surface palette colors.
+// Spans and tones name Pi's tokens, which Tern's built-in surface theme colors.
 //
 // A click on an element of an overlay's view or of a dock node's view is
 // PiG's click (Env.Click) at that element's cell, named by the path of its
