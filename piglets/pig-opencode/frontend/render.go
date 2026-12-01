@@ -119,6 +119,7 @@ func renderKnightRiderSpinner(frameIdx int, accent, bg string) string {
 	}
 	return b.String()
 }
+
 type opencodeStatus struct {
 	agent    string // "Build", "Plan", or "Shell"
 	theme    string
@@ -792,6 +793,7 @@ func (s *session) renderSessionTabBarLocked(width int, footer fe.Footer, hasFoot
 	plus := fgHex(s.theme.TextMuted) + bgHex(barBg) + " + " + ansiReset
 	return clipANSI(tab+plus, width)
 }
+
 // renderPromptBoxLocked draws OpenCode v2.4.3's prompt box:
 // - Top padding row inside tinted BackgroundElement box
 // - Left vertical accent bar `┃` in agent accent color
