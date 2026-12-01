@@ -139,8 +139,38 @@ Pigpen-conventional scopes, upstream semantics preserved:
 | G8 | `src/shared/events.ts`, `src/shared/delegation/*` | cross-extension feature/prompt events delegation | Go event bus + in-process registry | twins (board, dispatch, entry) + `entryrenderer_test.go` | mapped |
 | G9 | `extensions/herdr/index.ts` | `herdr:blocked` on prompt open/close | — | — | approved exclusion (Pigpen ships `components/herdr`) |
 
+## Equivalence gate (repository lane)
+
+`scripts/port-equivalence.test.mjs` holds every extension a Package ships: the traces in
+`port/scenarios` + `port/golden` belong to the extension `extensions/` lists first, and a further
+extension keeps its traces in `port/scenarios-other` + `port/golden-other` with its mutants in
+`port/mutations-<extension>.json`. The extra cases appear only when `port/scenarios-other` exists,
+so a single-extension Package runs exactly as before.
+
+Run in WSL against the pinned Linux pig (`pig 0.8.0`, Node v26.13.1):
+
+| Port | Extension | Result |
+|---|---|---|
+| guardrails | `guardrails` | pass (check + mutate 3/3) |
+| guardrails | `permission-gate` | pass (check + mutate 3/3) |
+| guardrails | `path-access` | pass (check + mutate 2/2) |
+| warden | `warden` | pass (single-extension Package, the unchanged path) |
+
+15 tests: 12 pass, 3 skipped. The skips re-run the original under Pi and need `PI_BIN`.
+
+Two other Packages fail this lane for reasons that predate this port and that it does not touch:
+
+| Port | Scenario | First difference |
+|---|---|---|
+| goal | every scenario | wants `ui {"method":"setStatus","statusKey":"goal"}`; this pig emits `...,"statusText":""` |
+| ask-user-question | `guidance-in-request` | the system prompt `inserted` guidance differs, at event 5 |
+
+`ask-user-question` was re-run against the harness as it stood before this port changed it
+(`39b4db65`) and failed identically, so the generalisation caused neither. Both are golden-trace
+drift inside their own components.
+
 ## Status
 
-`porting` in `ports/ports.json`. All four modules build and vet clean; the unit suite is green
+`review` in `ports/ports.json`. All four modules build and vet clean; the unit suite is green
 (library 13-22 s); 450 exact twins / 7 named skips; 18/18 mutants killed; three scenario traces
 agree with the original. Status moves `review` at completion (never `done`; a reviewer sets that).
