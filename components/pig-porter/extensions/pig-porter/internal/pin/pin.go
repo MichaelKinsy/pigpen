@@ -4,7 +4,6 @@
 package pin
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,11 +12,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/sandbox"
 )
 
 const (
@@ -462,30 +462,30 @@ func hashFileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// runProbe executes bin with args under a bounded timeout and WaitDelay.
-// Non-zero exit codes are returned in exitCode with err == nil; start/timeout errors return non-nil err.
+// runProbe executes bin with args inside an isolated sandbox (CleanEnv + process-group kill)
+// under a bounded timeout. Non-zero exit codes are returned in exitCode with err == nil;
+// start/timeout errors return non-nil err.
 func runProbe(bin string, args []string, timeout time.Duration) (output string, exitCode int, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
+	tmpRoot, err := os.MkdirTemp("", "porter-probe-*")
+	if err != nil {
+		return "", -1, fmt.Errorf("create probe sandbox root: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpRoot) }()
 
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.WaitDelay = defaultWaitDelay
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	sb, err := sandbox.New(tmpRoot, "probe")
+	if err != nil {
+		return "", -1, fmt.Errorf("create probe sandbox: %w", err)
+	}
 
-	runErr := cmd.Run()
-	if runErr == nil {
-		return buf.String(), 0, nil
+	out, runErr := sb.RunCmd(context.Background(), bin, args, sb.CleanEnv("", nil), timeout)
+	combined := out.Stdout + out.Stderr
+	if out.TimedOut {
+		return combined, -1, fmt.Errorf("command timed out after %s", timeout)
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return buf.String(), -1, fmt.Errorf("command timed out after %s: %w", timeout, runErr)
+	if runErr != nil {
+		return combined, out.ExitCode, runErr
 	}
-	var exitErr *exec.ExitError
-	if errors.As(runErr, &exitErr) {
-		return buf.String(), exitErr.ExitCode(), nil
-	}
-	return buf.String(), -1, runErr
+	return combined, out.ExitCode, nil
 }
 func normalizeNewlines(s string) string {
 	return strings.ReplaceAll(s, "\r\n", "\n")

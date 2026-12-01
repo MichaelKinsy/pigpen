@@ -53,6 +53,9 @@ func exitCodeFromErr(err error) int {
 	return -1
 }
 
+// LeakCheckSupported reports whether tagged process-leak detection is available on this OS.
+const LeakCheckSupported = true
+
 // FindTaggedPIDs returns all live PIDs (excluding the current process) whose
 // environment contains PORTER_RUN_TAG=<tag>, plus their live descendant PIDs.
 func FindTaggedPIDs(tag string) []int {

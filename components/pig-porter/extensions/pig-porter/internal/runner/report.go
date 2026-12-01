@@ -35,18 +35,19 @@ type CaseResult struct {
 
 // SuiteReport summarizes an entire RunSuite execution.
 type SuiteReport struct {
-	Suite           string       `json:"suite"`
-	Agent           string       `json:"agent,omitempty"`
-	Binary          string       `json:"binary,omitempty"`
-	Passed          int          `json:"passed"`
-	Failed          int          `json:"failed"`
-	Skipped         int          `json:"skipped"`
-	DurationMs      int64        `json:"durationMs"`
-	NetAttempts     []NetAttempt `json:"netAttempts,omitempty"`
-	LeakedPIDs      []int        `json:"leakedPids,omitempty"`
-	AllowlistErrors []string     `json:"allowlistErrors,omitempty"`
-	PortMapSummary  string       `json:"portMapSummary,omitempty"`
-	Cases           []CaseResult `json:"cases"`
+	Suite             string       `json:"suite"`
+	Agent             string       `json:"agent,omitempty"`
+	Binary            string       `json:"binary,omitempty"`
+	Passed            int          `json:"passed"`
+	Failed            int          `json:"failed"`
+	Skipped           int          `json:"skipped"`
+	DurationMs        int64        `json:"durationMs"`
+	NetAttempts       []NetAttempt `json:"netAttempts,omitempty"`
+	LeakedPIDs        []int        `json:"leakedPids,omitempty"`
+	LeakCheckNotAvail bool         `json:"leakCheckNotAvailable,omitempty"`
+	AllowlistErrors   []string     `json:"allowlistErrors,omitempty"`
+	PortMapSummary    string       `json:"portMapSummary,omitempty"`
+	Cases             []CaseResult `json:"cases"`
 }
 
 // OK reports whether the suite passed with zero failed cases and zero allowlist errors.
@@ -93,7 +94,11 @@ func (r *SuiteReport) FormatMarkdown() string {
 	fmt.Fprintf(&b, "- **Verdict:** **%s** (%d passed, %d failed, %d skipped in %dms)\n",
 		verdict, r.Passed, r.Failed, r.Skipped, r.DurationMs)
 	fmt.Fprintf(&b, "- **External Network Attempts:** %d\n", len(r.NetAttempts))
-	fmt.Fprintf(&b, "- **Leaked PIDs:** %d\n\n", len(r.LeakedPIDs))
+	if r.LeakCheckNotAvail {
+		b.WriteString("- **Leaked PIDs:** leak check not available on Windows\n\n")
+	} else {
+		fmt.Fprintf(&b, "- **Leaked PIDs:** %d\n\n", len(r.LeakedPIDs))
+	}
 	if r.PortMapSummary != "" {
 		fmt.Fprintf(&b, "- **PortMap:** %s\n\n", r.PortMapSummary)
 	}

@@ -42,3 +42,4 @@ Use this workflow whenever porting a coding agent or interactive CLI/TUI to a Pi
 | `porter pin --name <n> --version <v> --src <exe>` | `porter_pin` | Copy & SHA256-pin an upstream reference binary into `~/.local/share/pig-porter/refs/`. |
 | `porter refs` | `porter_pin` (`action: "list"`) | List and verify SHA256 integrity of pinned upstream binaries. |
 | `porter diff-upstream --old <exe> --new <exe>` | `porter_diff_upstream` | Diff deterministic CLI/help probes between two upstream versions. |
+| `porter portmap-check --file <portmap.json> --suite <suite.json> --repo <dir>` | `porter_portmap` | Verify derived completeness portmap against upstream inventory, Go AST symbols/tests, suite proof cases, and shrink-only gap baseline. |

@@ -113,3 +113,52 @@ func TestPorterHighLevelAPIs_AllowlistPinAndDiffUpstream(t *testing.T) {
 		t.Fatalf("expected VerifySuite error for missing file")
 	}
 }
+
+func TestVerifySuiteCancelTerminatesChildren(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script test")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "started")
+	script := filepath.Join(dir, "slow-agent.sh")
+	body := "#!/bin/sh\n" +
+		"echo $$ > " + marker + "\n" +
+		"sleep 30 &\n" +
+		"wait\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	suitePath := filepath.Join(dir, "cancel-suite.json")
+	suiteJSON := `{"version":1,"name":"cancel-test","agent":"demo","binary":"` + script + `","scenarios":[{"id":"slow-case","prompt":"hi","timeoutSec":30}]}`
+	if err := os.WriteFile(suitePath, []byte(suiteJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(marker); err == nil {
+				cancel()
+				return
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		cancel()
+	}()
+
+	start := time.Now()
+	rep, err := VerifySuite(ctx, suitePath, RunOptions{Binary: script, Jobs: 1}, "")
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("VerifySuite returned unexpected top-level error: %v", err)
+	}
+	if elapsed > 10*time.Second {
+		t.Fatalf("VerifySuite did not cancel promptly (took %s)", elapsed)
+	}
+	if len(rep.LeakedPIDs) > 0 {
+		t.Fatalf("expected 0 leaked PIDs after cancel, got %v", rep.LeakedPIDs)
+	}
+}

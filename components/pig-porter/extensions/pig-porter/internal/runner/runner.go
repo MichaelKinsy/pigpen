@@ -7,6 +7,7 @@ import (
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/tern"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -43,15 +44,18 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		return nil, errors.New("runner: suite is nil")
 	}
 
-	binary := resolveBinary(suite, opts)
+	binary, binErr := resolveBinary(suite, opts)
+	if binErr != nil {
+		return nil, binErr
+	}
 	start := time.Now()
 	report := &SuiteReport{
-		Suite:  suite.Name,
-		Agent:  suite.Agent,
-		Binary: binary,
-		Cases:  make([]CaseResult, 0, len(suite.DropIn)+len(suite.Scenarios)+len(suite.TernSuites)+len(suite.PTYSuites)+len(suite.DiffSuites)),
+		Suite:             suite.Name,
+		Agent:             suite.Agent,
+		Binary:            binary,
+		LeakCheckNotAvail: runtime.GOOS == "windows",
+		Cases:             make([]CaseResult, 0, len(suite.DropIn)+len(suite.Scenarios)+len(suite.TernSuites)+len(suite.PTYSuites)+len(suite.DiffSuites)),
 	}
-
 	rootDir := opts.WorkRoot
 	ownsRoot := false
 	if rootDir == "" {
@@ -348,6 +352,9 @@ func runTernScenario(ctx context.Context, rootDir string, keep bool, binary stri
 		return fail("runner deps incomplete: NewSandbox and NewMockLLM are required")
 	}
 
+	if err := spec.ValidateCaseID("ternSuite", ts.ID); err != nil {
+		return fail(err.Error())
+	}
 	sb, err := deps.NewSandbox(rootDir, "tern-"+ts.ID)
 	if err != nil {
 		return fail(fmt.Sprintf("create sandbox: %v", err))
@@ -356,7 +363,7 @@ func runTernScenario(ctx context.Context, rootDir string, keep bool, binary stri
 	defer func() {
 		_ = sb.Close()
 		if !keep {
-			_ = os.RemoveAll(filepath.Join(rootDir, "tern-"+ts.ID))
+			_ = os.RemoveAll(filepath.Dir(sb.WorkDir()))
 		}
 	}()
 
@@ -409,11 +416,11 @@ func runTernScenario(ctx context.Context, rootDir string, keep bool, binary stri
 		Theme:   ts.Theme,
 		Width:   ts.Width,
 		Height:  ts.Height,
+		BaseEnv: sb.CleanEnv(nil),
 		WaitTurnsFn: func(_ context.Context, target int, timeout time.Duration) error {
 			return llm.WaitForTurns(target, timeout)
 		},
 	}
-
 	newDriver := deps.NewTernDriver
 	if newDriver == nil {
 		newDriver = tern.NewDriver
@@ -452,12 +459,20 @@ func runTernScenario(ctx context.Context, rootDir string, keep bool, binary stri
 	}
 
 	stepRun := drv.ExecuteSteps(runCtx, ts.Steps)
+	_ = drv.Close()
 	for _, s := range stepRun.Shots {
 		res.Shots = append(res.Shots, s.PNGPath)
 	}
 	res.NetAttempts = append([]NetAttempt(nil), sb.NetAttempts()...)
 	if len(res.NetAttempts) > 0 {
 		res.Failures = append(res.Failures, fmt.Sprintf("expected 0 external network attempts, observed %d", len(res.NetAttempts)))
+	}
+	if deps.ReapTagged != nil && sb.RunTag() != "" {
+		leaked := deps.ReapTagged(sb.RunTag())
+		if len(leaked) > 0 {
+			res.LeakedPIDs = append(res.LeakedPIDs, leaked...)
+			res.Failures = append(res.Failures, fmt.Sprintf("leaked %d tagged process(es): %v", len(leaked), leaked))
+		}
 	}
 	if !stepRun.Passed {
 		res.Failures = append(res.Failures, stepRun.Failures...)
@@ -562,20 +577,38 @@ func writeTernLaunchScriptWindows(
 	return scriptPath, nil
 }
 
-func resolveBinary(suite *spec.Suite, opts RunOptions) string {
+func resolveBinary(suite *spec.Suite, opts RunOptions) (string, error) {
 	if strings.TrimSpace(opts.Binary) != "" {
-		return opts.Binary
+		return strings.TrimSpace(opts.Binary), nil
 	}
 	if env := strings.TrimSpace(os.Getenv("PORTER_BIN")); env != "" {
-		return env
+		return env, nil
 	}
-	if suite != nil && strings.TrimSpace(suite.Binary) != "" {
-		if !filepath.IsAbs(suite.Binary) && suite.BaseDir != "" {
-			return filepath.Join(suite.BaseDir, suite.Binary)
+	if suite == nil || strings.TrimSpace(suite.Binary) == "" {
+		return "", nil
+	}
+	candidate := strings.TrimSpace(suite.Binary)
+	if filepath.IsAbs(candidate) {
+		return candidate, nil
+	}
+	// Relative path containing a path separator resolves from suite.BaseDir (or cwd).
+	if strings.ContainsAny(candidate, `/\`) {
+		if suite.BaseDir != "" {
+			return filepath.Join(suite.BaseDir, candidate), nil
 		}
-		return suite.Binary
+		return candidate, nil
 	}
-	return ""
+	// Bare executable name: resolve via PATH (or ~/.local/bin/<name> fallback).
+	if found, err := exec.LookPath(candidate); err == nil {
+		return found, nil
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		localBin := filepath.Join(home, ".local", "bin", candidate)
+		if _, err := os.Stat(localBin); err == nil {
+			return localBin, nil
+		}
+	}
+	return "", fmt.Errorf("binary %q not found on PATH (pass --bin <path> or set PORTER_BIN)", candidate)
 }
 
 func normalizeFilters(only []string) []string {

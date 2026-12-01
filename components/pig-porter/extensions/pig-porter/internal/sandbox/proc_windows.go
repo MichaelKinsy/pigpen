@@ -41,6 +41,9 @@ func exitCodeFromErr(err error) int {
 	return -1
 }
 
+// LeakCheckSupported reports whether tagged process-leak detection is available on this OS.
+const LeakCheckSupported = false
+
 // FindTaggedPIDs is a safe no-op stub on Windows.
 func FindTaggedPIDs(tag string) []int {
 	return nil

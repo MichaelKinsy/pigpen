@@ -10,16 +10,16 @@ equivalence via `pigeq`) and adds [`components/pig-porter`](../../components/pig
 - **Interactive Tern Visual & DOM Gate**: drives real headless `tern serve` past animations and checks computed `opacity`/geometry, `0` stylesheet errors, and interactive keystrokes/actions.
 - **Interactive PTY + VT100 2D Cell-Grid Channel**: zero-cgo POSIX PTY driver with full VT100/ANSI/truecolor virtual terminal grid, spatial row-ordering checks (`above`), and live `TIOCSWINSZ`+`SIGWINCH` resize testing.
 - **Dual-Lane Upstream-vs-Port Differential Engine**: runs identical scripted turns against both pinned upstream binaries and compiled Piglets, comparing advertised tools, JSON schemas, workspace files byte-for-byte, tool results, and 0 port network egress.
-- **Classified 0-Stale Allowlists & Pinned Upstream Reference Cache**: `porter_allowlist`, `porter_pin`, `porter_diff_upstream`, and the `pigpen-porter-verify` porting playbook skill.
+- **Classified 0-Stale Allowlists, Derived PortMaps & Pinned Upstream Reference Cache**: `porter_verify`, `porter_allowlist`, `porter_pin`, `porter_diff_upstream`, `porter_portmap`, and the `pigpen-porter-verify` porting playbook skill.
 
 ## CLI (`porter`) & Dogfooding
 
 ```sh
 cd components/pig-porter/extensions/pig-porter/cmd/porter
 go build -o /tmp/porter .
-/tmp/porter verify --suite ../../../suites/oh-my-pig.json --bin ~/.local/bin/oh-my-pig
-/tmp/porter verify --suite ../../../suites/pig-hermes.json --bin ~/.local/bin/pig-hermes
-/tmp/porter verify --suite ../../../suites/oh-my-hermes.json --bin ~/.local/bin/oh-my-hermes-pig
+/tmp/porter verify --suite ../../../../suites/oh-my-pig.json --bin ~/.local/bin/oh-my-pig
+/tmp/porter verify --suite ../../../../suites/pig-hermes.json --bin ~/.local/bin/pig-hermes
+/tmp/porter verify --suite ../../../../suites/oh-my-hermes.json --bin ~/.local/bin/oh-my-hermes-pig
 ```
 
 ## Why it extends `pig-extension-porter`

@@ -568,9 +568,13 @@ func expandTemplateString(s string, sb SandboxEnv) string {
 	repl := strings.NewReplacer(
 		"{{HOME}}", sb.HomeDir(),
 		"{{WORK}}", sb.WorkDir(),
+		"{{WORK_DIR}}", sb.WorkDir(),
 		"{{AGENT_DIR}}", sb.AgentDir(),
 		"{{PIG_HOME}}", sb.PigHomeDir(),
 		"{{TMP}}", sb.TmpDir(),
+		"{{TMP_DIR}}", sb.TmpDir(),
+		"{{PROXY}}", sb.ProxyURL(),
+		"{{PROXY_URL}}", sb.ProxyURL(),
 	)
 	return repl.Replace(s)
 }

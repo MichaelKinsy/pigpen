@@ -44,6 +44,9 @@ type DriverConfig struct {
 	ReadyTimeout time.Duration
 	// WaitTurnsFn optionally implements `wait_turn` steps against the caller's mock LLM.
 	WaitTurnsFn func(ctx context.Context, target int, timeout time.Duration) error
+	// BaseEnv optionally supplies a pre-sanitized environment (e.g. sandbox.CleanEnv)
+	// for `tern serve` and `tern ctl`, keeping HOME/XDG/API keys isolated.
+	BaseEnv []string
 	// ExtraEnv adds or overrides environment variables for `tern serve` and `tern ctl`.
 	ExtraEnv map[string]string
 }
@@ -695,7 +698,11 @@ func (d *Driver) isolatedEnv() []string {
 		"TERN_", "TERM_PROGRAM", "TMUX", "STY", "ZELLIJ",
 	}
 	envMap := make(map[string]string)
-	for _, kv := range os.Environ() {
+	source := d.cfg.BaseEnv
+	if len(source) == 0 {
+		source = os.Environ()
+	}
+	for _, kv := range source {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok {
 			continue

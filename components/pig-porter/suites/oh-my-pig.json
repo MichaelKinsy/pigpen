@@ -722,7 +722,7 @@
         }
       ],
       "upstream": {
-        "binary": "/Users/kinsy/.local/bin/omp",
+        "binary": "omp",
         "args": [
           "-p",
           "--mode",

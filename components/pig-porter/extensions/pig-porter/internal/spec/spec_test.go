@@ -50,3 +50,28 @@ func TestLoadSuiteDefaultsAndValidation(t *testing.T) {
 		t.Fatalf("expected error for missing suite file")
 	}
 }
+
+func TestLoadSuiteRejectsTraversalIDs(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name string
+		json string
+	}{
+		{"tern-traversal", `{"agent":"demo","ternSuites":[{"id":"a/../../../tmp/evil"}]}`},
+		{"scenario-dotdot", `{"agent":"demo","scenarios":[{"id":".."}]}`},
+		{"dropin-slash", `{"agent":"demo","dropIn":[{"id":"bad/id"}]}`},
+		{"pty-space", `{"agent":"demo","ptySuites":[{"id":"bad id"}]}`},
+		{"diff-backslash", `{"agent":"demo","diffSuites":[{"id":"bad\\id"}]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(dir, tc.name+".json")
+			if err := os.WriteFile(p, []byte(tc.json), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadSuite(p); err == nil {
+				t.Fatalf("expected LoadSuite to reject invalid ID in %s", tc.json)
+			}
+		})
+	}
+}

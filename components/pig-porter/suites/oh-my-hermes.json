@@ -2,7 +2,7 @@
   "version": 1,
   "name": "oh-my-hermes-pig-dogfood",
   "agent": "oh-my-hermes-pig",
-  "binary": "/Users/kinsy/.local/bin/oh-my-hermes-pig",
+  "binary": "oh-my-hermes-pig",
   "protocol": "openai",
   "model": {
     "provider": "porter",

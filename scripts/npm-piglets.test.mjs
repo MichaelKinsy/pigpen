@@ -44,6 +44,10 @@ describe('npmPigletSource', () => {
       assert.ok(data.extensions.some((e) => e.name === ext.name), `missing inherited extension ${ext.name}`);
     }
     assert.ok(data.extensions.some((e) => e.name === 'pig-porter'));
+    for (const skill of base.skills ?? []) {
+      assert.ok((data.skills ?? []).some((s) => s.name === skill.name), `missing inherited skill ${skill.name}`);
+    }
+    assert.ok((data.skills ?? []).some((s) => s.name === 'pigpen-porter-verify'));
     assert.match(notes.join(' '), /flattened/);
   });
   it('drops the local build fixture of pig-with-batteries and nothing else', () => {

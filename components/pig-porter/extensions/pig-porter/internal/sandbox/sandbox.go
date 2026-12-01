@@ -30,6 +30,7 @@ var runTagSeq atomic.Uint64
 var stripEnvPrefixes = []string{
 	"TERN_", "TERM_PROGRAM", "TMUX", "STY", "ZELLIJ",
 	"OMP_", "PI_", "PIG_", "HERMES_", "OMH_",
+	"CLAUDE_", "CODEX_", "NPM_",
 	"OPENAI_", "ANTHROPIC_", "GEMINI_", "COPILOT_", "GOOGLE_",
 	"EXA_", "BRAVE_", "TAVILY_", "PERPLEXITY_", "FIRECRAWL_",
 	"TYPESAFE_", "TINYFISH_", "KEENABLE_", "SOFYA_",

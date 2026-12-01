@@ -7,6 +7,7 @@ import (
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -47,6 +48,16 @@ func runDiffScenario(
 	}
 	if strings.TrimSpace(upstreamBin) == "" {
 		return fail("diff scenario requires upstream.binary (or suite.upstreamRef.binaryPath)")
+	}
+	if !filepath.IsAbs(upstreamBin) && !strings.ContainsAny(upstreamBin, `/\`) {
+		if found, lookErr := exec.LookPath(upstreamBin); lookErr == nil {
+			upstreamBin = found
+		} else if home, hErr := os.UserHomeDir(); hErr == nil && home != "" {
+			localBin := filepath.Join(home, ".local", "bin", upstreamBin)
+			if _, sErr := os.Stat(localBin); sErr == nil {
+				upstreamBin = localBin
+			}
+		}
 	}
 	if _, err := os.Stat(upstreamBin); err != nil {
 		if ds.SkipIfUpstreamMissing {

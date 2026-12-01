@@ -2,7 +2,7 @@
   "version": 1,
   "name": "pig-hermes-dogfood",
   "agent": "pig-hermes",
-  "binary": "/Users/kinsy/.local/bin/pig-hermes",
+  "binary": "pig-hermes",
   "protocol": "openai",
   "model": {
     "provider": "porter",
@@ -586,7 +586,7 @@
         }
       ],
       "upstream": {
-        "binary": "/Users/kinsy/work/hermes-upstream/.venv/bin/hermes",
+        "binary": "hermes",
         "args": [
           "chat",
           "-q",

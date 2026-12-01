@@ -70,7 +70,11 @@ func Extension() *sdk.Extension {
 				Jobs:     intParam(params, "jobs"),
 				RepoRoot: repoRoot,
 			}
-			rep, err := VerifySuite(context.Background(), suitePath, opts, strParam(params, "ternBin"))
+			runCtx := ctx.Signal()
+			if runCtx == nil {
+				runCtx = context.Background()
+			}
+			rep, err := VerifySuite(runCtx, suitePath, opts, strParam(params, "ternBin"))
 			if err != nil {
 				return nil, err
 			}

@@ -314,7 +314,7 @@ type DiffScenario struct {
 
 	// Upstream configures how to launch the reference upstream binary.
 	// Supported templates in Upstream.Args, Upstream.Env, Upstream.HomeFiles, Upstream.WorkspaceFiles:
-	//   {{LLM_URL}}, {{HOME}}, {{WORK_DIR}}, {{TMP_DIR}}, {{PROXY_URL}}, {{PROMPT}}, {{MODEL_ID}}, {{API_KEY}}
+	//   {{LLM_URL}}, {{HOME}}, {{WORK}}, {{WORK_DIR}}, {{TMP}}, {{TMP_DIR}}, {{PIG_HOME}}, {{AGENT_DIR}}, {{PROXY}}, {{PROXY_URL}}, {{PROMPT}}, {{MODEL_ID}}, {{API_KEY}}
 	Upstream DiffLaneSpec `json:"upstream"`
 	// Port optionally customizes the Piglet port lane (extra args, env, homeFiles).
 	Port DiffPortSpec `json:"port,omitempty"`
@@ -381,5 +381,53 @@ func LoadSuite(path string) (*Suite, error) {
 	}
 	s.Model = s.Model.Defaults()
 	s.BaseDir = filepath.Dir(abs)
+	if err := validateSuiteIDs(&s, abs); err != nil {
+		return nil, err
+	}
 	return &s, nil
+}
+
+// ValidateCaseID enforces that a scenario/contract/suite ID is a safe single path segment
+// matching [A-Za-z0-9._-]+ (never ".", "..", or containing path separators).
+func ValidateCaseID(kind, id string) error {
+	if id == "" || id == "." || id == ".." {
+		return fmt.Errorf("%s id %q is invalid (must match [A-Za-z0-9._-]+)", kind, id)
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+		if !ok {
+			return fmt.Errorf("%s id %q contains invalid character %q (must match [A-Za-z0-9._-]+)", kind, id, c)
+		}
+	}
+	return nil
+}
+
+func validateSuiteIDs(s *Suite, path string) error {
+	for _, c := range s.DropIn {
+		if err := ValidateCaseID("dropIn", c.ID); err != nil {
+			return fmt.Errorf("suite %s: %w", path, err)
+		}
+	}
+	for _, sc := range s.Scenarios {
+		if err := ValidateCaseID("scenario", sc.ID); err != nil {
+			return fmt.Errorf("suite %s: %w", path, err)
+		}
+	}
+	for _, ts := range s.TernSuites {
+		if err := ValidateCaseID("ternSuite", ts.ID); err != nil {
+			return fmt.Errorf("suite %s: %w", path, err)
+		}
+	}
+	for _, ps := range s.PTYSuites {
+		if err := ValidateCaseID("ptySuite", ps.ID); err != nil {
+			return fmt.Errorf("suite %s: %w", path, err)
+		}
+	}
+	for _, ds := range s.DiffSuites {
+		if err := ValidateCaseID("diffSuite", ds.ID); err != nil {
+			return fmt.Errorf("suite %s: %w", path, err)
+		}
+	}
+	return nil
 }
