@@ -30,14 +30,12 @@ rules. The first port made with the workflow is
 scripted scenarios give identical traces for the original under Pi 1.0.x and the Go port
 under PiG 0.4, and 26 of 26 mutations are caught. Nothing here is a published release.
 
-**Target: PiG 0.8.0 release candidate, built from commit `0e35a120627a`** (branch `release/v0.8.0` of MichaelKinsy/PiG; Pi 1.5.2). The pin is not a release: it is the 0.8.0 line, which embeds a Lisp member's cell in a Piglet Binary
-(the `v0.7.0` tag, `beb56447c476`, builds such a Binary that stops at startup). It is recorded in `scripts/pig-requirement.json` and `PIG_COMMIT` in the
-workflows; the version stays `0.7.0` because the commit reports it until the release commit sets it. No release has pig archives for it, so `release.published` is
-false and `release.assets` is empty until `node scripts/pin-pig-release.mjs 0.8.0` can record the SHA-256 of its archives; until then
-`scripts/fetch-pig.mjs` (the platform matrix) refuses to download a pig, and CI builds pig from the pinned commit. `scripts/pig-requirement.json` makes every script and test refuse a pig of another
-minor version. Every workflow takes its Go toolchain from that commit's `.go-version` (1.27.4). Every Go module still requires
-`github.com/MichaelKinsy/PiG/extensions/sdk v0.5.3` (a Piglet build refuses a member that requires a newer SDK than PiG's, not an
-older one; moving the modules to SDK v0.7.0 is a separate change), and builds with the SDK of the pinned PiG source (`PIG_SDK_DIR` for the module tests). The SDK has tool
+**Target: PiG 0.7.0** (Pi 1.5.0; `pig --version` prints `0.7.0+1.5.0`). The pin is the published release `v0.7.0`
+(commit `beb56447c476`; `scripts/pig-requirement.json`, `PIG_COMMIT` in the workflows, re-pinned with
+`node scripts/pin-pig-release.mjs 0.7.0`), and `scripts/pig-requirement.json` makes every script and test refuse a pig of another
+minor version. Every workflow takes its Go toolchain from that commit's `.go-version` (1.27.3). Every Go module requires
+`github.com/MichaelKinsy/PiG/extensions/sdk` at a version no newer than the pin (a Piglet build refuses a member that
+requires a newer one; the kagent Piglet's policy extension needs v0.7.0), and builds with the SDK of the pinned PiG source (`PIG_SDK_DIR` for the module tests). The SDK has tool
 renderers (`pi.registerToolRenderer`), so the tests that need them run (build tag `pigsdk_tool_renderer`, set automatically for an
 SDK that has them). `npm run govulncheck` scans every Go module for vulnerabilities its code can reach (CI runs it on every run).
 Where a note names PiG 0.5 behavior, it is the target; a note that names an earlier PiG says so.

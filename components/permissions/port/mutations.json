@@ -470,14 +470,14 @@
  {
   "name": "skill-surface",
   "file": "config.go",
-  "find": "case name == \"mcp\", name == \"skill\", isPiMcpToolName(name):",
-  "replace": "case name == \"mcp\", isPiMcpToolName(name):"
+  "find": "case name == \"skill\":",
+  "replace": "case name == \"skill\" && false:"
  },
  {
   "name": "mcp-surface",
   "file": "config.go",
-  "find": "case name == \"mcp\", name == \"skill\", isPiMcpToolName(name):",
-  "replace": "case name == \"skill\", isPiMcpToolName(name):"
+  "find": "case name == \"mcp\":",
+  "replace": "case name == \"mcp\" && false:"
  },
  {
   "name": "path-tool-patterns",
@@ -500,8 +500,8 @@
  {
   "name": "denied-mcp",
   "file": "config.go",
-  "find": "if isPiMcpToolName(name) {\n\t\treturn false",
-  "replace": "if false {\n\t\treturn false"
+  "find": "if isPiMcpToolName(name) {\n\t\t_, _, values := mcpToolCandidates(name, p.mcpServerNames(cwd, trusted))",
+  "replace": "if false {\n\t\t_, _, values := mcpToolCandidates(name, p.mcpServerNames(cwd, trusted))"
  },
  {
   "name": "denied-trim",
@@ -632,7 +632,7 @@
  {
   "name": "agent-start-denied",
   "file": "extension.go",
-  "find": "return !p.IsToolFullyDenied(n)",
+  "find": "return !p.IsToolFullyDenied(n, ctx.Cwd(), trusted)",
   "replace": "return true"
  },
  {
@@ -1058,8 +1058,8 @@
  {
   "name": "refusal-skill-surface",
   "file": "config.go",
-  "find": "case name == \"mcp\", name == \"skill\", isPiMcpToolName(name):",
-  "replace": "case name == \"mcp\", isPiMcpToolName(name):"
+  "find": "case name == \"skill\":",
+  "replace": "case name == \"skill\" && false:"
  },
  {
   "name": "scope-project-trust",

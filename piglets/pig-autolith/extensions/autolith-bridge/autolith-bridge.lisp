@@ -205,8 +205,8 @@ keeps its SBCL child and sandboxed shell commands running when it alone is signa
 ;;; The other way in: a primary Autolith session. Its self.* tools (redefine, exercise, commit) are the ones a run-job child never has
 ;;; ("self.* tools are deliberately unavailable"), so Autolith can change its own running image only here.
 ;;; On Autolith 0.67.47+, piping the prompt to `autolith --permissions auto [--model M]` runs one primary-session submission in the
-;;; world server (`world-client-run-script`) and prints the plain transcript; `autolith status --sexp`, `autolith tell -- TARGET MSG`
-;;; and `autolith pause -- TARGET` are top-level. Before 0.67.47, `autolith --detached` + `localgroup tell/status/kill` is used.
+;;; world server (`world-client-run-script`) and prints the plain transcript. Before 0.67.47, `autolith --detached` +
+;;; `localgroup tell/status/kill` is used.
 
 (defun data-directory ()
   (let ((xdg (sb-ext:posix-getenv "XDG_DATA_HOME")))
@@ -248,7 +248,7 @@ and the last assistant message with text is the answer."
                      (max (or (getf meta :request-number) 0) (or (third (gethash "session" (run-usage run))) 0)))))))))
 
 (defvar *autolith-cli-style* nil
-  "Cached Autolith CLI style: :top-level (>= 0.67.47) or :localgroup (< 0.67.47), detected once from `autolith --version`.")
+  "Cached Autolith CLI style: :top-level (>= 0.67.47) or :localgroup (< 0.67.47), from the first `autolith --version` that answered.")
 
 (defun parse-autolith-version (text)
   "Parse `autolith version X.Y.Z` (or bare `X.Y.Z`) into a list of integers, or NIL."
@@ -285,28 +285,21 @@ and the last assistant message with text is the answer."
         :top-level)))
 
 (defun autolith-cli-style (ctx)
-  "Probe `autolith --version` once and cache whether this Autolith uses :top-level (>= 0.67.47) or :localgroup (< 0.67.47)."
+  "Whether this Autolith uses :top-level (>= 0.67.47) or :localgroup (< 0.67.47). Only an answered probe is cached: a probe that fails
+(Autolith not installed yet, not on PATH) is asked again next time and assumes :top-level meanwhile."
   (or *autolith-cli-style*
-      (setf *autolith-cli-style*
-            (let ((res (ignore-errors (pig:ctx-exec ctx "autolith" :args '("--version")))))
-              (cli-style-for-version (and res (zerop (pig:exec-result-exit-code res)) (pig:exec-result-stdout res)))))))
+      (let ((res (ignore-errors (pig:ctx-exec ctx "autolith" :args '("--version")))))
+        (if (and res (zerop (pig:exec-result-exit-code res)))
+            (setf *autolith-cli-style* (cli-style-for-version (pig:exec-result-stdout res)))
+            :top-level))))
 
-(defun status-args (&optional (style :top-level))
-  (if (eq style :localgroup)
-      (list "localgroup" "status" "--sexp")
-      (list "status" "--sexp")))
+;;; The argv of the pre-0.67.47 detached-session commands; 0.67.47+ uses the scripted path, which needs none of them.
 
-(defun tell-args (id prompt &optional (style :top-level))
-  (if (eq style :localgroup)
-      (list "localgroup" "tell" "--" id prompt)
-      (list "tell" "--" id prompt)))
+(defun status-args () (list "localgroup" "status" "--sexp"))
 
-(defun stop-session-args (id &optional (style :top-level))
-  "Return the CLI argv that halts active work on session ID.
-On 0.67.47+, `kill` was removed (channels live in the world server): `pause` cancels active work without shutting down the user's other channels."
-  (if (eq style :localgroup)
-      (list "localgroup" "kill" "--" id)
-      (list "pause" "--" id)))
+(defun tell-args (id prompt) (list "localgroup" "tell" "--" id prompt))
+
+(defun stop-session-args (id) (list "localgroup" "kill" "--" id))
 
 (defun detached-args (model)
   (append (list "--detached" "--permissions" "auto") (and model (list "--model" model))))
@@ -325,16 +318,16 @@ On 0.67.47+, `kill` was removed (channels live in the world server): `pause` can
       (let* ((from (+ start 13)) (end (or (position-if (lambda (c) (member c '(#\Space #\Newline))) text :start from) (length text))))
         (remove #\- (subseq text from end))))))
 
-(defun session-state (ctx id &optional (style (autolith-cli-style ctx)))
-  "The :STATE of session ID from `autolith status --sexp` (or `localgroup status --sexp` before 0.67.47) as a lower-case string, or NIL."
-  (let ((status (pig:exec-result-stdout (pig:ctx-exec ctx "autolith" :args (status-args style)))))
+(defun session-state (ctx id)
+  "The :STATE of session ID from `autolith localgroup status --sexp` as a lower-case string, or NIL."
+  (let ((status (pig:exec-result-stdout (pig:ctx-exec ctx "autolith" :args (status-args)))))
     (dolist (form (ignore-errors (read-data-forms status 0)))
       (when (and (consp form) (equal (getf (rest form) :session-id) id))
         (return (label (getf (rest form) :state)))))))
 
-(defun stop-session (id &optional (style (or *autolith-cli-style* :top-level)))
+(defun stop-session (id)
   "Stop active work in session ID. A run-program, not ctx-exec: after Esc the request is cancelled and the host refuses further calls."
-  (ignore-errors (sb-ext:run-program "autolith" (stop-session-args id style) :search t :output nil :error nil :input nil)))
+  (ignore-errors (sb-ext:run-program "autolith" (stop-session-args id) :search t :output nil :error nil :input nil)))
 
 (defun extract-script-answer (stdout)
   "Extract the assistant response from `autolith` scripted-stdin output, stripping the echoed `› ...` submission line."
@@ -360,7 +353,16 @@ On 0.67.47+, `kill` was removed (channels live in the world server): `pause` can
 \"$@\" <\"$prompt_file\" 2>\"$diag\" & pid=$!
 trap 'kill -TERM -- -$pid 2>/dev/null; { sleep 4; kill -KILL -- -$pid 2>/dev/null; } & wait $pid; exit 143' TERM
 wait $pid; exit $?"
-  "Runs a scripted primary Autolith session in its own process group with the prompt on stdin (so leading dashes or newlines are never parsed as options).")
+  "Runs a scripted primary Autolith session in its own process group with the prompt on stdin (so leading dashes are never parsed as options).
+On SIGTERM (Esc) Autolith's script client unwinds and closes the channel it opened, unless another terminal has attached to it since.")
+
+(defun script-submission (prompt)
+  "PROMPT as the one stdin line Autolith's script reader submits as prose. The reader submits each line, so newlines become spaces. Autolith
+evaluates a submission that starts with `(` (and a following line until the form closes), or `?` and a space, as Lisp, and drops one that
+starts with `/` (`input-message` in src/application/input-work.lisp), so such a prompt, which may come from the model, is sent after `Task: `."
+  (let ((line (string-left-trim '(#\Space #\Tab) (substitute #\Space #\Newline (substitute #\Space #\Return prompt)))))
+    (when (zerop (length line)) (error "prompt is empty"))
+    (if (find (char line 0) "(?/") (concatenate 'string "Task: " line) line)))
 
 (defun run-autolith-session-scripted (ctx prompt model timeout)
   "Run a primary Autolith session on Autolith >= 0.67.47 via scripted stdin (world-client-run-script)."
@@ -372,8 +374,7 @@ wait $pid; exit $?"
     (unwind-protect
          (progn
            (with-open-file (out prompt-file :direction :output :if-exists :supersede :external-format :utf-8)
-             ;; One submission per line; collapse embedded newlines to spaces so multi-line prompts are not split into separate submissions.
-             (write-string (substitute #\Space #\Newline (substitute #\Space #\Return prompt)) out)
+             (write-string (script-submission prompt) out)
              (terpri out))
            (ignore-errors (show ctx run))
            (let* ((exec (pig:ctx-exec ctx "bash"
@@ -381,7 +382,7 @@ wait $pid; exit $?"
                                                     (scripted-session-args model))
                                       :timeout (* 1000 (+ timeout 60))))
                   (answer (extract-script-answer (pig:exec-result-stdout exec)))
-                  (details (pig:obj "sessionId" id "seconds" (run-seconds run))))
+                  (details (pig:obj "runId" id "seconds" (run-seconds run))))
              (cond ((pig:ctx-cancelled-p ctx)
                     (setf (run-state run) "cancelled")
                     (pig:tool-result (format nil "Autolith session ~A was cancelled." id) :is-error t :details details))
@@ -402,7 +403,7 @@ wait $pid; exit $?"
       (ignore-errors (pig:ctx-set-widget ctx "autolith" (widget-lines run)))
       (ignore-errors (sb-ext:delete-directory dir :recursive t)))))
 
-(defun run-autolith-session-legacy (ctx prompt model timeout style)
+(defun run-autolith-session-legacy (ctx prompt model timeout)
   (let* ((started-exec (pig:ctx-exec ctx "autolith" :args (detached-args model)))
          (started (pig:exec-result-stdout started-exec))
          (id (or (session-id started)
@@ -414,14 +415,14 @@ wait $pid; exit $?"
     (unwind-protect
          (progn
            (setf watcher (spawn-watch ctx run stop (file-poller (lambda () (conversation-text id)) (lambda (record) (apply-record run record)) (lambda (e) (declare (ignore e)) (incf (run-warnings run))))))
-           (let ((tell-exec (pig:ctx-exec ctx "autolith" :args (tell-args id prompt style))))
+           (let ((tell-exec (pig:ctx-exec ctx "autolith" :args (tell-args id prompt))))
              (unless (zerop (pig:exec-result-exit-code tell-exec))
                (error "autolith tell failed (exit ~D): ~A"
                       (pig:exec-result-exit-code tell-exec)
                       (string-trim '(#\Newline #\Space) (concatenate 'string (pig:exec-result-stdout tell-exec) " " (pig:exec-result-stderr tell-exec))))))
            (let ((busy nil) (deadline (+ (get-internal-real-time) (* timeout internal-time-units-per-second))))
              (loop
-               (let ((state (session-state ctx id style)))
+               (let ((state (session-state ctx id)))
                  (when state (setf (run-state run) state))
                  (when (and state (string/= state "idle")) (setf busy t))
                  (when (and busy (equal state "idle")) (return))
@@ -442,13 +443,12 @@ wait $pid; exit $?"
       (when (member (run-state run) '("starting" "working" "active" "idle") :test #'string=)
         (setf (run-state run) (if (pig:ctx-cancelled-p ctx) "cancelled" "done") (run-tool run) nil)
         (ignore-errors (pig:ctx-set-widget ctx "autolith" (widget-lines run))))
-      (stop-session id style))))
+      (stop-session id))))
 
 (defun run-autolith-session (ctx prompt model timeout)
-  (let ((style (autolith-cli-style ctx)))
-    (if (eq style :localgroup)
-        (run-autolith-session-legacy ctx prompt model timeout style)
-        (run-autolith-session-scripted ctx prompt model timeout))))
+  (if (eq (autolith-cli-style ctx) :localgroup)
+      (run-autolith-session-legacy ctx prompt model timeout)
+      (run-autolith-session-scripted ctx prompt model timeout)))
 ;;; The extension.
 
 (defun string-param (params key) (let ((v (gethash key params))) (and (stringp v) (plusp (length v)) v)))

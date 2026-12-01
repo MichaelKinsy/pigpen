@@ -18,6 +18,21 @@ Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied. See [CREDI
   server's `world-client-run-script` path, avoiding option parsing of leading dashes and working on fresh worlds without a pre-existing
   human participant); on Autolith 0.67.24 through 0.67.46, it falls back to `autolith --detached`, `autolith localgroup tell -- <id> <prompt>`,
   `autolith localgroup status --sexp`, and `autolith localgroup kill -- <id>`.
+
+  What the scripted path (0.67.47+) does differently:
+  - Autolith's script reader submits one line at a time, so the prompt's newlines become spaces: a code block or a list arrives
+    as one line. Pass multi-line material in a file and name the file in the prompt.
+  - Autolith evaluates a submission that starts with `(` or `? ` as Lisp and drops one that starts with `/`. The prompt can come
+    from the model, so a prompt that starts with `(`, `?` or `/` (after leading blanks) is sent as `Task: <prompt>`. Run on
+    Autolith 0.67.66 (darwin/arm64, 2026-11-30): `(+ 40 2)` on scripted stdin printed `⇒ 42`; the bridge's `Task: (+ 40 2)`,
+    `Task: ? (+ 40 2)` and `Task: /model x` each went to the model.
+  - It reads only the printed transcript, so the widget shows the run state and time but no tools, requests or tokens, and the
+    result's details carry the extension's own `runId`, not an Autolith session id.
+  - Esc sends SIGTERM to Autolith's process group, then SIGKILL after 4 s. On SIGTERM Autolith's script client closes the channel it
+    opened, which ends that session in the world server, unless another terminal attached to it meanwhile. Run on the same
+    Autolith with this launcher and a running `(sleep 90)` submission: `autolith status --sexp` listed the channel, SIGTERM ended
+    the launcher in about 1 s, and 3 s later the channel was gone and no client process was left. After a SIGKILL, or with a
+    terminal attached, the session can keep running: `autolith status` lists it and `autolith pause -- <id>` stops it.
 - `/autolith [role=NAME] prompt`: runs a job from the prompt and posts the result into the conversation.
 
 Nothing runs until the model calls a tool or you run `/autolith`. The extension counts tool calls by call id (Autolith reports a
@@ -85,8 +100,8 @@ the tools to do anything.
 pig: baked Piglet Binary binary-packed extensions do not match its plan: missing [autolith-bridge], unexpected []
 ```
 
-PiG 0.8.0 has the fix (MichaelKinsy/PiG#490). Pigpen builds this Piglet with the PiG 0.8.0 release candidate (`PIG_COMMIT` in the workflows) until the release is tagged,
-then with the tag. Nothing here is signed or published.
+PiG 0.8.0 has the fix (MichaelKinsy/PiG#490). Pigpen builds this Piglet with the pinned PiG release (`PIG_COMMIT` in the workflows).
+Nothing here is signed or published.
 
 ## Measured size and first-load time
 
