@@ -448,7 +448,7 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-opencode"
       },
-      "manifestSha256": "58e686b3b84f22fb2b5cd6ed4ab4c9f0edf5831abf4f9571f437e333cf7c161f",
+      "manifestSha256": "676198840b817ce59307355e3370f73347766fdc2ce664b4ac533ea8455f5371",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",

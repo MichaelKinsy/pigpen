@@ -3,13 +3,13 @@ package pigopencode
 import (
 	"context"
 	"fmt"
+	"github.com/MichaelKinsy/PiG/extensions/sdk"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 func (s *runtimeState) handleEdit(ctx sdk.Context, params map[string]any) (any, error) {

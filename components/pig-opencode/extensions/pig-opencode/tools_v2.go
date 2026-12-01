@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/MichaelKinsy/PiG/extensions/sdk"
 	"io"
 	"net"
 	"net/http"
@@ -20,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 func (s *runtimeState) registerV2Tools(ext *sdk.Extension) {

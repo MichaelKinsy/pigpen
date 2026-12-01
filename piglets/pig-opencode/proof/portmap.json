@@ -31,8 +31,19 @@
     },
     {
       "id": "tool:cd",
-      "status": "GAP",
-      "why": "Dynamic session cwd mutation tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:edit",
@@ -190,8 +201,19 @@
     },
     {
       "id": "tool:opencode_models",
-      "status": "GAP",
-      "why": "Exposed inside execute Code Mode sandbox as tools.opencode.models, but not yet wired with full filter/pagination parity."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_read_mcp_resource",
@@ -200,43 +222,131 @@
     },
     {
       "id": "tool:opencode_session_interrupt",
-      "status": "GAP",
-      "why": "Programmatic child/peer session interrupt Code Mode tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_session_move",
-      "status": "GAP",
-      "why": "Code Mode session directory move tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_session_read",
-      "status": "GAP",
-      "why": "Code Mode cross-session message reader tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_session_rename",
-      "status": "GAP",
-      "why": "Stubbed inside execute Code Mode sandbox; not yet persisted via ctx.SetSessionName."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_session_search",
-      "status": "GAP",
-      "why": "SQLite FTS cross-session search tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_worktree_create",
-      "status": "GAP",
-      "why": "Git worktree creation Code Mode tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_worktree_list",
-      "status": "GAP",
-      "why": "Git worktree listing Code Mode tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:opencode_worktree_remove",
-      "status": "GAP",
-      "why": "Git worktree removal Code Mode tool not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleExecute"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "tool:patch",
@@ -453,18 +563,51 @@
     },
     {
       "id": "cmd:/btw",
-      "status": "GAP",
-      "why": "Ephemeral side-question /btw command not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdBtw"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/cd",
-      "status": "GAP",
-      "why": "Session working-directory switch /cd command not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdCd"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/clear",
-      "status": "GAP",
-      "why": "/clear alias for /new not yet registered."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "registerV2Commands"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/compact",
@@ -484,8 +627,19 @@
     },
     {
       "id": "cmd:/connect",
-      "status": "GAP",
-      "why": "/connect alias delegating to PiG /login not yet registered."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdConnect"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/copy",
@@ -526,8 +680,19 @@
     },
     {
       "id": "cmd:/editor",
-      "status": "GAP",
-      "why": "External $EDITOR prompt composer /editor command not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdEditor"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/exit",
@@ -595,8 +760,19 @@
     },
     {
       "id": "cmd:/highlights",
-      "status": "GAP",
-      "why": "Release highlights / changelog viewer not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdHighlights"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/init",
@@ -694,8 +870,19 @@
     },
     {
       "id": "cmd:/rename",
-      "status": "GAP",
-      "why": "/rename session title command (ctx.SetSessionName) not yet registered."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdRename"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/restart",
@@ -754,13 +941,35 @@
     },
     {
       "id": "cmd:/speed",
-      "status": "GAP",
-      "why": "Fast/priority model speed toggle /speed not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdSpeed"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/stats",
-      "status": "GAP",
-      "why": "Multi-session usage statistics /stats dashboard not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdStats"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/status",
@@ -801,8 +1010,19 @@
     },
     {
       "id": "cmd:/timeline",
-      "status": "GAP",
-      "why": "Conversation timeline picker /timeline (wrapping PiG /tree) not yet registered."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdTimeline"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/undo",
@@ -824,8 +1044,19 @@
     },
     {
       "id": "cmd:/usage",
-      "status": "GAP",
-      "why": "Provider quota & token usage /usage command not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdUsage"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "cmd:/variants",
@@ -846,8 +1077,19 @@
     },
     {
       "id": "cmd:/worktrees",
-      "status": "GAP",
-      "why": "Git worktree management /worktrees slash command not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdWorktrees"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "key:!",
@@ -922,8 +1164,19 @@
     },
     {
       "id": "key:<leader>e",
-      "status": "GAP",
-      "why": "Leader chord <leader>e (open external $EDITOR) not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestNewLeaderChordsCtrlOAndF2"
+        }
+      ]
     },
     {
       "id": "key:<leader>f",
@@ -943,18 +1196,51 @@
     },
     {
       "id": "key:<leader>g",
-      "status": "GAP",
-      "why": "Leader chord <leader>g (open timeline) not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestNewLeaderChordsCtrlOAndF2"
+        }
+      ]
     },
     {
       "id": "key:<leader>l",
-      "status": "GAP",
-      "why": "Leader chord <leader>l (list sessions) not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestNewLeaderChordsCtrlOAndF2"
+        }
+      ]
     },
     {
       "id": "key:<leader>m",
-      "status": "GAP",
-      "why": "Leader chord <leader>m (model selector) not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestNewLeaderChordsCtrlOAndF2"
+        }
+      ]
     },
     {
       "id": "key:<leader>n",
@@ -1043,13 +1329,35 @@
     },
     {
       "id": "key:ctrl+b",
-      "status": "GAP",
-      "why": "Upstream Ctrl+B backgrounds blocking tools; frontend currently maps Ctrl+B to sidebar toggle."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestLeaderChordSidebarToggleAndShellMode"
+        }
+      ]
     },
     {
       "id": "key:ctrl+o",
-      "status": "GAP",
-      "why": "Ctrl+O open/file-browser menu not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestNewLeaderChordsCtrlOAndF2"
+        }
+      ]
     },
     {
       "id": "key:ctrl+p",
@@ -1120,8 +1428,19 @@
     },
     {
       "id": "key:f2",
-      "status": "GAP",
-      "why": "F2 cycle recent model keybind not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend.go",
+          "symbol": "HandleInput"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "piglets/pig-opencode/frontend/frontend_test.go",
+          "symbol": "TestNewLeaderChordsCtrlOAndF2"
+        }
+      ]
     },
     {
       "id": "key:shift+tab",
@@ -1231,8 +1550,23 @@
     },
     {
       "id": "cfg:formatter",
-      "status": "GAP",
-      "why": "Post-edit auto-formatter execution config not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "FormatterConfig"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_edit.go",
+          "symbol": "runFormattersForFile"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:instructions",
@@ -1255,8 +1589,19 @@
     },
     {
       "id": "cfg:lsp",
-      "status": "GAP",
-      "why": "LSP server config (also TODO in upstream v2.4.3) not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "OpenCodeConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:mcp",
@@ -1445,8 +1790,19 @@
     },
     {
       "id": "cfg:policies",
-      "status": "GAP",
-      "why": "Managed/org policy ruleset merging beyond permissions not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "LoadOpenCodeConfig"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:providers",
@@ -1463,8 +1819,23 @@
     },
     {
       "id": "cfg:references",
-      "status": "GAP",
-      "why": "External documentation reference indexing config not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "ReferenceConfig"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/prompt.go",
+          "symbol": "BuildSystemPromptWithModel"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:share",
@@ -1491,13 +1862,35 @@
     },
     {
       "id": "cfg:snapshots",
-      "status": "GAP",
-      "why": "Git-based snapshot toggle config not yet honored (in-memory turn snapshots used instead)."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "snapshotBeforeEdit"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:timezone",
-      "status": "GAP",
-      "why": "Custom timezone override for system prompt date not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/prompt.go",
+          "symbol": "BuildSystemPromptWithModel"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:tool_output",
@@ -1526,8 +1919,19 @@
     },
     {
       "id": "cfg:username",
-      "status": "GAP",
-      "why": "Custom display username override not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/prompt.go",
+          "symbol": "BuildSystemPromptWithModel"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:warming",
@@ -1536,18 +1940,63 @@
     },
     {
       "id": "cfg:watcher",
-      "status": "GAP",
-      "why": "File-watcher ignore patterns config not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "ShouldIgnorePath"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_search.go",
+          "symbol": "handleGlob"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:websearch",
-      "status": "GAP",
-      "why": "Config-driven websearch provider selection block not yet wired (env keys used instead)."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "WebsearchConfig"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/tools_v2.go",
+          "symbol": "handleWebSearch"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "cfg:worktree",
-      "status": "GAP",
-      "why": "Git worktree strategy config not yet wired."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/config.go",
+          "symbol": "WorktreeConfig"
+        },
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/commands_v2.go",
+          "symbol": "cmdWorktrees"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243ConfigFieldsPromptFormatterWebsearchSnapshots"
+        }
+      ]
     },
     {
       "id": "agent:build",
@@ -1634,13 +2083,35 @@
     },
     {
       "id": "agent:summary",
-      "status": "GAP",
-      "why": "Automatic PR-style session summary agent not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "GenerateSessionSummary"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "agent:title",
-      "status": "GAP",
-      "why": "Automatic LLM-generated 3-5 word session title agent not yet implemented."
+      "status": "PORTED",
+      "code": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension.go",
+          "symbol": "maybeAutoTitleSession"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "components/pig-opencode/extensions/pig-opencode/extension_test.go",
+          "symbol": "TestV243CommandsAndCodeModeBridge"
+        }
+      ]
     },
     {
       "id": "theme:alabaster",
