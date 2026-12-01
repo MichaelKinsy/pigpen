@@ -1,19 +1,21 @@
 {
-  "origin": "original",
+  "origin": "ported",
   "authors": ["Michael Kinsy"],
   "license": "MIT",
   "licenseFile": "../../LICENSE",
-  "upstreams": [],
-  "dependencies": [
+  "upstreams": [
     {
       "name": "oh-my-pi",
       "authors": ["Can Bölük", "Stencil Labs, Inc.", "Mario Zechner"],
       "url": "https://github.com/can1357/oh-my-pi",
       "revision": "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
+      "path": "frontend",
       "license": "MIT",
       "licenseFile": "licenses/oh-my-pi-LICENSE",
       "attributionFile": "CREDITS.md"
-    },
+    }
+  ],
+  "dependencies": [
     {
       "name": "@babel/parser",
       "authors": ["The Babel Team"],

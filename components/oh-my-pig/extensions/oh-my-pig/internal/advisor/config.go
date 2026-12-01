@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 )
 
 // upstream: packages/coding-agent/src/advisor/config.ts
@@ -117,8 +119,12 @@ func SlugifyAdvisorName(name string) string {
 }
 
 // DefaultAgentDir returns the user-level PiG agent configuration directory
-// (`$PIG_CODING_AGENT_DIR`, `$PIG_HOME/agent`, or `~/.pig/agent`).
+// (from sdk.AgentDir() when started by a PiG host, else `$PIG_CODING_AGENT_DIR`,
+// `$PIG_HOME/agent`, or `~/.pig/agent`).
 func DefaultAgentDir() string {
+	if dir, err := sdk.AgentDir(); err == nil && strings.TrimSpace(dir) != "" {
+		return dir
+	}
 	if v := strings.TrimSpace(os.Getenv("PIG_CODING_AGENT_DIR")); v != "" {
 		return v
 	}
