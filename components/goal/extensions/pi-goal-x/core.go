@@ -3,7 +3,6 @@ package pi_goal_x
 import (
 	"context"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -256,7 +255,9 @@ func (r coreServiceRef) onFocusChanged(string, string) {
 
 // onDiagnostic is the non-fatal failure sink: ledger appends never roll back the authoritative state write, but they stay observable.
 func (r coreServiceRef) onDiagnostic(d goalDiagnostic) {
-	fmt.Fprintf(os.Stderr, "[pi-goal] %s diagnostic: %s\n", d.source, d.message)
+	if r.c != nil && r.c.h != nil && r.c.h.HasUI() {
+		r.c.h.Notify(fmt.Sprintf("[pi-goal] %s diagnostic: %s", d.source, d.message), "warning")
+	}
 }
 
 // ---- tool profile ----
@@ -599,7 +600,9 @@ func (c *core) syncGoalPromptFromDisk() bool {
 // persist writes the focused goal back through the service (a new updatedAt, a revision bump when nobody else changed it).
 func (c *core) persist() {
 	if _, err := c.goalService.persist(c.st); err != nil {
-		fmt.Fprintf(os.Stderr, "[pi-goal] persist failed: %v\n", err)
+		if c.h != nil && c.h.HasUI() {
+			c.h.Notify(fmt.Sprintf("[pi-goal] persist failed: %v", err), "warning")
+		}
 	}
 	c.updateUI()
 }

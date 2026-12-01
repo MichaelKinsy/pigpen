@@ -9,6 +9,7 @@ release:
   version: 0.1.2
 build:
   targets: [linux/amd64, linux/arm64, darwin/arm64, darwin/amd64, windows/amd64]
+  extensionRealization: fused
 packages:
   herdr: local:../../components/herdr
   # The games' shared Go library: not a member, but staged so the games' go.work resolves it.

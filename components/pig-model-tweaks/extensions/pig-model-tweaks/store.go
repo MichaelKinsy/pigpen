@@ -538,7 +538,7 @@ func (s *store) takeReverting(state *settings, model modelRef) bool {
 	return true
 }
 
-// logf reports a store or settings problem that the user cannot otherwise see.
+// logf is a silent sink for background store/settings diagnostics so fused TUI output is never corrupted by direct stderr writes.
 func logf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, extensionName+": "+format+"\n", args...)
+	_ = fmt.Sprintf(extensionName+": "+format, args...)
 }

@@ -317,6 +317,7 @@ func newExtension(getenv func(string) string) (*sdk.Extension, *reporter) {
 		if ctx.Mode() != "tui" {
 			return nil, nil
 		}
+		r.setNotify(ctx)
 		file, id := sessionIdentity(ctx)
 		// A reload can replace this extension mid-run without another agent_start (ts:245).
 		idle, err := ctx.IsIdle()
@@ -406,9 +407,9 @@ type reporter struct {
 	lastResume  string
 	hasResume   bool
 
-	// lastDiagnostic is the last failure written to stderr, so a repeat is not.
+	// lastDiagnostic is the last failure reported, so a repeat is not.
 	lastDiagnostic string
-
+	notify         func(message, level string)
 	// Only the newest state matters: while a request is in flight, newer states replace the queued one, and requests
 	// never overlap, so herdr sees them in order (ts:145-174).
 	queued  *report
@@ -617,20 +618,37 @@ func (r *reporter) send(kind, method string, params any) {
 	r.healthy()
 }
 
-// diagnose writes one line to stderr, which PiG collects as the extension's output, when herdr did not take a
-// request: a herdr that never hears about a pane is otherwise indistinguishable from one that was told. The same
-// failure is written once until a request is delivered again. The agent never waits on it and the transcript never
-// shows it. (herdr-pig fails silently; stderr is not an effect herdr observes. The line came from the herdr-agent-state
-// extension of pigpen pull request 2, Yu Li.)
+// setNotify captures a UI notification callback when the host has an interactive UI, avoiding direct stderr writes
+// that would corrupt a fused TUI.
+func (r *reporter) setNotify(ctx sdk.Context) {
+	if !ctx.HasUI() {
+		return
+	}
+	r.mu.Lock()
+	r.notify = func(message, level string) {
+		defer func() { _ = recover() }()
+		ctx.Notify(message, level)
+	}
+	r.mu.Unlock()
+}
+
+// diagnose reports a failed herdr request once until a request is delivered again. In a fused TUI with an active UI
+// it routes through ctx.Notify so stderr writes never corrupt the terminal; when no UI is attached it falls back to stderr.
 func (r *reporter) diagnose(method string, err error) {
 	msg := fmt.Sprintf("herdr: %s failed: %v", method, err)
 	r.mu.Lock()
 	repeat := msg == r.lastDiagnostic
 	r.lastDiagnostic = msg
+	notify := r.notify
 	r.mu.Unlock()
-	if !repeat {
-		fmt.Fprintln(os.Stderr, msg)
+	if repeat {
+		return
 	}
+	if notify != nil {
+		notify(msg, "warning")
+		return
+	}
+	fmt.Fprintln(os.Stderr, msg)
 }
 
 // healthy forgets the last failure, so the next one is written again.
