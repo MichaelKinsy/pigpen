@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"io"
 	"net"
 	"os"
@@ -12,8 +14,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
-	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 )
 
 type approvalWireFrame struct {
@@ -758,7 +758,7 @@ func TestApprovalPromptSanitizationAndKittyKeys(t *testing.T) {
 		t.Fatalf("Kitty Ctrl+U did not clear tellInput: %q", cTell.tellInput)
 	}
 	_, _ = cTell.HandleInput("fixx")
-	_, _ = cTell.HandleInput("\x1b[127u") // Kitty Backspace
+	_, _ = cTell.HandleInput("\x1b[127u")   // Kitty Backspace
 	r, err := cTell.HandleInput("\x1b[13u") // Kitty Enter
 	if err != nil || !r.Done {
 		t.Fatalf("Kitty Enter in tellMode failed: res=%+v err=%v", r, err)

@@ -522,23 +522,23 @@ func dagStatusGlyph(status string) (string, string) {
 // ============================================================================
 
 type dagPagerComponent struct {
-	mu           sync.Mutex
-	surface      *surfaceState
-	runID        string
-	runs         []*DAGRun
-	runIdx       int
-	run          *DAGRun
-	layers       [][]string
-	nodeByID     map[string]DAGNode
-	order        []string
+	mu                sync.Mutex
+	surface           *surfaceState
+	runID             string
+	runs              []*DAGRun
+	runIdx            int
+	run               *DAGRun
+	layers            [][]string
+	nodeByID          map[string]DAGNode
+	order             []string
 	selectedIdx       int
 	needsInitialFocus bool
 	folded            map[string]bool
 	showDetails       bool
-	showEvidence bool
-	scrollTop    int
-	viewHeight   int
-	lastLines    int
+	showEvidence      bool
+	scrollTop         int
+	viewHeight        int
+	lastLines         int
 
 	// Live refresh ticker lifecycle (sdk.RemoteComponentInvalidator + Disposer)
 	invalidate    func()

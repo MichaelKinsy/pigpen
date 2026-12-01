@@ -11,38 +11,50 @@ import (
 
 // palette holds resolved truecolor hex tokens for Hermes TUI rendering.
 type palette struct {
-	dark       bool
-	primary    string // double-border FloatBox / accent gold (#FFD700)
-	border     string // muted border / rule (#CD7F32)
-	label      string // command names / labels (#DAA520)
-	text       string // primary text (#FFF8DC)
-	muted      string // descriptions / secondary text (#9E9E9E)
-	dim        string // dim hints (#8A7A4A)
-	accent     string // prompt glyph / active highlight (#FFBF00)
-	shell      string // shell mode `$` (#4DABF7)
-	ok         string // success (#4CAF50)
-	warn       string // warning (#FFA726)
-	err        string // error (#EF5350)
-	selectedBg string // active completion/selector row chip (#333355)
-	surfaceBg  string // subtle user message tint (#1E1E2E)
+	dark          bool
+	background    string // full-viewport canvas background (#16141A dark / #FAF6EE light)
+	codeBg        string // tinted fenced code block surface (#1F1C26 dark / #EFE9DC light)
+	primary       string // double-border FloatBox / accent gold (#FFD700)
+	border        string // muted border / rule (#CD7F32)
+	label         string // command names / labels (#DAA520)
+	text          string // primary text (#FFF8DC)
+	muted         string // descriptions / secondary text (#9E9E9E)
+	dim           string // dim hints (#8A7A4A)
+	accent        string // prompt glyph / active highlight (#FFBF00)
+	shell         string // shell mode `$` (#4DABF7)
+	ok            string // success (#4CAF50)
+	warn          string // warning (#FFA726)
+	err           string // error (#EF5350)
+	selectedBg    string // active completion/selector row chip (#333355)
+	surfaceBg     string // subtle user message tint (#1E1E2E)
+	syntaxKeyword string // syntax keyword tint
+	syntaxString  string // syntax string literal tint
+	syntaxNumber  string // syntax numeric literal tint
+	syntaxComment string // syntax comment tint
 }
 
 func defaultPalette() palette {
 	return palette{
-		dark:       true,
-		primary:    "#FFD700",
-		border:     "#CD7F32",
-		label:      "#DAA520",
-		text:       "#FFF8DC",
-		muted:      "#A8A8B3",
-		dim:        "#8A7A4A",
-		accent:     "#FFBF00",
-		shell:      "#4DABF7",
-		ok:         "#4CAF50",
-		warn:       "#FFA726",
-		err:        "#EF5350",
-		selectedBg: "#333355",
-		surfaceBg:  "#232336",
+		dark:          true,
+		background:    "#16141A",
+		codeBg:        "#1F1C26",
+		primary:       "#FFD700",
+		border:        "#CD7F32",
+		label:         "#DAA520",
+		text:          "#FFF8DC",
+		muted:         "#A8A8B3",
+		dim:           "#8A7A4A",
+		accent:        "#FFBF00",
+		shell:         "#4DABF7",
+		ok:            "#4CAF50",
+		warn:          "#FFA726",
+		err:           "#EF5350",
+		selectedBg:    "#333355",
+		surfaceBg:     "#232336",
+		syntaxKeyword: "#7DD3FC",
+		syntaxString:  "#A7F3D0",
+		syntaxNumber:  "#FDE047",
+		syntaxComment: "#7B788A",
 	}
 }
 
@@ -53,6 +65,8 @@ func paletteFromTheme(t *fe.Theme) palette {
 	}
 	p.dark = t.Dark
 	if !t.Dark {
+		p.background = "#FAF6EE"
+		p.codeBg = "#EFE9DC"
 		p.primary = "#C8961E"
 		p.border = "#B8860B"
 		p.label = "#A97E10"
@@ -66,6 +80,10 @@ func paletteFromTheme(t *fe.Theme) palette {
 		p.err = "#C62828"
 		p.selectedBg = "#E0D1BF"
 		p.surfaceBg = "#F5F0E6"
+		p.syntaxKeyword = "#1D4ED8"
+		p.syntaxString = "#15803D"
+		p.syntaxNumber = "#B45309"
+		p.syntaxComment = "#7A7468"
 	}
 	pick := func(dst *string, keys ...string) {
 		for _, k := range keys {
@@ -75,6 +93,8 @@ func paletteFromTheme(t *fe.Theme) palette {
 			}
 		}
 	}
+	pick(&p.background, "pageBg", "background")
+	pick(&p.codeBg, "cardBg", "toolPendingBg", "userMessageBg")
 	pick(&p.primary, "borderAccent", "accent")
 	pick(&p.accent, "accent", "borderAccent")
 	pick(&p.border, "border", "borderMuted")
@@ -87,6 +107,10 @@ func paletteFromTheme(t *fe.Theme) palette {
 	pick(&p.err, "error")
 	pick(&p.selectedBg, "selectedBg")
 	pick(&p.surfaceBg, "userMessageBg", "cardBg")
+	pick(&p.syntaxKeyword, "syntaxKeyword", "mdLink")
+	pick(&p.syntaxString, "syntaxString", "success")
+	pick(&p.syntaxNumber, "syntaxNumber", "warning")
+	pick(&p.syntaxComment, "syntaxComment", "dim", "muted")
 	return p
 }
 
@@ -317,6 +341,38 @@ func padRight(s string, targetW int) string {
 		return s + strings.Repeat(" ", targetW-w)
 	}
 	return s
+}
+
+// paintRowOnBg paints line across the full cols width on the given background hex,
+// ensuring internal ANSI resets restore bg instead of bleeding the terminal default.
+func paintRowOnBg(line, bg string, cols int) string {
+	if cols <= 0 {
+		return ""
+	}
+	clipped := truncateANSI(line, cols)
+	w := visibleWidth(clipped)
+	bgS := bgSeq(bg)
+	if bgS == "" {
+		if w < cols {
+			return clipped + strings.Repeat(" ", cols-w)
+		}
+		return clipped
+	}
+	if clipped == "" {
+		return bgS + strings.Repeat(" ", cols) + resetAll
+	}
+	body := strings.ReplaceAll(clipped, resetAll, resetAll+bgS)
+	var b strings.Builder
+	b.Grow(len(bgS) + len(body) + (cols - w) + 2*len(resetAll) + len(bgS))
+	b.WriteString(bgS)
+	b.WriteString(body)
+	if w < cols {
+		b.WriteString(resetAll)
+		b.WriteString(bgS)
+		b.WriteString(strings.Repeat(" ", cols-w))
+	}
+	b.WriteString(resetAll)
+	return b.String()
 }
 
 // renderFloatBox wraps inner lines in Hermes's signature double-bordered FloatBox:

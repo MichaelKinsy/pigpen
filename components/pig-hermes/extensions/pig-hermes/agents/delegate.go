@@ -5,15 +5,15 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"sort"
-	"strings"
-	"sync"
-	"time"
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/delegation"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/events"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/usage"
+	"sort"
+	"strings"
+	"sync"
+	"time"
 )
 
 const (
@@ -168,6 +168,7 @@ type childSessionRunner func(
 	prompt string,
 	onStart func(realChildID string),
 ) childRunOutcome
+
 // activeChildHandle is the live control surface for an in-flight delegated child session.
 type activeChildHandle interface {
 	Steer(text string, images ...sdk.PromptImage) error

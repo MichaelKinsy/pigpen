@@ -3,10 +3,10 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/events"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/todo"
+	"strings"
 )
 
 const (

@@ -26,7 +26,18 @@ skills: []
 # delegate_task, todo_list, clarify, cronjob_manage, web_search, web_extract, execute_code.
 tools: []
 strip:
-  extensions: [tool-search]
+  extensions: [tool-search, codemode]
+  commands:
+    - /bug
+    - /changelog
+    - /clone
+    - /compact
+    - /hotkeys
+    - /import
+    - /piglet
+    - /scoped-models
+    - /share
+    - /trust
 slots:
   frontend:
     member: ./frontend

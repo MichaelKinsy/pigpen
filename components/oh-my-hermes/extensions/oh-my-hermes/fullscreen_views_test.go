@@ -630,8 +630,8 @@ func TestModelTableComponentEditSaveAndCancel(t *testing.T) {
 	if !strings.Contains(reopened, "◆ customized") || !strings.Contains(reopened, "× disabled") {
 		t.Errorf("expected saved category '◆ customized' and disabled identity '× disabled':\n%s", reopened)
 	}
-	_, _ = comp2.HandleInput("j") // select targetCat
-	_, _ = comp2.HandleInput("d") // reset to default in memory
+	_, _ = comp2.HandleInput("j")        // select targetCat
+	_, _ = comp2.HandleInput("d")        // reset to default in memory
 	res, err = comp2.HandleInput("\x1b") // Esc cancels without saving
 	if err != nil || !res.Done {
 		t.Fatalf("expected Esc to cancel and close: res=%+v err=%v", res, err)
@@ -755,5 +755,41 @@ func TestLoadProfileJSONLSessionsBoundedAndLazyMessages(t *testing.T) {
 	msgs, ok := loadJSONLSessionMessages(rows[0].JSONLPath)
 	if !ok || len(msgs) != 2 || msgs[1].Text != "world" {
 		t.Fatalf("expected lazy JSONL load to return 2 messages, got ok=%v msgs=%+v", ok, msgs)
+	}
+}
+
+func TestResolvePiGAgentDirPrecedence(t *testing.T) {
+	t.Setenv("PIG_CODING_AGENT_DIR", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("PIG_HOME", "")
+	t.Setenv("PIG_AGENT_DIR", "")
+
+	t.Setenv("PIG_AGENT_DIR", "/tmp/omh-agent-dir")
+	if got := resolvePiGAgentDir(); got != filepath.Clean("/tmp/omh-agent-dir") {
+		t.Fatalf("PIG_AGENT_DIR: got %q", got)
+	}
+
+	t.Setenv("PIG_HOME", "/tmp/omh-pig-home")
+	if got := resolvePiGAgentDir(); got != filepath.Join(filepath.Clean("/tmp/omh-pig-home"), "agent") {
+		t.Fatalf("PIG_HOME precedence: got %q", got)
+	}
+
+	t.Setenv("PI_CODING_AGENT_DIR", "/tmp/omh-pi-coding")
+	if got := resolvePiGAgentDir(); got != filepath.Clean("/tmp/omh-pi-coding") {
+		t.Fatalf("PI_CODING_AGENT_DIR precedence: got %q", got)
+	}
+
+	t.Setenv("PIG_CODING_AGENT_DIR", "/tmp/omh-pig-coding")
+	if got := resolvePiGAgentDir(); got != filepath.Clean("/tmp/omh-pig-coding") {
+		t.Fatalf("PIG_CODING_AGENT_DIR precedence: got %q", got)
+	}
+}
+
+func TestThemeAccentANSIIsTruecolor(t *testing.T) {
+	for _, spec := range omhThemeSpecs {
+		seq := themeAccentANSI(spec.ShortName)
+		if !strings.HasPrefix(seq, "\x1b[38;2;") {
+			t.Fatalf("themeAccentANSI(%q) = %q, want 24-bit truecolor sequence", spec.ShortName, seq)
+		}
 	}
 }

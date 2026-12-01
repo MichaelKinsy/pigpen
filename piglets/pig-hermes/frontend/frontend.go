@@ -17,7 +17,6 @@
 package frontend
 
 import (
-	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -51,15 +50,15 @@ func (f *hermesFrontend) Open(env fe.Env) (fe.Session, error) {
 		cols = 80
 	}
 	s := &session{
-		env:        env,
-		cols:       cols,
-		rows:       rows,
-		theme:      defaultPalette(),
-		mainNodes:  make([]treeNode, 0, 16),
-		dockNodes:  make([]treeNode, 0, 6),
-		overlays:   make([]treeNode, 0, 2),
-		spinStopCh: make(chan struct{}),
+		env:       env,
+		cols:      cols,
+		rows:      rows,
+		theme:     defaultPalette(),
+		mainNodes: make([]treeNode, 0, 16),
+		dockNodes: make([]treeNode, 0, 6),
+		overlays:  make([]treeNode, 0, 2),
 	}
+	s.enterAltScreenLocked()
 	s.stopResize = watchResize(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -71,6 +70,7 @@ func (f *hermesFrontend) Open(env fe.Env) (fe.Session, error) {
 			s.cols = c
 			s.rows = r
 			if changed && len(s.prevLines) > 0 {
+				s.prevLines = nil
 				_ = s.paintLocked()
 			}
 		}
@@ -81,6 +81,14 @@ func (f *hermesFrontend) Open(env fe.Env) (fe.Session, error) {
 type treeNode struct {
 	id   string
 	node fe.Node
+}
+
+type formState struct {
+	formID     string
+	fieldIdx   int
+	optIdx     int
+	multiCheck map[string]map[string]bool // fieldID -> optionValue -> checked
+	singlePick map[string]string          // fieldID -> optionValue
 }
 
 type session struct {
@@ -95,20 +103,72 @@ type session struct {
 	dockNodes []treeNode
 	overlays  []treeNode
 
-	// Terminal differential renderer state (inline scrolling renderer, matching
-	// PiG's main-screen ANSI renderer so native terminal scrollback works).
-	prevLines   []string
-	prevWidth   int
-	prevCursorR int // row index within prevLines where terminal cursor sits
-	suspended   bool
-	closed      bool
-	stopResize  func()
+	// Fullscreen alternate-screen differential renderer state.
+	prevLines  []string
+	prevWidth  int
+	prevHeight int
+	inAltScr   bool
+	suspended  bool
+	closed     bool
+	stopResize func()
+
+	// Transcript viewport scroll state (lines scrolled up from bottom).
+	scrollOffset int
+	maxScroll    int
+
+	// Active inline FormCard interaction state.
+	form formState
 
 	// Busy working indicator ticker.
 	spinFrame   int
-	spinStopCh  chan struct{}
 	spinRunning bool
 	spinCancel  chan struct{}
+}
+
+// Compile-time checks for D91 ScreenSession and StructuredTranscriptSession.
+var (
+	_ fe.ScreenSession               = (*session)(nil)
+	_ fe.StructuredTranscriptSession = (*session)(nil)
+)
+
+func (s *session) Screen() (fe.Screen, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.suspended {
+		return fe.Screen{}, false
+	}
+	cols, rows := s.cols, s.rows
+	if cols <= 0 {
+		cols = 80
+	}
+	if rows <= 0 {
+		rows = 24
+	}
+	return fe.Screen{Columns: cols, Rows: rows}, true
+}
+
+func (s *session) StructuredTranscript() fe.StructuredTranscriptOptions {
+	return fe.StructuredTranscriptOptions{
+		Toasts:         true,
+		AssistantTurns: true,
+		FormCards:      true,
+	}
+}
+
+func (s *session) enterAltScreenLocked() {
+	if s.inAltScr || s.env.Out == nil {
+		return
+	}
+	_, _ = io.WriteString(s.env.Out, "\x1b[?1049h\x1b[2J\x1b[H")
+	s.inAltScr = true
+}
+
+func (s *session) leaveAltScreenLocked() {
+	if !s.inAltScr || s.env.Out == nil {
+		return
+	}
+	_, _ = io.WriteString(s.env.Out, "\x1b[?25h\x1b[?1049l")
+	s.inAltScr = false
 }
 
 func (s *session) InputReady() {}
@@ -119,11 +179,134 @@ func (s *session) Columns() (main, dock int) {
 	return 0, 0
 }
 
-func (s *session) HandleInput(data string) bool {
-	// Never intercept terminal color queries, DA1 replies, or keyboard input:
-	// PiG's own editor/selector/overlay input loop handles all keys natively
-	// and updates the retained tree, which Apply() then draws in Hermes style.
+func isTerminalQueryResponse(data string) bool {
+	if data == "" {
+		return false
+	}
+	if strings.HasPrefix(data, "\x1b]10;") || strings.HasPrefix(data, "\x1b]11;") || strings.HasPrefix(data, "\x1b]4;") {
+		return true
+	}
+	if strings.HasPrefix(data, "\x1b[?") && strings.HasSuffix(data, "c") {
+		return true
+	}
+	if strings.HasPrefix(data, "\x1b[?997;") && strings.HasSuffix(data, "n") {
+		return true
+	}
 	return false
+}
+
+func (s *session) HandleInput(data string) bool {
+	if isTerminalQueryResponse(data) {
+		return false
+	}
+	s.mu.Lock()
+	if s.closed || s.suspended {
+		s.mu.Unlock()
+		return false
+	}
+
+	// Never hijack active PiG Selector, Settings, or Overlay modals.
+	if _, ok := s.findSelectorLocked(); ok {
+		s.mu.Unlock()
+		return false
+	}
+	if _, ok := s.findSettingsLocked(); ok {
+		s.mu.Unlock()
+		return false
+	}
+	if len(s.overlays) > 0 {
+		s.mu.Unlock()
+		return false
+	}
+
+	// Handle active inline FormCard navigation/submission when present.
+	if card, ok := s.findActiveFormCardLocked(); ok {
+		if handled, submit := s.handleFormInputLocked(card, data); handled {
+			_ = s.paintLocked()
+			s.mu.Unlock()
+			if submit != nil && s.env.SubmitForm != nil {
+				s.env.SubmitForm(*submit)
+			}
+			return true
+		}
+	}
+
+	// Transcript scrolling: PgUp/PgDn, Shift+Up/Shift+Down, End (when scrolled & editor empty),
+	// and SGR/X10 mouse wheel events.
+	if delta, jumpBottom, ok := s.parseScrollInputLocked(data); ok {
+		if jumpBottom {
+			s.scrollOffset = 0
+		} else {
+			s.scrollOffset += delta
+			if s.scrollOffset < 0 {
+				s.scrollOffset = 0
+			}
+			if s.scrollOffset > s.maxScroll {
+				s.scrollOffset = s.maxScroll
+			}
+		}
+		_ = s.paintLocked()
+		s.mu.Unlock()
+		return true
+	}
+
+	s.mu.Unlock()
+	return false
+}
+
+// parseScrollInputLocked recognizes transcript scroll keys and mouse wheel events.
+// Positive delta scrolls UP (into history); negative delta scrolls DOWN (toward latest).
+func (s *session) parseScrollInputLocked(data string) (delta int, jumpBottom bool, ok bool) {
+	halfPage := s.rows / 2
+	if halfPage < 1 {
+		halfPage = 1
+	}
+	editorEmpty := true
+	if ed, hasEd := s.findEditorLocked(); hasEd && ed.Text != "" {
+		editorEmpty = false
+	}
+
+	switch data {
+	case "\x1b[5~", "\x1b[1;2A": // PgUp, Shift+Up
+		if s.maxScroll > 0 || s.scrollOffset > 0 {
+			return halfPage, false, true
+		}
+		return 0, false, false
+	case "\x1b[6~", "\x1b[1;2B": // PgDn, Shift+Down
+		if s.maxScroll > 0 || s.scrollOffset > 0 {
+			return -halfPage, false, true
+		}
+		return 0, false, false
+	case "\x1b[F", "\x1b[4~", "\x1bOF": // End when scrolled up and editor empty
+		if editorEmpty && s.scrollOffset > 0 {
+			return 0, true, true
+		}
+		return 0, false, false
+	}
+
+	// SGR mouse wheel: \x1b[<64;x;yM (wheel up) / \x1b[<65;x;yM (wheel down).
+	if strings.HasPrefix(data, "\x1b[<") && (strings.HasSuffix(data, "M") || strings.HasSuffix(data, "m")) {
+		body := data[3 : len(data)-1]
+		if semi := strings.IndexByte(body, ';'); semi > 0 {
+			switch body[:semi] {
+			case "64":
+				return 3, false, true
+			case "65":
+				return -3, false, true
+			}
+		}
+	}
+
+	// Legacy X10 mouse wheel: \x1b[M<cb><cx><cy> where cb=96 (wheel up) or 97 (wheel down).
+	if len(data) == 6 && strings.HasPrefix(data, "\x1b[M") {
+		switch data[3] {
+		case 96:
+			return 3, false, true
+		case 97:
+			return -3, false, true
+		}
+	}
+	return 0, false, false
 }
 
 func (s *session) Suspend() {
@@ -131,28 +314,20 @@ func (s *session) Suspend() {
 	defer s.mu.Unlock()
 	s.stopSpinnerLocked()
 	s.suspended = true
-	// Park cursor cleanly below the drawn region and show cursor before
-	// lending the terminal to another program.
-	if len(s.prevLines) > 0 {
-		moveDown := len(s.prevLines) - 1 - s.prevCursorR
-		var b strings.Builder
-		if moveDown > 0 {
-			fmt.Fprintf(&b, "\x1b[%dB", moveDown)
-		}
-		b.WriteString("\r\n\x1b[?25h")
-		_, _ = io.WriteString(s.env.Out, b.String())
-		s.prevLines = nil
-		s.prevCursorR = 0
-	}
+	s.leaveAltScreenLocked()
+	s.prevLines = nil
 }
 
 func (s *session) Resume() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	s.suspended = false
 	s.prevLines = nil
-	s.prevCursorR = 0
-	s.paintLocked()
+	s.enterAltScreenLocked()
+	_ = s.paintLocked()
 }
 
 func (s *session) Close() error {
@@ -167,17 +342,8 @@ func (s *session) Close() error {
 		s.stopResize = nil
 	}
 	s.stopSpinnerLocked()
-	if len(s.prevLines) > 0 {
-		moveDown := len(s.prevLines) - 1 - s.prevCursorR
-		var b strings.Builder
-		if moveDown > 0 {
-			fmt.Fprintf(&b, "\x1b[%dB", moveDown)
-		}
-		b.WriteString("\r\n\x1b[?25h")
-		_, _ = io.WriteString(s.env.Out, b.String())
-		s.prevLines = nil
-		s.prevCursorR = 0
-	}
+	s.leaveAltScreenLocked()
+	s.prevLines = nil
 	return nil
 }
 
@@ -235,6 +401,11 @@ func (s *session) applyOpLocked(op fe.Op) {
 		list = append(list, treeNode{})
 		copy(list[idx+1:], list[idx:])
 		list[idx] = entry
+		if op.Region == fe.RegionMain {
+			if md, ok := op.Node.(fe.MarkdownText); ok && md.Role == fe.RoleUser {
+				s.scrollOffset = 0
+			}
+		}
 	case fe.Update:
 		if op.Index >= 0 && op.Index < len(list) && list[op.Index].id == op.ID {
 			list[op.Index].node = op.Node
@@ -268,6 +439,131 @@ func (s *session) findWorkingLocked() (fe.Working, bool) {
 		}
 	}
 	return fe.Working{}, false
+}
+
+func (s *session) findEditorLocked() (fe.Editor, bool) {
+	for _, n := range s.dockNodes {
+		if ed, ok := n.node.(fe.Editor); ok {
+			return ed, true
+		}
+	}
+	return fe.Editor{}, false
+}
+
+func (s *session) findSelectorLocked() (fe.Selector, bool) {
+	for _, n := range s.dockNodes {
+		if sel, ok := n.node.(fe.Selector); ok {
+			return sel, true
+		}
+	}
+	return fe.Selector{}, false
+}
+
+func (s *session) findSettingsLocked() (fe.Settings, bool) {
+	for _, n := range s.dockNodes {
+		if st, ok := n.node.(fe.Settings); ok {
+			return st, true
+		}
+	}
+	return fe.Settings{}, false
+}
+
+func (s *session) findActiveFormCardLocked() (fe.FormCard, bool) {
+	for i := len(s.mainNodes) - 1; i >= 0; i-- {
+		if fc, ok := s.mainNodes[i].node.(fe.FormCard); ok {
+			return fc, true
+		}
+	}
+	return fe.FormCard{}, false
+}
+
+func flattenFormFields(card fe.FormCard) []fe.FormField {
+	var fields []fe.FormField
+	for _, sec := range card.Sections {
+		fields = append(fields, sec.Fields...)
+	}
+	return fields
+}
+
+func (s *session) ensureFormStateLocked(card fe.FormCard) {
+	if s.form.formID == card.FormID {
+		return
+	}
+	s.form = formState{
+		formID:     card.FormID,
+		multiCheck: make(map[string]map[string]bool),
+		singlePick: make(map[string]string),
+	}
+	for _, f := range flattenFormFields(card) {
+		if strings.EqualFold(f.Kind, "checkbox") {
+			s.form.multiCheck[f.ID] = make(map[string]bool)
+		} else if len(f.Options) > 0 {
+			if def, ok := f.Default.(string); ok && def != "" {
+				s.form.singlePick[f.ID] = def
+			} else {
+				s.form.singlePick[f.ID] = f.Options[0].Value
+			}
+		}
+	}
+}
+
+func (s *session) handleFormInputLocked(card fe.FormCard, data string) (bool, *fe.FormSubmit) {
+	s.ensureFormStateLocked(card)
+	fields := flattenFormFields(card)
+	if len(fields) == 0 {
+		return false, nil
+	}
+	if s.form.fieldIdx >= len(fields) {
+		s.form.fieldIdx = 0
+	}
+	f := fields[s.form.fieldIdx]
+	switch data {
+	case "\x1b": // Esc cancels form
+		return true, &fe.FormSubmit{FormID: card.FormID, Submitted: false}
+	case "\x1b[A", "k": // Up
+		if s.form.optIdx > 0 {
+			s.form.optIdx--
+		}
+		return true, nil
+	case "\x1b[B", "j": // Down
+		if s.form.optIdx+1 < len(f.Options) {
+			s.form.optIdx++
+		}
+		return true, nil
+	case " ": // Toggle checkbox or select radio
+		if s.form.optIdx >= 0 && s.form.optIdx < len(f.Options) {
+			val := f.Options[s.form.optIdx].Value
+			if strings.EqualFold(f.Kind, "checkbox") {
+				if s.form.multiCheck[f.ID] == nil {
+					s.form.multiCheck[f.ID] = make(map[string]bool)
+				}
+				s.form.multiCheck[f.ID][val] = !s.form.multiCheck[f.ID][val]
+			} else {
+				s.form.singlePick[f.ID] = val
+			}
+		}
+		return true, nil
+	case "\r", "\n": // Submit
+		if s.form.optIdx >= 0 && s.form.optIdx < len(f.Options) && !strings.EqualFold(f.Kind, "checkbox") {
+			s.form.singlePick[f.ID] = f.Options[s.form.optIdx].Value
+		}
+		vals := make(map[string]any, len(fields))
+		for _, fld := range fields {
+			if strings.EqualFold(fld.Kind, "checkbox") {
+				var picked []string
+				for _, opt := range fld.Options {
+					if s.form.multiCheck[fld.ID][opt.Value] {
+						picked = append(picked, opt.Value)
+					}
+				}
+				vals[fld.ID] = picked
+			} else {
+				vals[fld.ID] = s.form.singlePick[fld.ID]
+			}
+		}
+		return true, &fe.FormSubmit{FormID: card.FormID, Submitted: true, Values: vals}
+	}
+	return false, nil
 }
 
 func (s *session) startSpinnerLocked(interval time.Duration) {

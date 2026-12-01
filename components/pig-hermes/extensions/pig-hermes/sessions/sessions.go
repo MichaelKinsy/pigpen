@@ -253,7 +253,6 @@ func resolveSearchDirs(p paths.ProfilePaths, profileOverride, activeSessionFile 
 	return dirs
 }
 
-
 func safeSessionID(ctx sdk.Context) (sid string) {
 	defer func() { _ = recover() }()
 	if id, err := ctx.GetSessionID(); err == nil {

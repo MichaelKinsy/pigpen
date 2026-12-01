@@ -6,9 +6,9 @@ import "sync"
 
 // SpawnRequest describes a delegated child task.
 type SpawnRequest struct {
-	TaskID        string   `json:"task_id,omitempty"`
-	Goal          string   `json:"goal"`
-	Context       string   `json:"context,omitempty"`
+	TaskID         string   `json:"task_id,omitempty"`
+	Goal           string   `json:"goal"`
+	Context        string   `json:"context,omitempty"`
 	Category       string   `json:"category,omitempty"`
 	Identity       string   `json:"identity,omitempty"`
 	IdentityPrompt string   `json:"identity_prompt,omitempty"`

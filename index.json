@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-11-30",
   "entries": [
     {
       "id": "a2a",
@@ -344,8 +344,8 @@
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
-        "An unofficial Go homage to rlaope/oh-my-hermes (v5.0.1) layered cleanly onto pig-hermes via extends: local:../pig-hermes/piglet.yaml. Not affiliated with oh-my-hermes contributors or Nous Research.",
-        "Inherits all 18 Hermes tools, 13 Hermes slash commands, and pig-mcp-adapter from pig-hermes, and adds OMH orchestration tools (omh_delegate_route, omh_dag, omh_team, omh_loop, omh_todo, omh_completion, omh_run_summary, omh_remember, omh_roles), category model routing, OMH memory provider, and /dag /bots /omh-model /omh-hud slash commands."
+        "An unofficial Go homage to rlaope/oh-my-hermes (v5.0.1) layered cleanly onto pig-hermes via extends: local:../pig-hermes/piglet.yaml on PiG v0.9.0. Not affiliated with oh-my-hermes contributors or Nous Research.",
+        "Inherits all 25 Hermes tools, 22 Hermes slash commands, fullscreen D91 TUI, live Python plugin bridge, and pig-mcp-adapter from pig-hermes, and adds 21 omh_* + 4 opt-in lsp_* tools, 10 workflow skills, category model routing, OMH memory provider, 8 OMH CLI subcommands, and /dag /bots /omh-model /omh-hud /omh-theme /omh-status /ulw slash commands."
       ]
     },
     {
@@ -476,12 +476,12 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-hermes"
       },
-      "manifestSha256": "3c21a0a20669b9635928df55b21d7d6f9b22a3ec422864e4689b97bfc2f9684b",
+      "manifestSha256": "9aa12f4ea42818bc805995b30ed16b39dfb9f930b21546f0edd606a009d0f52a",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
-        "An unofficial Go homage to Nous Research's Hermes Agent on PiG. Not affiliated with or endorsed by Nous Research. Pinned against NousResearch/hermes-agent commit 45e9584556a97f50a3cb6394a6e7f6afa97bb66a; parity is a goal, not a promise. PARITY.md lists every ported, host-native, and out-of-scope surface.",
-        "Fuses into a single Go binary with zero PiG built-in tools: the model sees Hermes's read_file, write_file, patch, search_files, terminal, process_manage, memory, skills_list, skill_view, skill_manage, session_search, delegate_task, todo_list, clarify, cronjob_manage, web_search, web_extract, and execute_code.",
+        "An unofficial Go homage to Nous Research's Hermes Agent on PiG v0.9.0. Not affiliated with or endorsed by Nous Research. Pinned against NousResearch/hermes-agent commit 45e9584556a97f50a3cb6394a6e7f6afa97bb66a; parity is a goal, not a promise. PARITY.md lists every ported, host-native, and out-of-scope surface.",
+        "Fuses into a single Go binary with zero PiG built-in tools: the model sees all 25 Hermes tools (read_file, write_file, patch, search_files, terminal, process_manage, memory, skills_list, skill_view, skill_manage, session_search, delegate_task, todo_list, clarify, cronjob_manage, web_search, web_extract, execute_code, tool_search, tool_describe, tool_call, browser_exec, vision_analyze, image_generate, text_to_speech), 22 slash commands, 13 CLI subcommands, live Python plugin bridge, and a fullscreen D91 ANSI frontend.",
         "Exposes shared library pig-hermes-core, versioned EventBus channels, named SystemPromptSections, and a composable clihook dispatcher so derived Piglets such as oh-my-hermes-pig layer cleanly via extends:."
       ]
     },

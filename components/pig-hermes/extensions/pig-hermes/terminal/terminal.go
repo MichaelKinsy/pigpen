@@ -20,6 +20,7 @@ import (
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/paths"
 )
+
 const (
 	defaultTimeoutSec  = 180
 	maxForegroundSec   = 600

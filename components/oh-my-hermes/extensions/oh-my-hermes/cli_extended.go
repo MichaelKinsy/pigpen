@@ -160,12 +160,12 @@ type OMHManifest struct {
 
 // RecommendationItem is one ranked skill or category recommendation.
 type RecommendationItem struct {
-	Kind     string  `json:"kind"` // "skill" or "category"
-	ID       string  `json:"id"`
-	Name     string  `json:"name"`
-	Category string  `json:"category,omitempty"`
-	Score    float64 `json:"score"`
-	Summary  string  `json:"summary"`
+	Kind     string   `json:"kind"` // "skill" or "category"
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Category string   `json:"category,omitempty"`
+	Score    float64  `json:"score"`
+	Summary  string   `json:"summary"`
 	Matched  []string `json:"matched,omitempty"`
 }
 
@@ -246,7 +246,7 @@ func omhOnboardFlagPreprocessor(env clihook.Env, args []string) ([]string, bool,
 				fmt.Fprintf(cliErr(env), "error: unknown --onboard target %q (valid: model-setup)\n", val)
 				return nil, true, 2
 			}
-			_ = os.Setenv(EnvOMHTUIOnboard, val)
+			SetOMHOnboardOverride(val)
 			continue
 		}
 		out = append(out, arg)
@@ -255,10 +255,10 @@ func omhOnboardFlagPreprocessor(env clihook.Env, args []string) ([]string, bool,
 }
 
 // registerOnboardSessionHook attaches an OnSessionStart hook that renders the
-// guided model-setup onboarding card when OMH_TUI_ONBOARD=model-setup is set.
+// guided model-setup onboarding card when --onboard model-setup or OMH_TUI_ONBOARD=model-setup is active.
 func registerOnboardSessionHook(ext *sdk.Extension, pathsFn func() OMHPaths, router *RouteRouter) {
 	ext.OnSessionStart(func(ctx sdk.Context, data map[string]any) (any, error) {
-		if strings.TrimSpace(os.Getenv(EnvOMHTUIOnboard)) != "model-setup" {
+		if ResolveOMHOnboard() != "model-setup" {
 			return nil, nil
 		}
 		card := renderModelSetupOnboardCard(pathsFn(), router)
@@ -794,23 +794,23 @@ func buildProbePayload(p OMHPaths, includeParity, includeRoadmap bool, dags *DAG
 			"config_exists": fileExists(hp.ConfigFile),
 			"skills_dir":    hp.SkillsDir,
 		},
-		"installed_skills": installedSkills,
-		"bundled_skills":   len(bundledOMHSkills),
-		"active_tools":     activeTools,
+		"installed_skills":  installedSkills,
+		"bundled_skills":    len(bundledOMHSkills),
+		"active_tools":      activeTools,
 		"active_tool_count": len(activeTools),
 		"lsp_tools_enabled": LSPToolsEnabled(),
 	}
 
 	if includeParity {
 		payload["parity"] = map[string]any{
-			"omh_tools_core":      21,
-			"lsp_tools_optional":  4,
-			"bundled_skills":      len(bundledOMHSkills),
-			"builtin_roles":       len(BuiltinRoles()),
-			"routing_categories":  len(defaultCategories),
-			"cli_subcommands":     []string{"hud", "model-chains", "dag", "omh-doctor", "omh-setup", "quickstart", "recommend", "probe"},
-			"evidence_boundary":   "enforced",
-			"source_trust_gate":   "fail_closed",
+			"omh_tools_core":     21,
+			"lsp_tools_optional": 4,
+			"bundled_skills":     len(bundledOMHSkills),
+			"builtin_roles":      len(BuiltinRoles()),
+			"routing_categories": len(defaultCategories),
+			"cli_subcommands":    []string{"hud", "model-chains", "dag", "omh-doctor", "omh-setup", "quickstart", "recommend", "probe"},
+			"evidence_boundary":  "enforced",
+			"source_trust_gate":  "fail_closed",
 		}
 	}
 	if includeRoadmap {

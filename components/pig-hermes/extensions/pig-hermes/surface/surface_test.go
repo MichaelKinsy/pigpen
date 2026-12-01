@@ -477,22 +477,23 @@ func TestCLIDispatchSubcommandsAndProfileFlag(t *testing.T) {
 		t.Fatalf("profile use failed: res=%+v out=%q err=%q", res, out, errOut)
 	}
 
-	// Test -p / --profile preprocessor sets HERMES_PROFILE and strips the flag.
+	// Test -p / --profile preprocessor records in-process profile override without mutating os.Environ.
+	t.Cleanup(func() { paths.SetProfileOverride("") })
 	res, out, errOut = runCLI("-p", "coder", "profile", "current")
 	if !res.Handled || res.Exit != 0 || !strings.Contains(out, "coder") {
 		t.Fatalf("-p coder profile current failed: res=%+v out=%q err=%q", res, out, errOut)
 	}
-	if got := os.Getenv("HERMES_PROFILE"); got != "coder" {
-		t.Errorf("HERMES_PROFILE = %q, want coder", got)
+	if got := paths.ProfileOverride(); got != "coder" {
+		t.Errorf("paths.ProfileOverride() = %q, want coder", got)
 	}
 	// Non-existent profile name with -p passes through untouched so PiG's print mode `-p "hello"` works.
-	t.Setenv("HERMES_PROFILE", "")
+	paths.SetProfileOverride("")
 	res, _, _ = runCLI("-p", "hello")
 	if res.Handled || len(res.Args) != 2 || res.Args[0] != "-p" || res.Args[1] != "hello" {
 		t.Fatalf("expected -p hello to pass through to PiG print mode, got res=%+v", res)
 	}
-	if got := os.Getenv("HERMES_PROFILE"); got != "" {
-		t.Errorf("HERMES_PROFILE should remain empty for non-profile -p hello, got %q", got)
+	if got := paths.ProfileOverride(); got != "" {
+		t.Errorf("paths.ProfileOverride() should remain empty for non-profile -p hello, got %q", got)
 	}
 	// -p default is always recognized as the default profile.
 	res, out, errOut = runCLI("-p", "default", "profile", "current")
@@ -506,7 +507,8 @@ func TestCLIDispatchSubcommandsAndProfileFlag(t *testing.T) {
 		t.Fatalf("expected invalid profile error, got res=%+v err=%q", res, errOut)
 	}
 
-	// Reset HERMES_PROFILE to default and delete coder.
+	// Reset profile override and delete coder.
+	paths.SetProfileOverride("")
 	t.Setenv("HERMES_PROFILE", "")
 	res, out, errOut = runCLI("profile", "delete", "coder")
 	if !res.Handled || res.Exit != 0 {
@@ -1235,7 +1237,7 @@ func TestWave3SessionAndContextSlashCommands(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HERMES_HOME", root)
 	t.Setenv("HERMES_PROFILE", "")
-
+	t.Setenv("PIG_CODING_AGENT_SESSION_DIR", filepath.Join(root, "pig-sessions"))
 	p := paths.ResolveProfilePaths("")
 	cfg := config.Default()
 	memStore := memory.NewStore(p.MemoriesDir, cfg.MemoryLimit, cfg.UserLimit)

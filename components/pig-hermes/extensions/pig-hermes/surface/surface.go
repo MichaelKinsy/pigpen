@@ -5,13 +5,6 @@ package surface
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sort"
-	"strconv"
-	"strings"
-	"sync"
-	"time"
 	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/memory"
@@ -19,26 +12,33 @@ import (
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/todo"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/usage"
 	"github.com/MichaelKinsy/pigpen/pig-hermes/agents"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
 )
 
 const statusMessageType = "hermes-surface"
 
 type state struct {
-	mu             sync.RWMutex
-	paths          paths.ProfilePaths
-	cfg            *config.Config
-	memStore       *memory.Store
-	skin           string
-	toolset        string
-	maxTurns       int
-	turns          int
-	indicatorStyle string
-	indicatorStep  int
-	cwd            string
-	contextPct     int
-	hasContextPct  bool
-	busy           bool
-	busyStarted    time.Time
+	mu                   sync.RWMutex
+	paths                paths.ProfilePaths
+	cfg                  *config.Config
+	memStore             *memory.Store
+	skin                 string
+	toolset              string
+	maxTurns             int
+	turns                int
+	indicatorStyle       string
+	indicatorStep        int
+	cwd                  string
+	contextPct           int
+	hasContextPct        bool
+	busy                 bool
+	busyStarted          time.Time
 	spinnerStop          chan struct{}
 	spinnerDone          chan struct{}
 	runtimeConfigApplied bool
@@ -267,7 +267,6 @@ func (s *state) applySessionFlags(ctx sdk.Context) {
 	}
 }
 
-
 func truncateLine(s string, width int) string {
 	if width <= 0 {
 		return s
@@ -412,7 +411,7 @@ func registerSlashCommands(ext *sdk.Extension, st *state) {
 	})
 
 	ext.RegisterCommand("compress", sdk.CommandOptions{
-		Description: "Show context usage and PiG /compact alias guidance",
+		Description: "Compact conversation context now (/compress [instructions])",
 		Handler:     st.cmdCompress,
 	})
 
@@ -460,6 +459,16 @@ func registerSlashCommands(ext *sdk.Extension, st *state) {
 	ext.RegisterCommand("undo", sdk.CommandOptions{
 		Description: "Rewind the last user turn (or N turns) in the session tree",
 		Handler:     st.cmdUndo,
+	})
+
+	ext.RegisterCommand("clear", sdk.CommandOptions{
+		Description: "Start a fresh session (Hermes alias for /new)",
+		Handler:     st.cmdClear,
+	})
+
+	ext.RegisterCommand("title", sdk.CommandOptions{
+		Description: "Show or set the current session title (/title [name])",
+		Handler:     st.cmdTitle,
 	})
 }
 
@@ -993,11 +1002,6 @@ func (s *state) cmdYolo(ctx sdk.Context, args string) error {
 		enabled = !enabled
 		s.cfg.SetYolo(enabled)
 	}
-	if enabled {
-		_ = os.Setenv("HERMES_YOLO_MODE", "1")
-	} else {
-		_ = os.Unsetenv("HERMES_YOLO_MODE")
-	}
 	s.updateStatusBar(ctx)
 	s.installFooterRenderer(ctx)
 	if enabled {
@@ -1010,6 +1014,39 @@ func (s *state) cmdYolo(ctx sdk.Context, args string) error {
 
 func (s *state) cmdCompress(ctx sdk.Context, args string) error {
 	return RunCompressCommand(ctx, s, args)
+}
+
+func (s *state) cmdClear(ctx sdk.Context, _ string) error {
+	res, err := ctx.NewSession(nil)
+	if err != nil {
+		s.show(ctx, fmt.Sprintf("Failed to start new session: %v", err))
+		return nil
+	}
+	if res.Cancelled {
+		s.show(ctx, "New session cancelled.")
+		return nil
+	}
+	s.show(ctx, "Started a fresh session.")
+	return nil
+}
+
+func (s *state) cmdTitle(ctx sdk.Context, args string) error {
+	name := strings.TrimSpace(args)
+	if name == "" {
+		cur := strings.TrimSpace(ctx.SessionName())
+		if cur == "" {
+			s.show(ctx, "Current session has no title. Use `/title <name>` to set one.")
+		} else {
+			s.show(ctx, fmt.Sprintf("Session title: %s", cur))
+		}
+		return nil
+	}
+	if err := ctx.SetSessionName(name); err != nil {
+		s.show(ctx, fmt.Sprintf("Failed to set session title: %v", err))
+		return nil
+	}
+	s.show(ctx, fmt.Sprintf("Session title set to %q.", name))
+	return nil
 }
 
 func (s *state) cmdTodos(ctx sdk.Context, _ string) error {

@@ -93,6 +93,7 @@ func NewStore(memoriesDir string, memoryLimit, userLimit int) *Store {
 		userLimit:   userLimit,
 	}
 }
+
 var (
 	globalProvMu sync.RWMutex
 	globalProvs  []Provider

@@ -143,12 +143,12 @@ var defaultCategories = []CategorySpec{
 // RouteRouter resolves delegation routes using custom identities, persistent
 // category chain overrides ($OMH_HOME/routing/model-chains.json), and built-in defaults.
 type RouteRouter struct {
-	mu           sync.RWMutex
-	paths        func() OMHPaths
-	identities   *IdentityStore
-	activeRoute  *delegation.RouteDecision
-	activeCat    string
-	fallbackIdx  map[string]int
+	mu          sync.RWMutex
+	paths       func() OMHPaths
+	identities  *IdentityStore
+	activeRoute *delegation.RouteDecision
+	activeCat   string
+	fallbackIdx map[string]int
 }
 
 // NewRouteRouter creates a RouteRouter backed by OMHPaths and IdentityStore.

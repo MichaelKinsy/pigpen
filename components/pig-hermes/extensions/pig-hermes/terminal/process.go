@@ -87,21 +87,21 @@ func (r *ringBuffer) Snapshot() string {
 }
 
 type managedProcess struct {
-	id         string
-	command    string
-	workdir    string
-	cmd        *exec.Cmd
-	stdin      io.WriteCloser
-	output     *ringBuffer
-	startedAt  time.Time
-	done       chan struct{}
+	id        string
+	command   string
+	workdir   string
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	output    *ringBuffer
+	startedAt time.Time
+	done      chan struct{}
 
-	mu         sync.Mutex
-	finished   bool
-	finishedAt time.Time
-	exitCode   int
-	exitErr    string
-	pollCursor int64
+	mu          sync.Mutex
+	finished    bool
+	finishedAt  time.Time
+	exitCode    int
+	exitErr     string
+	pollCursor  int64
 	stdinClosed bool
 }
 

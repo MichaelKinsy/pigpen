@@ -407,9 +407,9 @@ func (m *Manager) loadAndRegister(ext *sdk.Extension) {
 	m.mu.Unlock()
 
 	var (
-		pythonBin     string
-		pyErr         error
-		pythonProbed  bool
+		pythonBin    string
+		pyErr        error
+		pythonProbed bool
 	)
 
 	for i := range discovered {

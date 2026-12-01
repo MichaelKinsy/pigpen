@@ -623,8 +623,8 @@ type footerOptions struct {
 //   - < 52:   compact `{symbol} {profile} │ [█████░░░░░] {pct}%`
 //   - 52-75:  `{symbol} {profile} │ {skin} │ [█████░░░░░] {pct}% │ Σ{tokens}[ │ YOLO]`
 //   - >= 76:  includes model, optional cwd (git-branch) when width >= 88, sorted extension statuses,
-//             and context-sensitive right-aligned hints (`enter steer · ctrl+c stop` when busy,
-//             `/ cmds · @ files · ! shell` when idle).
+//     and context-sensitive right-aligned hints (`enter steer · ctrl+c stop` when busy,
+//     `/ cmds · @ files · ! shell` when idle).
 func renderHermesFooter(st *state, width int, extStatuses map[string]string) []string {
 	return renderHermesFooterWithOpts(st, width, extStatuses, footerOptions{})
 }

@@ -22,11 +22,32 @@ const (
 )
 
 var (
-	omhHomeMu       sync.RWMutex
-	omhHomeOverride string
+	omhHomeMu          sync.RWMutex
+	omhHomeOverride    string
+	omhOnboardMu       sync.RWMutex
+	omhOnboardOverride string
 
 	safeSegmentRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
+
+// SetOMHOnboardOverride sets an explicit in-process onboarding target (e.g. from --onboard)
+// without mutating process-global environment variables. Pass "" to clear.
+func SetOMHOnboardOverride(flow string) {
+	omhOnboardMu.Lock()
+	defer omhOnboardMu.Unlock()
+	omhOnboardOverride = strings.TrimSpace(flow)
+}
+
+// ResolveOMHOnboard returns the active onboarding flow: explicit override > $OMH_TUI_ONBOARD.
+func ResolveOMHOnboard() string {
+	omhOnboardMu.RLock()
+	ov := omhOnboardOverride
+	omhOnboardMu.RUnlock()
+	if ov != "" {
+		return ov
+	}
+	return strings.TrimSpace(os.Getenv(EnvOMHTUIOnboard))
+}
 
 // SetOMHHomeOverride sets an explicit in-process OMH home directory (e.g. from --omh-home).
 func SetOMHHomeOverride(dir string) {

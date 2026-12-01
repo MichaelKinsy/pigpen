@@ -124,18 +124,15 @@ func (s *surfaceState) setTheme(name string) (OMHTheme, error) {
 }
 
 func themeAccentANSI(theme string) string {
-	switch strings.ToLower(strings.TrimSpace(theme)) {
-	case "amber":
-		return "\x1b[38;5;214m"
-	case "crimson":
-		return "\x1b[38;5;203m"
-	case "mono":
-		return "\x1b[38;5;250m"
-	case "kanagawa":
-		return "\x1b[38;5;110m"
-	default: // sky
-		return "\x1b[38;5;75m"
+	spec := lookupThemeSpec(theme)
+	hex := strings.TrimPrefix(strings.TrimSpace(spec.Accent), "#")
+	if len(hex) == 6 {
+		var r, g, b uint8
+		if _, err := fmt.Sscanf(hex, "%02x%02x%02x", &r, &g, &b); err == nil {
+			return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", r, g, b)
+		}
 	}
+	return "\x1b[38;2;0;206;209m"
 }
 
 func (s *surfaceState) statusText() string {
@@ -664,7 +661,6 @@ func omhHomeFlagPreprocessor(env clihook.Env, args []string) ([]string, bool, in
 				return nil, true, 2
 			}
 			SetOMHHomeOverride(val)
-			_ = os.Setenv(EnvOMHHome, val)
 			continue
 		}
 		if arg == "--omh-home" {
@@ -674,7 +670,6 @@ func omhHomeFlagPreprocessor(env clihook.Env, args []string) ([]string, bool, in
 			}
 			val := strings.TrimSpace(args[i+1])
 			SetOMHHomeOverride(val)
-			_ = os.Setenv(EnvOMHHome, val)
 			i++
 			continue
 		}

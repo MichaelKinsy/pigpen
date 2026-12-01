@@ -9,6 +9,7 @@ import (
 
 	pighermes "github.com/MichaelKinsy/pigpen/pig-hermes"
 )
+
 func toolText(t *testing.T, raw json.RawMessage) (string, bool) {
 	t.Helper()
 	var parsed struct {

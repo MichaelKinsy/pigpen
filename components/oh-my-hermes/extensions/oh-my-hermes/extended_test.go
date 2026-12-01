@@ -131,6 +131,7 @@ func TestExtendedCLISetupQuickstartRecommendProbe(t *testing.T) {
 func TestOnboardFlagPreprocessorAndSessionStartCard(t *testing.T) {
 	setupTempOMH(t)
 	t.Setenv(ohmyhermes.EnvOMHTUIOnboard, "")
+	t.Cleanup(func() { ohmyhermes.SetOMHOnboardOverride("") })
 	_ = ohmyhermes.Extension()
 
 	// Unknown onboard name rejected with exit 2.
@@ -139,13 +140,16 @@ func TestOnboardFlagPreprocessorAndSessionStartCard(t *testing.T) {
 		t.Fatalf("expected exit 2 for unknown --onboard target, got handled=%v exit=%d stderr=%s", res.Handled, res.Exit, stderr)
 	}
 
-	// Valid --onboard model-setup sets OMH_TUI_ONBOARD and strips flag.
+	// Valid --onboard model-setup sets in-process onboard override and strips flag without mutating os.Environ.
 	res, _, stderr = runCLI("--onboard", "model-setup", "other-arg")
 	if res.Handled || stderr != "" {
 		t.Fatalf("expected --onboard model-setup to pass remaining args through, got handled=%v stderr=%s", res.Handled, stderr)
 	}
-	if got := os.Getenv(ohmyhermes.EnvOMHTUIOnboard); got != "model-setup" {
-		t.Fatalf("expected %s=model-setup, got %q", ohmyhermes.EnvOMHTUIOnboard, got)
+	if got := ohmyhermes.ResolveOMHOnboard(); got != "model-setup" {
+		t.Fatalf("expected ResolveOMHOnboard()=model-setup, got %q", got)
+	}
+	if got := os.Getenv(ohmyhermes.EnvOMHTUIOnboard); got != "" {
+		t.Fatalf("expected %s env var to remain unmutated, got %q", ohmyhermes.EnvOMHTUIOnboard, got)
 	}
 	if len(res.Args) != 1 || res.Args[0] != "other-arg" {
 		t.Fatalf("expected remaining args [other-arg], got %v", res.Args)

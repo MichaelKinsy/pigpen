@@ -1,9 +1,9 @@
 {
   "featured": false,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-11-30",
   "languages": ["go"],
   "notes": [
-    "An unofficial Go homage to rlaope/oh-my-hermes (v5.0.1) layered cleanly onto pig-hermes via extends: local:../pig-hermes/piglet.yaml. Not affiliated with oh-my-hermes contributors or Nous Research.",
-    "Inherits all 18 Hermes tools, 13 Hermes slash commands, and pig-mcp-adapter from pig-hermes, and adds OMH orchestration tools (omh_delegate_route, omh_dag, omh_team, omh_loop, omh_todo, omh_completion, omh_run_summary, omh_remember, omh_roles), category model routing, OMH memory provider, and /dag /bots /omh-model /omh-hud slash commands."
+    "An unofficial Go homage to rlaope/oh-my-hermes (v5.0.1) layered cleanly onto pig-hermes via extends: local:../pig-hermes/piglet.yaml on PiG v0.9.0. Not affiliated with oh-my-hermes contributors or Nous Research.",
+    "Inherits all 25 Hermes tools, 22 Hermes slash commands, fullscreen D91 TUI, live Python plugin bridge, and pig-mcp-adapter from pig-hermes, and adds 21 omh_* + 4 opt-in lsp_* tools, 10 workflow skills, category model routing, OMH memory provider, 8 OMH CLI subcommands, and /dag /bots /omh-model /omh-hud /omh-theme /omh-status /ulw slash commands."
   ]
 }

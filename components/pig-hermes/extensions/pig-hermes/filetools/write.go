@@ -24,15 +24,15 @@ var sensitiveExactPaths = map[string]bool{
 }
 
 var sensitiveBaseNames = map[string]bool{
-	".env":            true,
-	"id_rsa":          true,
-	"id_ed25519":      true,
-	"id_ecdsa":        true,
-	"id_dsa":          true,
-	".netrc":          true,
-	".pgpass":         true,
-	".npmrc":          true,
-	".pypirc":         true,
+	".env":             true,
+	"id_rsa":           true,
+	"id_ed25519":       true,
+	"id_ecdsa":         true,
+	"id_dsa":           true,
+	".netrc":           true,
+	".pgpass":          true,
+	".npmrc":           true,
+	".pypirc":          true,
 	".git-credentials": true,
 }
 

@@ -25,15 +25,15 @@ func newTestChromeState(t *testing.T) (*state, paths.ProfilePaths) {
 	t.Helper()
 	home := t.TempDir()
 	p := paths.ProfilePaths{
-		RootHome:    home,
-		ProfileName: "work",
-		Home:        home,
-		ConfigFile:  filepath.Join(home, "config.yaml"),
-		EnvFile:     filepath.Join(home, ".env"),
-		MemoriesDir: filepath.Join(home, "memories"),
-		SkillsDir:   filepath.Join(home, "skills"),
+		RootHome:     home,
+		ProfileName:  "work",
+		Home:         home,
+		ConfigFile:   filepath.Join(home, "config.yaml"),
+		EnvFile:      filepath.Join(home, ".env"),
+		MemoriesDir:  filepath.Join(home, "memories"),
+		SkillsDir:    filepath.Join(home, "skills"),
 		CronJobsFile: filepath.Join(home, "cron", "jobs.json"),
-		SoulFile:    filepath.Join(home, "SOUL.md"),
+		SoulFile:     filepath.Join(home, "SOUL.md"),
 	}
 	skillDir := filepath.Join(p.SkillsDir, "deploy")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
@@ -273,11 +273,14 @@ type chromeWireFrame struct {
 }
 
 type chromeTestHost struct {
-	t        *testing.T
-	nc       net.Conn
-	writeMu  sync.Mutex
-	mu       sync.Mutex
-	calls    []struct{ method string; args map[string]any }
+	t       *testing.T
+	nc      net.Conn
+	writeMu sync.Mutex
+	mu      sync.Mutex
+	calls   []struct {
+		method string
+		args   map[string]any
+	}
 	handlers map[string][]int
 	cmds     map[string]bool
 	pending  map[string]chan json.RawMessage
@@ -334,7 +337,10 @@ func startChromeHost(t *testing.T, ext *sdk.Extension) *chromeTestHost {
 					var args map[string]any
 					_ = json.Unmarshal(f.Call.Args, &args)
 					h.mu.Lock()
-					h.calls = append(h.calls, struct{ method string; args map[string]any }{f.Call.Method, args})
+					h.calls = append(h.calls, struct {
+						method string
+						args   map[string]any
+					}{f.Call.Method, args})
 					h.mu.Unlock()
 					go func(callID string) {
 						h.writeFrame(map[string]any{
@@ -494,7 +500,10 @@ func TestChromeLifecycleAndIndicatorCommand(t *testing.T) {
 	host.fireEvent("agent_end")
 
 	host.mu.Lock()
-	calls := append([]struct{ method string; args map[string]any }(nil), host.calls...)
+	calls := append([]struct {
+		method string
+		args   map[string]any
+	}(nil), host.calls...)
 	host.mu.Unlock()
 
 	var sawHeader, sawLogin, sawEditorInstall, sawInputRuleWidget, sawWorkingIndicator, sawWorkingSet, sawWorkingClear, sawIndicatorMsg, sawBannerMsg, sawBannerWidget bool
@@ -677,21 +686,28 @@ func TestToolRenderShellSelfAndExpandedDiff(t *testing.T) {
 }
 
 type fakeEditorBase struct {
-	text          string
-	lastInput     string
-	lastWidth     int
-	lastMouseEv   sdk.EditorMouseEvent
-	mouseHandled  bool
-	lines         []string
+	text         string
+	lastInput    string
+	lastWidth    int
+	lastMouseEv  sdk.EditorMouseEvent
+	mouseHandled bool
+	lines        []string
 }
 
-func (f *fakeEditorBase) HandleInput(data string) error            { f.lastInput = data; return nil }
-func (f *fakeEditorBase) HandleMouse(ev sdk.EditorMouseEvent) error { f.lastMouseEv = ev; f.mouseHandled = true; return nil }
-func (f *fakeEditorBase) Render(width int) ([]string, error)       { f.lastWidth = width; return f.lines, nil }
-func (f *fakeEditorBase) SetText(text string) error                { f.text = text; return nil }
-func (f *fakeEditorBase) InsertTextAtCursor(text string) error     { f.text += text; return nil }
-func (f *fakeEditorBase) AddToHistory(string) error                { return nil }
-func (f *fakeEditorBase) GetText() (string, error)                 { return f.text, nil }
+func (f *fakeEditorBase) HandleInput(data string) error { f.lastInput = data; return nil }
+func (f *fakeEditorBase) HandleMouse(ev sdk.EditorMouseEvent) error {
+	f.lastMouseEv = ev
+	f.mouseHandled = true
+	return nil
+}
+func (f *fakeEditorBase) Render(width int) ([]string, error) {
+	f.lastWidth = width
+	return f.lines, nil
+}
+func (f *fakeEditorBase) SetText(text string) error            { f.text = text; return nil }
+func (f *fakeEditorBase) InsertTextAtCursor(text string) error { f.text += text; return nil }
+func (f *fakeEditorBase) AddToHistory(string) error            { return nil }
+func (f *fakeEditorBase) GetText() (string, error)             { return f.text, nil }
 
 func TestHermesEditorComponentChromeAndPromptGlyph(t *testing.T) {
 	st, _ := newTestChromeState(t)

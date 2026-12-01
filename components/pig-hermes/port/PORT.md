@@ -1,15 +1,15 @@
 # `pig-hermes` — Port Evidence & Architecture Mapping (`PORT.md`)
 
-**Port Kind:** **Kind 4** (standalone harness port of Nous Research's Hermes Agent as a fused PiG v0.8.0 Go Piglet)  
+**Port Kind:** **Kind 4** (standalone harness port of Nous Research's Hermes Agent as a fused PiG v0.9.0 Go Piglet)  
 **Oracle Kind:** Differential protocol/tool-behavior oracle via `pigeq llm` + fakehost Layer-1 tests + `pigeq mutate --unit-only`  
 **Upstream Repository:** `https://github.com/NousResearch/hermes-agent`  
 **Frozen Upstream Commit:** `45e9584556a97f50a3cb6394a6e7f6afa97bb66a` (MIT License, `Copyright (c) 2025 Nous Research`)  
-**PiG Target:** `v0.8.0` (build `73585394f40c`, upstream Pi `1.6.0`, Go `go1.27.4`)  
+**PiG Target:** `v0.9.0` (D91 fullscreen alternate-screen frontend + `StructuredTranscriptSession` + `ScreenSession`)  
 **Derived Piglet Readiness:** Exposes `components/pig-hermes-core`, versioned `sdk.EventBus` channels, named `sdk.SystemPromptSections`, and a single composable `clihook` dispatcher so `oh-my-hermes-pig` layers via `extends: local:../pig-hermes/piglet.yaml`.
 
 ---
 
-## Architecture Mapping (Hermes Agent → PiG v0.8.0 + `pig-hermes`)
+## Architecture Mapping (Hermes Agent → PiG v0.9.0 + `pig-hermes`)
 
 | Hermes Agent Subsystem | Upstream Source | `pig-hermes` Realization | Notes / Lost Behavior |
 |---|---|---|---|
@@ -21,7 +21,7 @@
 | Sessions, Search & Profiles (`session_search`) | `tools/session_search_tool.py`, `persistence/`, `hermes_constants.py` | `extensions/pig-hermes/sessions/` + PiG native sessions | PiG owns JSONL session trees, `/new`, `/resume`, `/fork`, `/tree`, `/compact`; `session_search` searches PiG JSONL files with AND/OR fallback, scroll, echo suppression. |
 | Delegation, Todo, Clarify & Cron | `tools/{delegate_tool,todo_tool,clarify_tool,cronjob_tools}.py`, `cron/jobs.py` | `extensions/pig-hermes/agents/` | `delegate_task` via `ctx.CreateAgentSession` + `delegation.ResolveRoute` + `EventBus` channels; unified `todo.Default()`; `clarify`; `cronjob_manage` atomic `jobs.json`. |
 | Web, Code Exec & MCP | `tools/{web_tools,code_execution_tool,mcp_tool}.py` | `extensions/pig-hermes/webmcp/` | Pure Go `net/http` `web_search`/`web_extract`, `execute_code` subprocess runner, `mcp_servers` translated to PiG native `RegisterMcpServer`. |
-| CLI, Slash Commands & Skins | `hermes_cli/{commands,skin_engine,main}.py` | `extensions/pig-hermes/surface/` + `pig-hermes-core/cli` | 13 Hermes slash commands, 9 built-in skins, status bar, tool renderers, composable `clihook` subcommands (`profile`, `skills`, `cron`, `status`, `doctor`). |
+| CLI, Slash Commands & Skins | `hermes_cli/{commands,skin_engine,main}.py` | `extensions/pig-hermes/surface/` + `pig-hermes-core/cli` + `piglets/pig-hermes/frontend/` | 22 Hermes slash commands (incl. `/clear`, `/title`, `/compress`), 9 built-in skins, fullscreen D91 TUI, status bar, tool renderers, composable `clihook` subcommands (13 CLI subcommands). |
 | Messaging Gateway / ACP / Ink TUI / RL Batch | `gateway/`, `acp_adapter/`, `tui_gateway/`, `batch_runner.py` | `OUT_OF_SCOPE_LISTED` | Platform daemons/bridges; PiG provides native TUI + `--mode rpc`, Pigpen ships `pig-acp`. |
 
 ## Verification Ledger

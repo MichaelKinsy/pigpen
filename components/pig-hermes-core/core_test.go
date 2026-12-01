@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MichaelKinsy/PiG/extensions/sdk/clihook"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/cli"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/delegation"
@@ -15,7 +16,6 @@ import (
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/paths"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/todo"
 	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/usage"
-	"github.com/MichaelKinsy/PiG/extensions/sdk/clihook"
 )
 
 func TestPathsAndConfigLoad(t *testing.T) {

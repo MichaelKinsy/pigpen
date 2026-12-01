@@ -1,7 +1,7 @@
 {
   "$schema": "./ports.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-11-05",
+  "updatedAt": "2026-11-30",
   "ports": [
     {
       "id": "extension-porter",
@@ -701,6 +701,51 @@
       "status": "review",
       "credit": "Original adapter that calls Autolith, https://github.com/lambda-symbolics/autolith, by Lambda Symbolics OÜ (ISC), pinned at tag v0.67.66, commit e5ac4659a983569d6596978ead27bd09a7cf3839. Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied.",
       "notes": "Common Lisp on the PiG Lisp SDK (PiG 0.8.0 or later). No Autolith code is copied or shipped; the extension only runs the `autolith` program. Awaiting review."
+    },
+    {
+      "id": "pig-hermes",
+      "name": "pig-hermes",
+      "kind": "port",
+      "summary": "Unofficial Go homage to Nous Research's Hermes Agent as a fused PiG v0.9.0 Piglet with 25 Hermes tools, bounded memory & skills, 3-tier prompt, session search, delegation, cron, live Python plugin bridge, 22 slash commands, 13 CLI subcommands, 9 skins, and a fullscreen D91 ANSI frontend.",
+      "upstream": {
+        "name": "hermes-agent",
+        "url": "https://github.com/NousResearch/hermes-agent",
+        "commit": "45e9584556a97f50a3cb6394a6e7f6afa97bb66a",
+        "license": "MIT",
+        "author": "Nous Research"
+      },
+      "targetPackage": "components/pig-hermes",
+      "otherTargets": ["components/pig-hermes-core", "piglets/pig-hermes"],
+      "lane": "pig-hermes",
+      "status": "done",
+      "credit": "Unofficial Go homage to Nous Research's Hermes Agent, https://github.com/NousResearch/hermes-agent, by Nous Research (MIT), at commit 45e9584556a97f50a3cb6394a6e7f6afa97bb66a."
+    },
+    {
+      "id": "oh-my-hermes",
+      "name": "oh-my-hermes",
+      "kind": "port",
+      "summary": "Unofficial Go homage to rlaope/oh-my-hermes layered onto pig-hermes via extends: — adds OMH roles, category model routing, DAG & team orchestration, durable loops, evidence-gated completion dossiers, 10 workflow skills, 25 OMH/LSP tools, fullscreen /dag /bots /omh-model views, and 5 truecolor OMH themes.",
+      "upstream": {
+        "name": "oh-my-hermes",
+        "url": "https://github.com/rlaope/oh-my-hermes",
+        "commit": "e1c729b799f266891aa5724ecad223d587b21205",
+        "license": "MIT",
+        "author": "oh-my-hermes contributors"
+      },
+      "additionalUpstreams": [
+        {
+          "name": "hermes-agent",
+          "url": "https://github.com/NousResearch/hermes-agent",
+          "commit": "45e9584556a97f50a3cb6394a6e7f6afa97bb66a",
+          "license": "MIT",
+          "author": "Nous Research"
+        }
+      ],
+      "targetPackage": "components/oh-my-hermes",
+      "otherTargets": ["piglets/oh-my-hermes-pig"],
+      "lane": "pig-hermes",
+      "status": "done",
+      "credit": "Unofficial Go homage to oh-my-hermes (v5.0.1), https://github.com/rlaope/oh-my-hermes, by oh-my-hermes contributors (MIT), at commit e1c729b799f266891aa5724ecad223d587b21205, layered onto pig-hermes (hermes-agent, https://github.com/NousResearch/hermes-agent, by Nous Research)."
     }
   ]
 }

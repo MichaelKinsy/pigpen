@@ -22,15 +22,15 @@ import (
 )
 
 const (
-	maxVisionImageBytes   = 20 * 1024 * 1024 // 20 MB hard cap
-	maxDownloadedMedia    = 50 * 1024 * 1024 // 50 MB download cap
-	defaultVisionModel    = "gpt-4o-mini"
-	defaultImageModel     = "gpt-image-1"
-	defaultImageSize      = "1024x1024"
-	defaultTTSModel       = "tts-1"
-	defaultTTSVoice       = "alloy"
-	defaultMediaTimeout   = 90 * time.Second
-	defaultSayTimeout     = 60 * time.Second
+	maxVisionImageBytes = 20 * 1024 * 1024 // 20 MB hard cap
+	maxDownloadedMedia  = 50 * 1024 * 1024 // 50 MB download cap
+	defaultVisionModel  = "gpt-4o-mini"
+	defaultImageModel   = "gpt-image-1"
+	defaultImageSize    = "1024x1024"
+	defaultTTSModel     = "tts-1"
+	defaultTTSVoice     = "alloy"
+	defaultMediaTimeout = 90 * time.Second
+	defaultSayTimeout   = 60 * time.Second
 )
 
 // VisionAnalyzeResult is the structured result returned by vision_analyze.

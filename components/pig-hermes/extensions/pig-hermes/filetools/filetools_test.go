@@ -1,6 +1,8 @@
 package filetools
 
 import (
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,8 +10,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
-	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 )
 
 func TestRegister(t *testing.T) {

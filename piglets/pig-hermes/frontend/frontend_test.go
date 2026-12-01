@@ -124,6 +124,11 @@ func TestTallTranscriptAndResizeViewportSafety(t *testing.T) {
 	s.rows = 20 // small viewport to exercise tall transcript clamping
 	s.mu.Unlock()
 
+	// Alt-screen must be entered on Open.
+	if !strings.Contains(buf.String(), "\x1b[?1049h") {
+		t.Fatalf("expected alt-screen enter sequence \\x1b[?1049h, got %q", buf.String())
+	}
+
 	// Insert 45 transcript lines (> 20 rows).
 	lines := make([]string, 45)
 	for i := range lines {
@@ -136,21 +141,6 @@ func TestTallTranscriptAndResizeViewportSafety(t *testing.T) {
 		},
 	}); err != nil {
 		t.Fatalf("Apply initial tall frame: %v", err)
-	}
-
-	// Update line 0 (45+ rows above cursor): must emit \x1b[2J\x1b[H viewport redraw rather than clamping CSI 46A.
-	buf.Reset()
-	lines2 := append([]string(nil), lines...)
-	lines2[0] = "changed top line"
-	if err := sess.Apply(fe.Frame{
-		Ops: []fe.Op{
-			{Kind: fe.Update, Region: fe.RegionMain, ID: "m1", Index: 0, Node: fe.Lines{Lines: lines2}},
-		},
-	}); err != nil {
-		t.Fatalf("Apply tall top edit: %v", err)
-	}
-	if !strings.Contains(buf.String(), "\x1b[2J\x1b[H") {
-		t.Fatalf("expected viewport redraw on off-screen diff, got %q", buf.String())
 	}
 
 	// Simulate terminal width change: must repaint cleanly at new width.
@@ -166,7 +156,7 @@ func TestTallTranscriptAndResizeViewportSafety(t *testing.T) {
 		t.Fatalf("expected clean redraw on width change, got %q", buf.String())
 	}
 
-	// Open autocomplete FloatBox, then close it: shrink must use \x1b[J (no extra blank newlines).
+	// Open autocomplete FloatBox, then close it: row-level diff repaints cleanly without leaking stale FloatBox rows.
 	if err := sess.Apply(fe.Frame{
 		Ops: []fe.Op{
 			{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock.below", Index: 1, Node: fe.Lines{Lines: []string{
@@ -185,8 +175,8 @@ func TestTallTranscriptAndResizeViewportSafety(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Apply close autocomplete: %v", err)
 	}
-	if !strings.Contains(buf.String(), "\x1b[J") {
-		t.Fatalf("expected \\x1b[J clear-to-end-of-screen when FloatBox closes, got %q", buf.String())
+	if strings.Contains(stripANSI(strings.Join(s.prevLines, "\n")), "╔") {
+		t.Fatalf("expected FloatBox border to be cleared after autocomplete closes")
 	}
 }
 
@@ -205,7 +195,7 @@ func TestMarkdownWrappingFencesAndInlineStyling(t *testing.T) {
 	if strings.Contains(plain, "**bold**") || strings.Contains(plain, "`inline_code`") {
 		t.Fatalf("inline markdown delimiters were not rendered:\n%s", plain)
 	}
-	if !strings.Contains(plain, "── go ─") || !strings.Contains(plain, `fmt.Println("hello")`) {
+	if !strings.Contains(plain, "╭─ go ─") || !strings.Contains(plain, `fmt.Println("hello")`) {
 		t.Fatalf("fenced code block missing:\n%s", plain)
 	}
 	if !strings.Contains(plain, "• bullet one") {
@@ -268,7 +258,10 @@ func TestHelpHintBoxAndStartupResourcePanel(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	defer func() { _ = sess.Close() }()
-
+	s := sess.(*session)
+	s.mu.Lock()
+	s.rows = 40
+	s.mu.Unlock()
 	if err := sess.Apply(fe.Frame{
 		Ops: []fe.Op{
 			{Kind: fe.Insert, Region: fe.RegionMain, ID: "res", Index: 0, Node: fe.Lines{Lines: []string{
@@ -293,5 +286,219 @@ func TestHelpHintBoxAndStartupResourcePanel(t *testing.T) {
 	}
 	if strings.LastIndex(plain, "╰") > strings.LastIndex(plain, "❯ ?") {
 		t.Fatalf("expected HelpHint box above ❯ ? composer:\n%s", plain)
+	}
+}
+
+func TestAltScreenFullBgPaintAndClose(t *testing.T) {
+	var buf bytes.Buffer
+	sess, err := Frontend().Open(fe.Env{Out: &buf, Columns: 80})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if !strings.Contains(buf.String(), "\x1b[?1049h") {
+		t.Fatalf("expected Open to enter alt-screen (\\x1b[?1049h), got %q", buf.String())
+	}
+
+	buf.Reset()
+	if err := sess.Apply(fe.Frame{
+		Theme: &fe.Theme{
+			Name: "hermes-default",
+			Dark: true,
+			Colors: map[string]string{
+				"pageBg": "#16141A",
+			},
+		},
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "", Cursor: 0, Sendable: true}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	// Every painted row must carry truecolor background \x1b[48;2;22;20;26m (#16141A).
+	if !strings.Contains(buf.String(), "\x1b[48;2;22;20;26m") {
+		t.Fatalf("expected full-viewport truecolor background paint, got %q", buf.String())
+	}
+
+	buf.Reset()
+	if err := sess.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if !strings.Contains(buf.String(), "\x1b[?1049l") {
+		t.Fatalf("expected Close to leave alt-screen (\\x1b[?1049l), got %q", buf.String())
+	}
+}
+
+func TestScreenSessionAndStructuredTranscript(t *testing.T) {
+	var buf bytes.Buffer
+	sess, err := Frontend().Open(fe.Env{Out: &buf, Columns: 96})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	ss, ok := sess.(fe.ScreenSession)
+	if !ok {
+		t.Fatalf("session must implement fe.ScreenSession")
+	}
+	scr, avail := ss.Screen()
+	if !avail || scr.Columns != 96 || scr.Rows <= 0 {
+		t.Fatalf("unexpected Screen(): %+v avail=%v", scr, avail)
+	}
+	sess.Suspend()
+	if _, availAfterSuspend := ss.Screen(); availAfterSuspend {
+		t.Fatalf("expected Screen() to report false while suspended")
+	}
+	sess.Resume()
+	if _, availAfterResume := ss.Screen(); !availAfterResume {
+		t.Fatalf("expected Screen() to report true after Resume")
+	}
+
+	sts, ok := sess.(fe.StructuredTranscriptSession)
+	if !ok {
+		t.Fatalf("session must implement fe.StructuredTranscriptSession")
+	}
+	opts := sts.StructuredTranscript()
+	if !opts.Toasts || !opts.AssistantTurns || !opts.FormCards {
+		t.Fatalf("expected all StructuredTranscriptOptions true, got %+v", opts)
+	}
+
+	// Verify AssistantTurn, Toast (with boot-noise suppression), and FormCard rendering + SubmitForm.
+	var submitted *fe.FormSubmit
+	s := sess.(*session)
+	s.env.SubmitForm = func(sub fe.FormSubmit) { submitted = &sub }
+
+	buf.Reset()
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t-noise", Index: 0, Node: fe.Toast{Level: fe.ToastInfo, Text: "Piglet pig-hermes hid 8 built-in tools"}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t-real", Index: 1, Node: fe.Toast{Level: fe.ToastWarning, Text: "Context nearing 85%"}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "a-1", Index: 2, Node: fe.AssistantTurn{
+				Parts: []fe.AssistantPart{
+					{ID: "p1", Markdown: &fe.MarkdownText{Role: fe.RoleAssistant, Text: "Structured **reply**"}},
+				},
+			}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "f-1", Index: 3, Node: fe.FormCard{
+				FormID: "form-42",
+				Title:  "Choose mode",
+				Sections: []fe.FormSection{{
+					ID: "sec1",
+					Fields: []fe.FormField{{
+						ID:   "mode",
+						Kind: "radio",
+						Options: []fe.FormOption{
+							{Value: "fast", Label: "Fast"},
+							{Value: "deep", Label: "Deep"},
+						},
+					}},
+				}},
+			}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "", Cursor: 0, Sendable: true}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply structured nodes: %v", err)
+	}
+	plain := stripANSI(buf.String())
+	if strings.Contains(plain, "hid 8 built-in tools") {
+		t.Fatalf("expected PiG boot noise toast to be suppressed, got:\n%s", plain)
+	}
+	if !strings.Contains(plain, "Context nearing 85%") {
+		t.Fatalf("expected real warning toast to render, got:\n%s", plain)
+	}
+	if !strings.Contains(plain, "Structured reply") {
+		t.Fatalf("expected AssistantTurn markdown to render, got:\n%s", plain)
+	}
+	if !strings.Contains(plain, "Choose mode") || !strings.Contains(plain, "Fast") {
+		t.Fatalf("expected FormCard to render, got:\n%s", plain)
+	}
+	// Navigate down to "Deep" and press Enter to submit.
+	if !sess.HandleInput("\x1b[B") || !sess.HandleInput("\r") {
+		t.Fatalf("expected FormCard to handle Down and Enter")
+	}
+	if submitted == nil || !submitted.Submitted || submitted.FormID != "form-42" || submitted.Values["mode"] != "deep" {
+		t.Fatalf("unexpected FormSubmit: %+v", submitted)
+	}
+}
+
+func TestTranscriptScrollingPgUpPgDnMouseAndAutoReset(t *testing.T) {
+	var buf bytes.Buffer
+	sess, err := Frontend().Open(fe.Env{Out: &buf, Columns: 80})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+	s := sess.(*session)
+	s.mu.Lock()
+	s.rows = 16
+	s.mu.Unlock()
+
+	lines := make([]string, 40)
+	for i := range lines {
+		lines[i] = "row-" + string(rune('A'+(i%26)))
+	}
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "m1", Index: 0, Node: fe.Lines{Lines: lines}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Text: "", Cursor: 0, Sendable: true}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	// PgUp scrolls into history and shows "Jump to latest ↓".
+	buf.Reset()
+	if !sess.HandleInput("\x1b[5~") {
+		t.Fatalf("expected PgUp to be handled")
+	}
+	if s.scrollOffset <= 0 {
+		t.Fatalf("expected positive scrollOffset after PgUp, got %d", s.scrollOffset)
+	}
+	if !strings.Contains(stripANSI(buf.String()), "Jump to latest ↓") {
+		t.Fatalf("expected Jump to latest ↓ indicator when scrolled, got:\n%s", stripANSI(buf.String()))
+	}
+
+	// SGR mouse wheel down scrolls back toward bottom.
+	prevOff := s.scrollOffset
+	if !sess.HandleInput("\x1b[<65;10;10M") {
+		t.Fatalf("expected SGR wheel down to be handled")
+	}
+	if s.scrollOffset >= prevOff {
+		t.Fatalf("expected scrollOffset to decrease on wheel down: prev=%d cur=%d", prevOff, s.scrollOffset)
+	}
+
+	// PgUp again, then End jumps straight to latest (scrollOffset == 0).
+	sess.HandleInput("\x1b[5~")
+	if !sess.HandleInput("\x1b[F") || s.scrollOffset != 0 {
+		t.Fatalf("expected End to jump to latest (scrollOffset=0), got %d", s.scrollOffset)
+	}
+
+	// PgUp again, then a new user prompt auto-resets scrollOffset to 0.
+	sess.HandleInput("\x1b[5~")
+	if s.scrollOffset == 0 {
+		t.Fatalf("expected scrolled state before new prompt")
+	}
+	if err := sess.Apply(fe.Frame{
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "u2", Index: 1, Node: fe.MarkdownText{Role: fe.RoleUser, Text: "next question"}},
+		},
+	}); err != nil {
+		t.Fatalf("Apply new user prompt: %v", err)
+	}
+	if s.scrollOffset != 0 {
+		t.Fatalf("expected new user prompt to auto-reset scrollOffset to 0, got %d", s.scrollOffset)
+	}
+}
+
+func TestCollapsedToolCardPreviewAndExpandHint(t *testing.T) {
+	p := defaultPalette()
+	tc := fe.ToolCard{
+		Name:     "read_file",
+		Header:   "read_file main.go",
+		Status:   fe.ToolDone,
+		Expanded: false,
+		Output:   "package main\nfunc main() {}\n",
+	}
+	plain := stripANSI(strings.Join(renderToolCardNode(tc, 90, p), "\n"))
+	if !strings.Contains(plain, "package main") || !strings.Contains(plain, "Ctrl+O to expand") {
+		t.Fatalf("expected collapsed tool preview and expand hint, got:\n%s", plain)
 	}
 }

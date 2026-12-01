@@ -316,10 +316,20 @@ func OMHThemeJSON(name string) ([]byte, error) {
 	return nil, fmt.Errorf("missing theme spec for %q", th.Name)
 }
 
-// resolvePiGAgentDir resolves the active PiG agent directory for writing themes.
+// resolvePiGAgentDir resolves the active PiG agent directory for writing themes,
+// matching pig-hermes/surface/themes.go precedence.
 func resolvePiGAgentDir() string {
 	if dir, err := sdk.AgentDir(); err == nil && strings.TrimSpace(dir) != "" {
 		return filepath.Clean(dir)
+	}
+	if env := strings.TrimSpace(os.Getenv("PIG_CODING_AGENT_DIR")); env != "" {
+		return filepath.Clean(env)
+	}
+	if env := strings.TrimSpace(os.Getenv("PI_CODING_AGENT_DIR")); env != "" {
+		return filepath.Clean(env)
+	}
+	if home := strings.TrimSpace(os.Getenv("PIG_HOME")); home != "" {
+		return filepath.Join(filepath.Clean(home), "agent")
 	}
 	if env := strings.TrimSpace(os.Getenv("PIG_AGENT_DIR")); env != "" {
 		return filepath.Clean(env)

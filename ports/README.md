@@ -6,7 +6,7 @@ The dispatch list for every Pigpen port: one row per port or move, the upstream 
 where it ships and who is doing it. Generated from [`ports.json`](ports.json) (schema:
 [`ports.schema.json`](ports.schema.json)); `npm run quality` validates it. Edit `ports.json`, then run `npm run generate`.
 
-Status: queued: 2 · porting: 2 · review: 12 · done: 19
+Status: queued: 2 · porting: 2 · review: 12 · done: 21
 
 | ID | Upstream | Pinned commit | License | Upstream author | Target Package | Lane | Status | Credit |
 |---|---|---|---|---|---|---|---|---|
@@ -45,6 +45,8 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 | `pig-model-tweaks` | [pi-tweaks](https://github.com/liyu1981/pi-tweaks) | [`65e6ccfbb779`](https://github.com/liyu1981/pi-tweaks/commit/65e6ccfbb77956aa15ce34e7ca9735e1d476c292) | MIT | Yu Li | `components/pig-model-tweaks` | `pig-model-tweaks` | porting | Go port of the three model extensions of pi-tweaks, https://github.com/liyu1981/pi-tweaks, by Yu Li (MIT, v0.1.1), at commit 65e6ccfbb77956aa15ce34e7ca9735e1d476c292. |
 | `pi-opencode-free` | [pi-opencode-free](https://github.com/pedrostarkealexis/pi-opencode-free) | [`0f4c16bade33`](https://github.com/pedrostarkealexis/pi-opencode-free/commit/0f4c16bade33106847ae4abd8d2be2d1b0058e36) | GPL-3.0-or-later | Pedro Alexis | `components/pi-opencode-free` | `pi-opencode-free` | porting | Go port of pi-opencode-free 0.2.0, https://github.com/pedrostarkealexis/pi-opencode-free, by Pedro Alexis (GPL-3.0-or-later), at commit 0f4c16bade33106847ae4abd8d2be2d1b0058e36. |
 | `autolith-bridge` | [Autolith](https://github.com/lambda-symbolics/autolith) | [`e5ac4659a983`](https://github.com/lambda-symbolics/autolith/commit/e5ac4659a983569d6596978ead27bd09a7cf3839) | ISC | Lambda Symbolics OÜ | `piglets/pig-autolith` | `pigpen-autolith` | review | Original adapter that calls Autolith, https://github.com/lambda-symbolics/autolith, by Lambda Symbolics OÜ (ISC), pinned at tag v0.67.66, commit e5ac4659a983569d6596978ead27bd09a7cf3839. Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied. |
+| `pig-hermes` | [hermes-agent](https://github.com/NousResearch/hermes-agent) | [`45e9584556a9`](https://github.com/NousResearch/hermes-agent/commit/45e9584556a97f50a3cb6394a6e7f6afa97bb66a) | MIT | Nous Research | `components/pig-hermes`<br>`components/pig-hermes-core`<br>`piglets/pig-hermes` | `pig-hermes` | done | Unofficial Go homage to Nous Research's Hermes Agent, https://github.com/NousResearch/hermes-agent, by Nous Research (MIT), at commit 45e9584556a97f50a3cb6394a6e7f6afa97bb66a. |
+| `oh-my-hermes` | [oh-my-hermes](https://github.com/rlaope/oh-my-hermes)<br>[hermes-agent](https://github.com/NousResearch/hermes-agent) | [`e1c729b799f2`](https://github.com/rlaope/oh-my-hermes/commit/e1c729b799f266891aa5724ecad223d587b21205)<br>[`45e9584556a9`](https://github.com/NousResearch/hermes-agent/commit/45e9584556a97f50a3cb6394a6e7f6afa97bb66a) | MIT<br>MIT | oh-my-hermes contributors<br>Nous Research | `components/oh-my-hermes`<br>`piglets/oh-my-hermes-pig` | `pig-hermes` | done | Unofficial Go homage to oh-my-hermes (v5.0.1), https://github.com/rlaope/oh-my-hermes, by oh-my-hermes contributors (MIT), at commit e1c729b799f266891aa5724ecad223d587b21205, layered onto pig-hermes (hermes-agent, https://github.com/NousResearch/hermes-agent, by Nous Research). |
 
 ## How to read it
 
@@ -253,3 +255,11 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 
 - Kind: adapter. Original Common Lisp extension that drives Autolith through its documented run-job command and, for primary sessions, its scripted-stdin client (0.67.47+) or, before 0.67.47, its detached-session and localgroup commands. Autolith is not bundled; it must be installed separately.
 - Notes: Common Lisp on the PiG Lisp SDK (PiG 0.8.0 or later). No Autolith code is copied or shipped; the extension only runs the `autolith` program. Awaiting review.
+
+### `pig-hermes`: pig-hermes
+
+- Kind: port. Unofficial Go homage to Nous Research's Hermes Agent as a fused PiG v0.9.0 Piglet with 25 Hermes tools, bounded memory & skills, 3-tier prompt, session search, delegation, cron, live Python plugin bridge, 22 slash commands, 13 CLI subcommands, 9 skins, and a fullscreen D91 ANSI frontend.
+
+### `oh-my-hermes`: oh-my-hermes
+
+- Kind: port. Unofficial Go homage to rlaope/oh-my-hermes layered onto pig-hermes via extends: — adds OMH roles, category model routing, DAG & team orchestration, durable loops, evidence-gated completion dossiers, 10 workflow skills, 25 OMH/LSP tools, fullscreen /dag /bots /omh-model views, and 5 truecolor OMH themes.

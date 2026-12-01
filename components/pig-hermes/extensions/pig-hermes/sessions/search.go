@@ -58,18 +58,18 @@ type ToolCallSummary struct {
 
 // SessionMessage is one normalized message parsed from a PiG JSONL session file.
 type SessionMessage struct {
-	Index      int               `json:"message_id"`
-	EntryID    string            `json:"entry_id,omitempty"`
-	Role       string            `json:"role"` // normalized: "user", "assistant", "tool"
-	RawRole    string            `json:"-"`
-	Content    string            `json:"content"`
-	ToolName   string            `json:"tool_name,omitempty"`
-	ToolCallID string            `json:"tool_call_id,omitempty"`
-	ToolCalls  []ToolCallSummary `json:"tool_calls,omitempty"`
-	Timestamp  time.Time         `json:"-"`
-	TimeStr    string            `json:"timestamp,omitempty"`
-	IsError    bool              `json:"is_error,omitempty"`
-	IsCompacted bool             `json:"-"`
+	Index       int               `json:"message_id"`
+	EntryID     string            `json:"entry_id,omitempty"`
+	Role        string            `json:"role"` // normalized: "user", "assistant", "tool"
+	RawRole     string            `json:"-"`
+	Content     string            `json:"content"`
+	ToolName    string            `json:"tool_name,omitempty"`
+	ToolCallID  string            `json:"tool_call_id,omitempty"`
+	ToolCalls   []ToolCallSummary `json:"tool_calls,omitempty"`
+	Timestamp   time.Time         `json:"-"`
+	TimeStr     string            `json:"timestamp,omitempty"`
+	IsError     bool              `json:"is_error,omitempty"`
+	IsCompacted bool              `json:"-"`
 }
 
 // ParsedSession holds header metadata and linearized messages from one PiG JSONL session file.
@@ -106,19 +106,19 @@ type SearchParams struct {
 
 // SearchHitResult is one match entry returned in discover or search-in-session mode.
 type SearchHitResult struct {
-	SessionID      string `json:"session_id"`
-	Title          string `json:"title,omitempty"`
-	Model          string `json:"model,omitempty"`
-	When           string `json:"when,omitempty"`
-	Link           string `json:"link"`
-	MessageID      int    `json:"match_message_id"`
-	EntryID        string `json:"entry_id,omitempty"`
-	Role           string `json:"role"`
-	ToolName       string `json:"tool_name,omitempty"`
-	Timestamp      string `json:"timestamp,omitempty"`
-	Snippet        string `json:"snippet"`
-	Score          int    `json:"score,omitempty"`
-	TotalMessages  int    `json:"total_messages"`
+	SessionID     string `json:"session_id"`
+	Title         string `json:"title,omitempty"`
+	Model         string `json:"model,omitempty"`
+	When          string `json:"when,omitempty"`
+	Link          string `json:"link"`
+	MessageID     int    `json:"match_message_id"`
+	EntryID       string `json:"entry_id,omitempty"`
+	Role          string `json:"role"`
+	ToolName      string `json:"tool_name,omitempty"`
+	Timestamp     string `json:"timestamp,omitempty"`
+	Snippet       string `json:"snippet"`
+	Score         int    `json:"score,omitempty"`
+	TotalMessages int    `json:"total_messages"`
 }
 
 // BrowseSessionResult is one session summary returned in browse mode.
@@ -136,37 +136,37 @@ type BrowseSessionResult struct {
 
 // ShapedMessage is a capped message view returned in read/scroll modes.
 type ShapedMessage struct {
-	MessageID  int               `json:"message_id"`
-	EntryID    string            `json:"entry_id,omitempty"`
-	Role       string            `json:"role"`
-	ToolName   string            `json:"tool_name,omitempty"`
-	Timestamp  string            `json:"timestamp,omitempty"`
-	Content    string            `json:"content"`
-	ToolCalls  []ToolCallSummary `json:"tool_calls,omitempty"`
-	IsAnchor   bool              `json:"is_anchor,omitempty"`
+	MessageID int               `json:"message_id"`
+	EntryID   string            `json:"entry_id,omitempty"`
+	Role      string            `json:"role"`
+	ToolName  string            `json:"tool_name,omitempty"`
+	Timestamp string            `json:"timestamp,omitempty"`
+	Content   string            `json:"content"`
+	ToolCalls []ToolCallSummary `json:"tool_calls,omitempty"`
+	IsAnchor  bool              `json:"is_anchor,omitempty"`
 }
 
 // SearchResponse is the JSON payload returned by session_search.
 type SearchResponse struct {
-	Success      bool                  `json:"success"`
-	Mode         string                `json:"mode"`
-	Query        string                `json:"query,omitempty"`
-	RelaxedOR    bool                  `json:"relaxed_or,omitempty"`
-	SessionID    string                `json:"session_id,omitempty"`
-	Title        string                `json:"title,omitempty"`
-	When         string                `json:"when,omitempty"`
-	Link         string                `json:"link,omitempty"`
-	Count        int                   `json:"count"`
-	Total        int                   `json:"total,omitempty"`
-	Offset       int                   `json:"offset,omitempty"`
-	Limit        int                   `json:"limit,omitempty"`
-	HasMore      bool                  `json:"has_more,omitempty"`
-	Results      []SearchHitResult     `json:"results,omitempty"`
-	Sessions     []BrowseSessionResult `json:"sessions,omitempty"`
-	Messages     []ShapedMessage       `json:"messages,omitempty"`
-	AnchorID     int                   `json:"anchor_message_id,omitempty"`
-	Hint         string                `json:"hint,omitempty"`
-	Error        string                `json:"error,omitempty"`
+	Success   bool                  `json:"success"`
+	Mode      string                `json:"mode"`
+	Query     string                `json:"query,omitempty"`
+	RelaxedOR bool                  `json:"relaxed_or,omitempty"`
+	SessionID string                `json:"session_id,omitempty"`
+	Title     string                `json:"title,omitempty"`
+	When      string                `json:"when,omitempty"`
+	Link      string                `json:"link,omitempty"`
+	Count     int                   `json:"count"`
+	Total     int                   `json:"total,omitempty"`
+	Offset    int                   `json:"offset,omitempty"`
+	Limit     int                   `json:"limit,omitempty"`
+	HasMore   bool                  `json:"has_more,omitempty"`
+	Results   []SearchHitResult     `json:"results,omitempty"`
+	Sessions  []BrowseSessionResult `json:"sessions,omitempty"`
+	Messages  []ShapedMessage       `json:"messages,omitempty"`
+	AnchorID  int                   `json:"anchor_message_id,omitempty"`
+	Hint      string                `json:"hint,omitempty"`
+	Error     string                `json:"error,omitempty"`
 }
 
 // DefaultSessionDirs returns candidate PiG session root directories for the current
@@ -198,17 +198,23 @@ func DefaultSessionDirs(activeSessionFile string) []string {
 		}
 	}
 
+	explicitEnv := false
 	if v := strings.TrimSpace(os.Getenv("PIG_CODING_AGENT_SESSION_DIR")); v != "" {
 		add(v)
+		explicitEnv = true
 	}
 	if v := strings.TrimSpace(os.Getenv("PIG_CODING_AGENT_DIR")); v != "" {
 		add(filepath.Join(v, "sessions"))
+		explicitEnv = true
 	}
 	if v := strings.TrimSpace(os.Getenv("PIG_HOME")); v != "" {
 		add(filepath.Join(v, "agent", "sessions"))
+		explicitEnv = true
 	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		add(filepath.Join(home, ".pig", "agent", "sessions"))
+	if !explicitEnv {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			add(filepath.Join(home, ".pig", "agent", "sessions"))
+		}
 	}
 	return dirs
 }

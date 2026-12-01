@@ -7,9 +7,29 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 )
 
-var validProfileRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+var (
+	validProfileRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	profileOverrideMu sync.RWMutex
+	profileOverride   string
+)
+
+// SetProfileOverride sets an explicit in-process Hermes profile name (e.g. from -p/--profile)
+// without mutating process-global environment variables. Pass "" to clear.
+func SetProfileOverride(name string) {
+	profileOverrideMu.Lock()
+	defer profileOverrideMu.Unlock()
+	profileOverride = strings.TrimSpace(name)
+}
+
+// ProfileOverride returns the current in-process profile override, or "".
+func ProfileOverride() string {
+	profileOverrideMu.RLock()
+	defer profileOverrideMu.RUnlock()
+	return profileOverride
+}
 
 // ProfilePaths holds all standard Hermes directories for the active profile.
 type ProfilePaths struct {
@@ -51,10 +71,13 @@ func RootHermesHome() string {
 // ResolveProfilePaths resolves the active Hermes profile paths.
 // Precedence: explicit profile arg > HERMES_PROFILE env > <RootHome>/active_profile > "default".
 // If HERMES_HOME is explicitly set and no profile override is passed, Home == RootHome.
-func ResolveProfilePaths(profileOverride string) ProfilePaths {
+func ResolveProfilePaths(explicitProfile string) ProfilePaths {
 	root := RootHermesHome()
 	explicitHome := strings.TrimSpace(os.Getenv("HERMES_HOME")) != ""
-	profile := strings.TrimSpace(profileOverride)
+	profile := strings.TrimSpace(explicitProfile)
+	if profile == "" {
+		profile = ProfileOverride()
+	}
 	if profile == "" {
 		profile = strings.TrimSpace(os.Getenv("HERMES_PROFILE"))
 	}

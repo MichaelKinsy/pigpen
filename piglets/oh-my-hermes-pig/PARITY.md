@@ -1,8 +1,8 @@
 # `oh-my-hermes-pig` Parity Report (`PARITY.md`)
 
-**Status:** Verified (`1/1` oracle case PASS, `0` SDK/fuse gaps, `0` built-in PiG tool leaks, `0` accidental network calls, `0` leaked PIDs)  
+**Status:** Verified (`3/3` oracle cases PASS, `0` SDK/fuse gaps, `0` built-in PiG tool leaks, `0` accidental network calls, `0` leaked PIDs)  
 **Upstream:** `rlaope/oh-my-hermes` @ `e1c729b799f266891aa5724ecad223d587b21205` (`v5.0.1`, MIT) layered onto `pig-hermes` (`NousResearch/hermes-agent` @ `45e9584556a97f50a3cb6394a6e7f6afa97bb66a`, MIT)  
-**Host:** PiG `v0.8.0` (build `73585394f40c`, Go `go1.27.4`)  
+**Host:** PiG `v0.9.0` (inherits `pig-hermes` D91 fullscreen alternate-screen frontend + `StructuredTranscriptSession` + `ScreenSession`)  
 **Composition:** `extends: local:../pig-hermes/piglet.yaml` (single fused binary, zero duplicated Hermes code)
 
 ## Measured Verification Results

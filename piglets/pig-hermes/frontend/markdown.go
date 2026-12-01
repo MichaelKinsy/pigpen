@@ -42,28 +42,45 @@ func renderMarkdownLines(src string, contentWidth int, p palette) []string {
 			if !inFence {
 				inFence = true
 				fenceLang = strings.TrimSpace(strings.TrimPrefix(trimmedLine, "```"))
-				label := "───"
+				label := " code "
 				if fenceLang != "" {
-					label = "── " + fenceLang + " "
+					label = " " + fenceLang + " "
 				}
-				rem := codeBorderW - visibleWidth(label)
+				codeBg := bgSeq(p.codeBg)
+				headerLeft := codeBg + fgSeq(p.border) + "╭─" + fgSeq(p.label) + "\x1b[1m" + label + "\x1b[22m" + fgSeq(p.border)
+				rem := codeBorderW - visibleWidth("╭─"+label) - 1
 				if rem < 0 {
 					rem = 0
 				}
-				out = append(out, fg(p.dim, label+strings.Repeat("─", rem)))
+				out = append(out, headerLeft+strings.Repeat("─", rem)+"╮"+resetAll)
 			} else {
 				inFence = false
 				fenceLang = ""
-				out = append(out, fg(p.dim, strings.Repeat("─", codeBorderW)))
+				codeBg := bgSeq(p.codeBg)
+				rem := codeBorderW - 2
+				if rem < 0 {
+					rem = 0
+				}
+				out = append(out, codeBg+fgSeq(p.border)+"╰"+strings.Repeat("─", rem)+"╯"+resetAll)
 			}
 			continue
 		}
 
 		if inFence {
-			// Preserve code indentation verbatim; soft-wrap long code lines cleanly.
-			chunks := hardWrapPlain(raw, contentWidth-2)
+			// Preserve code indentation verbatim; soft-wrap long code lines on tinted code surface.
+			innerW := codeBorderW - 4
+			if innerW < 8 {
+				innerW = 8
+			}
+			chunks := hardWrapPlain(raw, innerW)
+			codeBg := bgSeq(p.codeBg)
 			for _, ch := range chunks {
-				out = append(out, fg(p.dim, "│ ")+fg(p.ok, ch))
+				highlighted := highlightCodeLine(ch, fenceLang, p)
+				pad := innerW - visibleWidth(ch)
+				if pad < 0 {
+					pad = 0
+				}
+				out = append(out, codeBg+fgSeq(p.border)+"│ "+highlighted+codeBg+strings.Repeat(" ", pad)+fgSeq(p.border)+" │"+resetAll)
 			}
 			continue
 		}
@@ -390,4 +407,116 @@ func renderDiffLines(diffPath, diffText string, width int, p palette, expanded b
 		out = append(out, gutter+fg(p.dim, fmt.Sprintf("… +%d more diff lines (Ctrl+O to expand)", len(rawLines)-maxLines)))
 	}
 	return out
+}
+
+var codeKeywords = map[string]bool{
+	"func": true, "return": true, "if": true, "else": true, "for": true, "range": true,
+	"switch": true, "case": true, "default": true, "break": true, "continue": true,
+	"type": true, "struct": true, "interface": true, "package": true, "import": true,
+	"var": true, "const": true, "defer": true, "go": true, "select": true, "chan": true,
+	"map": true, "nil": true, "true": true, "false": true, "def": true, "class": true,
+	"async": true, "await": true, "from": true, "as": true, "try": true, "except": true,
+	"finally": true, "with": true, "yield": true, "lambda": true, "None": true,
+	"True": true, "False": true, "function": true, "let": true, "export": true,
+	"new": true, "this": true, "throw": true, "catch": true, "fn": true, "pub": true,
+	"mut": true, "impl": true, "trait": true, "match": true, "use": true,
+	"mod": true, "enum": true, "where": true, "in": true, "not": true, "and": true, "or": true,
+}
+
+// highlightCodeLine applies lightweight syntax-aware truecolor tinting (comments,
+// strings, keywords, numbers) on top of p.codeBg without breaking terminal cell width.
+func highlightCodeLine(line, lang string, p palette) string {
+	if line == "" {
+		return ""
+	}
+	codeBg := bgSeq(p.codeBg)
+	baseFg := fgSeq(p.text)
+	kwFg := fgSeq(p.syntaxKeyword)
+	strFg := fgSeq(p.syntaxString)
+	numFg := fgSeq(p.syntaxNumber)
+	cmtFg := fgSeq(p.syntaxComment)
+
+	hashComments := false
+	switch strings.ToLower(strings.TrimSpace(lang)) {
+	case "py", "python", "sh", "bash", "zsh", "shell", "yaml", "yml", "toml", "rb", "ruby", "r":
+		hashComments = true
+	}
+
+	var b strings.Builder
+	b.Grow(len(line) + 32)
+	b.WriteString(codeBg)
+	b.WriteString(baseFg)
+
+	for i := 0; i < len(line); {
+		ch := line[i]
+		// Line comments: // or # (for hash-comment languages)
+		if (ch == '/' && i+1 < len(line) && line[i+1] == '/') || (hashComments && ch == '#') {
+			b.WriteString(cmtFg)
+			b.WriteString(line[i:])
+			break
+		}
+		// Quoted strings ("...", '...', `...`)
+		if ch == '"' || ch == '\'' || ch == '`' {
+			quote := ch
+			j := i + 1
+			for j < len(line) {
+				if line[j] == '\\' && quote != '`' && j+1 < len(line) {
+					j += 2
+					continue
+				}
+				if line[j] == quote {
+					j++
+					break
+				}
+				j++
+			}
+			b.WriteString(strFg)
+			b.WriteString(line[i:j])
+			b.WriteString(baseFg)
+			i = j
+			continue
+		}
+		// Numbers
+		if ch >= '0' && ch <= '9' && (i == 0 || !isIdentByte(line[i-1])) {
+			j := i + 1
+			for j < len(line) && ((line[j] >= '0' && line[j] <= '9') || line[j] == '.' || line[j] == '_' ||
+				(line[j] >= 'a' && line[j] <= 'f') || (line[j] >= 'A' && line[j] <= 'F') || line[j] == 'x' || line[j] == 'X') {
+				j++
+			}
+			b.WriteString(numFg)
+			b.WriteString(line[i:j])
+			b.WriteString(baseFg)
+			i = j
+			continue
+		}
+		// Identifiers / keywords
+		if isIdentStart(ch) {
+			j := i + 1
+			for j < len(line) && isIdentByte(line[j]) {
+				j++
+			}
+			word := line[i:j]
+			if codeKeywords[word] {
+				b.WriteString(kwFg)
+				b.WriteString(word)
+				b.WriteString(baseFg)
+			} else {
+				b.WriteString(word)
+			}
+			i = j
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(line[i:])
+		b.WriteRune(r)
+		i += sz
+	}
+	return b.String()
+}
+
+func isIdentStart(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+func isIdentByte(c byte) bool {
+	return isIdentStart(c) || (c >= '0' && c <= '9')
 }

@@ -8,15 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/binutil"
+	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
-	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/binutil"
-	"github.com/MichaelKinsy/pigpen/components/pig-hermes-core/config"
 )
 
 const (

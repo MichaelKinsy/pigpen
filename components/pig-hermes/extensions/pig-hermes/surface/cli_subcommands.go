@@ -59,7 +59,7 @@ func envErr(env clihook.Env) io.Writer {
 }
 
 // profileFlagPreprocessor strips -p/--profile before PiG parses remaining flags
-// and sets HERMES_PROFILE so subsequent path resolution targets that profile.
+// and records the profile via paths.SetProfileOverride without mutating process env.
 func profileFlagPreprocessor(env clihook.Env, args []string) ([]string, bool, int) {
 	if len(args) == 0 {
 		return args, false, 0
@@ -77,7 +77,7 @@ func profileFlagPreprocessor(env clihook.Env, args []string) ([]string, bool, in
 				fmt.Fprintf(envErr(env), "error: invalid profile name %q\n", val)
 				return nil, true, 2
 			}
-			_ = os.Setenv("HERMES_PROFILE", val)
+			paths.SetProfileOverride(val)
 			continue
 		}
 		if arg == "--profile" {
@@ -90,13 +90,13 @@ func profileFlagPreprocessor(env clihook.Env, args []string) ([]string, bool, in
 				fmt.Fprintf(envErr(env), "error: invalid profile name %q\n", val)
 				return nil, true, 2
 			}
-			_ = os.Setenv("HERMES_PROFILE", val)
+			paths.SetProfileOverride(val)
 			i++
 			continue
 		}
 		if arg == "-p" {
 			if i+1 < len(args) && isExistingProfileName(args[i+1]) {
-				_ = os.Setenv("HERMES_PROFILE", args[i+1])
+				paths.SetProfileOverride(args[i+1])
 				i++
 				continue
 			}

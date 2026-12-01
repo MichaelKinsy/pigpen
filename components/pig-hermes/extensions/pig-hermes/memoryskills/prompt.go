@@ -56,9 +56,9 @@ type ContextFile struct {
 }
 
 type promptSessionState struct {
-	mu          sync.Mutex
-	startedAt   time.Time
-	frozenSnap  *memory.Snapshot
+	mu         sync.Mutex
+	startedAt  time.Time
+	frozenSnap *memory.Snapshot
 }
 
 func registerPromptHooks(ext *sdk.Extension, p paths.ProfilePaths, cfg *config.Config, memStore *memory.Store) {

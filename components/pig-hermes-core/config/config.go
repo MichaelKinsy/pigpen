@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 )
+
 // Config holds the core Hermes configuration keys used by pig-hermes and derived Piglets.
 type Config struct {
 	Model          string

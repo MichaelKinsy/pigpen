@@ -250,6 +250,7 @@ type DocumentPlan struct {
 	CreatedAt    string          `json:"created_at"`
 	UpdatedAt    string          `json:"updated_at"`
 }
+
 var docPlanMu sync.Mutex
 
 func documentPlanPath(p OMHPaths, planID string) (string, error) {
@@ -259,6 +260,7 @@ func documentPlanPath(p OMHPaths, planID string) (string, error) {
 	}
 	return filepath.Join(p.Home, "documents", id, "plan.json"), nil
 }
+
 // --- Evidence Gathering Allowlist & Security Checks ---
 
 var shellMetacharacters = []string{";", "|", "&", "$", "(", ")", "`", ">", "<", "\n", "\r"}
@@ -727,10 +729,10 @@ func registerExtendedTools(
 				var loopSummaries []map[string]any
 				for _, lp := range loopList {
 					loopSummaries = append(loopSummaries, map[string]any{
-						"loop_id":   lp.LoopID,
-						"goal":      lp.Goal,
-						"status":    lp.Status,
-						"iteration": lp.Iteration,
+						"loop_id":        lp.LoopID,
+						"goal":           lp.Goal,
+						"status":         lp.Status,
+						"iteration":      lp.Iteration,
 						"max_iterations": lp.MaxIterations,
 					})
 					if len(loopSummaries) >= limit {
@@ -1859,11 +1861,11 @@ func registerExtendedTools(
 			}
 
 			workflowPlan := map[string]any{
-				"mode":            mode,
-				"primary_skill":   topSkill,
-				"category":        rec.SuggestedRoute,
-				"confidence":      confidence,
-				"steps":           steps,
+				"mode":          mode,
+				"primary_skill": topSkill,
+				"category":      rec.SuggestedRoute,
+				"confidence":    confidence,
+				"steps":         steps,
 			}
 
 			sum := sha256.Sum256([]byte(msg))
