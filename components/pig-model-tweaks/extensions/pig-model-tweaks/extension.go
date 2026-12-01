@@ -51,6 +51,7 @@ func Extension() *sdk.Extension {
 	// all. One handler runs the features' session_start work in the original
 	// extensions' load order, after the directory is bound.
 	ext.OnSessionStart(func(ctx sdk.Context, data map[string]any) (any, error) {
+		bindLogSink(ctx)
 		agent, err := st.agent(ctx)
 		if err != nil {
 			return nil, err
