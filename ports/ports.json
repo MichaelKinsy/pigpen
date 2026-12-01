@@ -1,7 +1,7 @@
 {
   "$schema": "./ports.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-11-05",
+  "updatedAt": "2026-11-28",
   "ports": [
     {
       "id": "extension-porter",
@@ -701,6 +701,24 @@
       "status": "review",
       "credit": "Original adapter that calls Autolith, https://github.com/lambda-symbolics/autolith, by Lambda Symbolics OÜ (ISC), pinned at tag v0.67.66, commit e5ac4659a983569d6596978ead27bd09a7cf3839. Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied.",
       "notes": "Common Lisp on the PiG Lisp SDK (PiG 0.8.0 or later). No Autolith code is copied or shipped; the extension only runs the `autolith` program. Awaiting review."
+    },
+    {
+      "id": "pi-guardrails",
+      "name": "Guardrails (pi-guardrails)",
+      "kind": "port",
+      "summary": "Four Pi extensions — file-protection policies, workspace-outside path access, a dangerous-command permission gate, and a Herdr adapter — with once/session/always grants, trusted-path rules and configurable command patterns. Rule-driven: no LLM in any decision.",
+      "upstream": {
+        "name": "pi-guardrails",
+        "url": "https://github.com/aliou/pi-guardrails",
+        "commit": "d7fa041445c1bb9d9d5cd1519aee36ebb4858970",
+        "license": "MIT",
+        "author": "aliou"
+      },
+      "targetPackage": "components/guardrails",
+      "lane": "pigpen-guardrails",
+      "status": "review",
+      "credit": "Go port of @aliou/pi-guardrails 0.24.0 from aliou, https://github.com/aliou/pi-guardrails, by aliou (MIT), at commit d7fa041445c1bb9d9d5cd1519aee36ebb4858970.",
+      "notes": "npm 7,474 in 30 days, 310 stars (2026-11-18). Why this port: warden's judge needs TypeSafe (SystemOne), the session model (quota) or the offline-pattern fallback, and no shipped Pigpen Package grants interactive once/session/always approvals or trusted-path rules; pi-guardrails does, with no LLM in the loop. pi-permission-system covers session grants only (approvals never persist; trusted projects refused). The herdr sub-extension overlaps components/herdr and is scoped out of the first slice. pigpen-guardrails."
     }
   ]
 }
