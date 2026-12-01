@@ -6,45 +6,46 @@ The dispatch list for every Pigpen port: one row per port or move, the upstream 
 where it ships and who is doing it. Generated from [`ports.json`](ports.json) (schema:
 [`ports.schema.json`](ports.schema.json)); `npm run quality` validates it. Edit `ports.json`, then run `npm run generate`.
 
-Status: queued: 2 · porting: 2 · review: 12 · done: 19
+Status: queued: 2 · porting: 3 · review: 12 · done: 19
 
 | ID | Upstream | Pinned commit | License | Upstream author | Target Package | Lane | Status | Credit |
 |---|---|---|---|---|---|---|---|---|
-| `extension-porter` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/extension-port`<br>`components/extension-equivalence`<br>`piglets/pig-extension-porter`<br>`piglets/pig-porter` | `pigpen-extension-porter` | done | The pigpen-pi-extension-port Skill adapts the PiG Porter procedure and TypeScript-to-Go porting rules from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), at commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
-| `dirty-repo-guard` | [Pi](https://github.com/earendil-works/pi) | [`f07218c4d4bb`](https://github.com/earendil-works/pi/commit/f07218c4d4bbc12bef056a7058c3dd49dfe41abe) | MIT | Mario Zechner | `components/dirty-repo-guard` | `pigpen-extension-porter` | done | Go port of the dirty-repo-guard.ts example of Pi, https://github.com/earendil-works/pi, by Mario Zechner (MIT, v0.87.1, commit f07218c4d4bbc12bef056a7058c3dd49dfe41abe). |
-| `herdr` | [herdr-pig](https://github.com/Hai-Fai-Solutions/herdr-pig) | [`3ec680471e82`](https://github.com/Hai-Fai-Solutions/herdr-pig/commit/3ec680471e8282e0a8a64545781069f822c0c212) | Apache-2.0 | Christian Polzer, Hai-Fai Solutions | `components/herdr`<br>`piglets/herdr` | `pigpen-herdr-go` | done | Original work by Michael Kinsy (MIT) implementing herdr documented agent-state contract. The plugin and herdr:blocked listener are ported from herdr-pig (https://github.com/Hai-Fai-Solutions/herdr-pig, Apache-2.0) by Christian Polzer, Hai-Fai Solutions, with their permission. |
-| `ollama-native` | — | — | MIT (Pigpen) | Michael Kinsy | `components/ollama-native` | `community-contribution` | done | Started by Peder Munksgaard (peder1981@gmail.com), pigpen pull request 3 (MIT); rewritten for Pigpen's rules. See components/ollama-native/CREDITS.md. |
-| `web-search` | [pi-web-access](https://github.com/nicobailon/pi-web-access) | [`9a734ed195da`](https://github.com/nicobailon/pi-web-access/commit/9a734ed195da2f4cccc2fb5e7128f6774a380f47) | MIT | Nico Bailon | `components/websearch` | `pigpen-websearch` | done | Go port of pi-web-access 0.33.0, https://github.com/nicobailon/pi-web-access, by Nico Bailon (MIT), at commit 9a734ed195da2f4cccc2fb5e7128f6774a380f47. |
+| `a2a` | [a2a-go](https://github.com/a2aproject/a2a-go) | [`ebf17c56ef7e`](https://github.com/a2aproject/a2a-go/commit/ebf17c56ef7e63c72883a45454a538bbc0df66b8) | Apache-2.0 | The A2A Authors, Linux Foundation | `components/a2a` | `pigpen-a2a` | done | Original adapter built on a2a-go v2.6.0, https://github.com/a2aproject/a2a-go, by The A2A Authors, Linux Foundation (Apache-2.0), commit ebf17c56ef7e63c72883a45454a538bbc0df66b8. |
 | `acp` | [pi-acp](https://github.com/svkozak/pi-acp)<br>[Agent Client Protocol](https://github.com/agentclientprotocol/typescript-sdk) | [`b0581c9c1d67`](https://github.com/svkozak/pi-acp/commit/b0581c9c1d675e634234674484247008b03d69b4)<br>[`73bc30649b65`](https://github.com/agentclientprotocol/typescript-sdk/commit/73bc30649b650de320340c782733bf69a545bd28) | MIT<br>Apache-2.0 | Sergii Kozak<br>Zed Industries | `components/acp`<br>`piglets/acp` | `pigpen-acp` | done | Go port of pi-acp 0.0.34, https://github.com/svkozak/pi-acp, by Sergii Kozak (MIT), at commit b0581c9c1d675e634234674484247008b03d69b4. The protocol schema is from Agent Client Protocol, https://github.com/agentclientprotocol/typescript-sdk, by Zed Industries (Apache-2.0), commit 73bc30649b650de320340c782733bf69a545bd28. |
 | `ahp` | [pi-ahp](https://github.com/Qusic/pi-ahp)<br>[Agent Host Protocol](https://github.com/microsoft/agent-host-protocol) | [`4065e98309b0`](https://github.com/Qusic/pi-ahp/commit/4065e98309b03c1d2d916300856c3c21a9c10674)<br>[`296b25e7b698`](https://github.com/microsoft/agent-host-protocol/commit/296b25e7b698a4a84a0ee5a28d9573e70048a0bf) | MIT<br>MIT | Bang Lee (Qusic)<br>Microsoft Corporation | `components/ahp` | `pigpen-ahp` | done | Go port of pi-ahp, https://github.com/Qusic/pi-ahp, by Bang Lee (Qusic) (MIT), at commit 4065e98309b03c1d2d916300856c3c21a9c10674. The protocol types and reducers are from Agent Host Protocol, https://github.com/microsoft/agent-host-protocol, by Microsoft Corporation (MIT), commit 296b25e7b698a4a84a0ee5a28d9573e70048a0bf. |
-| `a2a` | [a2a-go](https://github.com/a2aproject/a2a-go) | [`ebf17c56ef7e`](https://github.com/a2aproject/a2a-go/commit/ebf17c56ef7e63c72883a45454a538bbc0df66b8) | Apache-2.0 | The A2A Authors, Linux Foundation | `components/a2a` | `pigpen-a2a` | done | Original adapter built on a2a-go v2.6.0, https://github.com/a2aproject/a2a-go, by The A2A Authors, Linux Foundation (Apache-2.0), commit ebf17c56ef7e63c72883a45454a538bbc0df66b8. |
+| `angry-pigs` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/angry-pigs` | `pigpen-games` | done | The angrypigs extension moved from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), at commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
+| `autolith-bridge` | [Autolith](https://github.com/lambda-symbolics/autolith) | [`e5ac4659a983`](https://github.com/lambda-symbolics/autolith/commit/e5ac4659a983569d6596978ead27bd09a7cf3839) | ISC | Lambda Symbolics OÜ | `piglets/pig-autolith` | `pigpen-autolith` | review | Original adapter that calls Autolith, https://github.com/lambda-symbolics/autolith, by Lambda Symbolics OÜ (ISC), pinned at tag v0.67.66, commit e5ac4659a983569d6596978ead27bd09a7cf3839. Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied. |
+| `context-info` | — | — | MIT (Pigpen) | Michael Kinsy | `components/context-info` | `pigpen-pig-stuff` | done | Original work by Michael Kinsy (MIT), moved from the owner's own extensions. |
+| `dirty-repo-guard` | [Pi](https://github.com/earendil-works/pi) | [`f07218c4d4bb`](https://github.com/earendil-works/pi/commit/f07218c4d4bbc12bef056a7058c3dd49dfe41abe) | MIT | Mario Zechner | `components/dirty-repo-guard` | `pigpen-extension-porter` | done | Go port of the dirty-repo-guard.ts example of Pi, https://github.com/earendil-works/pi, by Mario Zechner (MIT, v0.87.1, commit f07218c4d4bbc12bef056a7058c3dd49dfe41abe). |
+| `extension-porter` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/extension-port`<br>`components/extension-equivalence`<br>`piglets/pig-extension-porter`<br>`piglets/pig-porter` | `pigpen-extension-porter` | done | The pigpen-pi-extension-port Skill adapts the PiG Porter procedure and TypeScript-to-Go porting rules from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), at commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
+| `herdr` | [herdr-pig](https://github.com/Hai-Fai-Solutions/herdr-pig) | [`3ec680471e82`](https://github.com/Hai-Fai-Solutions/herdr-pig/commit/3ec680471e8282e0a8a64545781069f822c0c212) | Apache-2.0 | Christian Polzer, Hai-Fai Solutions | `components/herdr`<br>`piglets/herdr` | `pigpen-herdr-go` | done | Original work by Michael Kinsy (MIT) implementing herdr documented agent-state contract. The plugin and herdr:blocked listener are ported from herdr-pig (https://github.com/Hai-Fai-Solutions/herdr-pig, Apache-2.0) by Christian Polzer, Hai-Fai Solutions, with their permission. |
 | `jev` | [pi-jev](https://github.com/y0usaf/pi-jev) | [`88e5fb388894`](https://github.com/y0usaf/pi-jev/commit/88e5fb3888948e7065110d47cdf6ac57abb71ba4) | MIT | y0usaf | `components/jev` | `pigpen-jev` | done | Go port of pi-jev, https://github.com/y0usaf/pi-jev, by y0usaf (MIT), at commit 88e5fb3888948e7065110d47cdf6ac57abb71ba4. |
-| `typesafe-client` | [typesafe-sdk-js](https://github.com/typesafe-ai/typesafe-sdk-js)<br>[system-one-adapter-python](https://github.com/typesafe-ai/system-one-adapter-python)<br>[WorkflowEvals](https://github.com/typesafe-ai/WorkflowEvals) | [`66880ccded6c`](https://github.com/typesafe-ai/typesafe-sdk-js/commit/66880ccded6cb642dc1809620c2b108c33730214)<br>[`e1d4cc938204`](https://github.com/typesafe-ai/system-one-adapter-python/commit/e1d4cc938204b22fc5a3c3aca7044072fe3f712d)<br>[`0ac3b8ad8454`](https://github.com/typesafe-ai/WorkflowEvals/commit/0ac3b8ad845429f0d8e064ecfb2430a47c5a25cb) | MIT<br>MIT<br>Apache-2.0 | TypeSafe AI<br>TypeSafe AI<br>TypeSafe AI | `components/typesafe` | `pigpen-typesafe-client` | done | Go port of the TypeSafe SDK (typesafe-sdk-js, https://github.com/typesafe-ai/typesafe-sdk-js, v0.6.0) and of system-one-adapter-python, https://github.com/typesafe-ai/system-one-adapter-python (v0.2.1), both by TypeSafe AI (MIT). Cross-checks use WorkflowEvals, https://github.com/typesafe-ai/WorkflowEvals, by TypeSafe AI (Apache-2.0), commit 0ac3b8ad845429f0d8e064ecfb2430a47c5a25cb. |
+| `langfuse-observability` | [pi-observability-plugin](https://github.com/langfuse/pi-observability-plugin) | [`801108fac709`](https://github.com/langfuse/pi-observability-plugin/commit/801108fac709ee5e72aa57b5a03ab4bfb1d2195b) | MIT | Langfuse GmbH | `components/observability` | `pigpen-langfuse` | queued | Go port of @langfuse/pi-observability-plugin 0.1.2, https://github.com/langfuse/pi-observability-plugin, by Langfuse GmbH (MIT), at commit 801108fac709ee5e72aa57b5a03ab4bfb1d2195b. |
+| `oh-my-pig` | [oh-my-pi](https://github.com/can1357/oh-my-pi)<br>[@babel/parser](https://github.com/babel/babel)<br>[playwright](https://github.com/microsoft/playwright) | [`31ffee513f27`](https://github.com/can1357/oh-my-pi/commit/31ffee513f27a01bba7d4dfbe12bae239cdc646a)<br>[`54405f212b4e`](https://github.com/babel/babel/commit/54405f212b4e6a40f0e1dfba9293b0e3f3dd20e3)<br>[`1cc5a90cfa3e`](https://github.com/microsoft/playwright/commit/1cc5a90cfa3eaa430b1a991963100f95126caa47) | MIT<br>MIT<br>Apache-2.0 | Can Bölük, Stencil Labs, Inc.<br>The Babel Team<br>Microsoft Corporation | `components/oh-my-pig` | `pigpen-oh-my-pig` | porting | Go port of parts of omp (oh-my-pi), https://github.com/can1357/oh-my-pi, by Can Bölük, Stencil Labs, Inc. (MIT), at release tag v19.1.1, commit 31ffee513f27a01bba7d4dfbe12bae239cdc646a. It embeds, unmodified, omp's JS cell rewriter built with @babel/parser 7.29.9 (https://github.com/babel/babel, MIT) by The Babel Team, and the ARIA-snapshot bundle omp builds from playwright 1.61.0 (https://github.com/microsoft/playwright, Apache-2.0) by Microsoft Corporation. |
+| `ollama-native` | — | — | MIT (Pigpen) | Michael Kinsy | `components/ollama-native` | `community-contribution` | done | Started by Peder Munksgaard (peder1981@gmail.com), pigpen pull request 3 (MIT); rewritten for Pigpen's rules. See components/ollama-native/CREDITS.md. |
+| `pi-goal-x` | [pi-goal-x](https://github.com/tmonk/pi-goal-x) | [`64c5ace87f34`](https://github.com/tmonk/pi-goal-x/commit/64c5ace87f3400c0b55ef87f2d2912167f53dbaa) | MIT | Lucas (tmonk) | `components/goal` | `pigpen-goal` | review | Go port of pi-goal-x 0.32.3, https://github.com/tmonk/pi-goal-x, by Lucas (tmonk) (MIT), at commit 64c5ace87f3400c0b55ef87f2d2912167f53dbaa. |
+| `pi-opencode-free` | [pi-opencode-free](https://github.com/pedrostarkealexis/pi-opencode-free) | [`0f4c16bade33`](https://github.com/pedrostarkealexis/pi-opencode-free/commit/0f4c16bade33106847ae4abd8d2be2d1b0058e36) | GPL-3.0-or-later | Pedro Alexis | `components/pi-opencode-free` | `pi-opencode-free` | porting | Go port of pi-opencode-free 0.2.0, https://github.com/pedrostarkealexis/pi-opencode-free, by Pedro Alexis (GPL-3.0-or-later), at commit 0f4c16bade33106847ae4abd8d2be2d1b0058e36. |
+| `pi-permission-system` | [@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) | [`c5bc74712cd2`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system/commit/c5bc74712cd2fe808d70246d93d26a092f736676) | MIT | MasuRii and Christopher D. Lasher | `components/permissions` | `pigpen-permissions` | review | Go port of @gotgenes/pi-permission-system 39.0.3, https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system, by MasuRii and Christopher D. Lasher (MIT), at commit c5bc74712cd2fe808d70246d93d26a092f736676. |
+| `pi-powerline-footer` | [pi-powerline-footer](https://github.com/nicobailon/pi-powerline-footer) | [`859dee671b63`](https://github.com/nicobailon/pi-powerline-footer/commit/859dee671b633fb533b07ceba3e6c1ab1c43360a) | MIT | Nico Bailon | `components/powerline` | `pigpen-powerline` | review | Go port of pi-powerline-footer 0.19.1, https://github.com/nicobailon/pi-powerline-footer, by Nico Bailon (MIT), at commit 859dee671b633fb533b07ceba3e6c1ab1c43360a. |
+| `pi-subagents` | [pi-subagents](https://github.com/nicobailon/pi-subagents) | [`8a403efba697`](https://github.com/nicobailon/pi-subagents/commit/8a403efba6975988cc0488ec8bb941db5ef1a19e) | MIT | Nico Bailon | `components/subagents` | `pigpen-subagents` | review | Go port of pi-subagents 0.73.1, https://github.com/nicobailon/pi-subagents, by Nico Bailon (MIT), at commit 8a403efba6975988cc0488ec8bb941db5ef1a19e. |
 | `pi-typesafe` | [pi-typesafe](https://github.com/DevMortimer/pi-typesafe) | [`ed439f834665`](https://github.com/DevMortimer/pi-typesafe/commit/ed439f834665ad6fc652787f5ba7c23852566d49) | MIT | Ryan Gapac (DevMortimer) | `components/pi-typesafe` | `pigpen-typesafe` | done | Go port of pi-typesafe 0.8.0, https://github.com/DevMortimer/pi-typesafe, by Ryan Gapac (DevMortimer) (MIT), at commit ed439f834665ad6fc652787f5ba7c23852566d49. |
 | `pi-warden` | [pi-warden](https://github.com/DevMortimer/pi-warden)<br>[pi-typesafe](https://github.com/DevMortimer/pi-typesafe) | [`a12b2703b2c7`](https://github.com/DevMortimer/pi-warden/commit/a12b2703b2c7ac32401fe13f4ce037d673a5f113)<br>[`ed439f834665`](https://github.com/DevMortimer/pi-typesafe/commit/ed439f834665ad6fc652787f5ba7c23852566d49) | MIT<br>MIT | Ryan Gapac (DevMortimer)<br>Ryan Gapac (DevMortimer) | `components/warden` | `pigpen-warden` | done | Go port of pi-warden 0.74.1, https://github.com/DevMortimer/pi-warden, by Ryan Gapac (DevMortimer) (MIT), at commit a12b2703b2c7ac32401fe13f4ce037d673a5f113. It also uses pi-typesafe, https://github.com/DevMortimer/pi-typesafe, by Ryan Gapac (DevMortimer) (MIT), at commit ed439f834665ad6fc652787f5ba7c23852566d49, through the shared TypeSafe client. |
+| `pig-model-tweaks` | [pi-tweaks](https://github.com/liyu1981/pi-tweaks) | [`65e6ccfbb779`](https://github.com/liyu1981/pi-tweaks/commit/65e6ccfbb77956aa15ce34e7ca9735e1d476c292) | MIT | Yu Li | `components/pig-model-tweaks` | `pig-model-tweaks` | porting | Go port of the three model extensions of pi-tweaks, https://github.com/liyu1981/pi-tweaks, by Yu Li (MIT, v0.1.1), at commit 65e6ccfbb77956aa15ce34e7ca9735e1d476c292. |
 | `pig-play` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/pig-play`<br>`piglets/pig-games` | `pigpen-games` | done | Sprite, pixel rasteriser, arcade scenery and terminal game plumbing moved from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), at commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
 | `pig-runner` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/pig-runner` | `pigpen-games` | done | The pigrunner extension moved from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), at commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
-| `angry-pigs` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/angry-pigs` | `pigpen-games` | done | The angrypigs extension moved from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), at commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
 | `pig-snake` | [PiG](https://github.com/MichaelKinsy/PiG) | [`d86eb93f217e`](https://github.com/MichaelKinsy/PiG/commit/d86eb93f217e64b655e9ee6f48c93a9afd107697) | MIT | Michael Kinsy | `components/pig-snake` | `pigpen-pig-snake` | done | Original game by Michael Kinsy (MIT). The pig sprite art is from PiG, https://github.com/MichaelKinsy/PiG, by Michael Kinsy (MIT), commit d86eb93f217e64b655e9ee6f48c93a9afd107697. |
-| `session-ingest` | — | — | MIT (Pigpen) | Michael Kinsy | `components/session-ingest` | `pigpen-pig-stuff` | done | Original work by Michael Kinsy (MIT), moved from the owner's own extensions. |
-| `context-info` | — | — | MIT (Pigpen) | Michael Kinsy | `components/context-info` | `pigpen-pig-stuff` | done | Original work by Michael Kinsy (MIT), moved from the owner's own extensions. |
-| `skills` | [mattpocock/skills](https://github.com/mattpocock/skills)<br>[mitsuhiko/agent-stuff](https://github.com/mitsuhiko/agent-stuff) | [`d81f3a183412`](https://github.com/mattpocock/skills/commit/d81f3a183412e71a5b1e84ca21bc1a35eea03a60)<br>[`0865c849befd`](https://github.com/mitsuhiko/agent-stuff/commit/0865c849befd2021490679f96a8dee58c84ac857) | MIT<br>Apache-2.0 | Matt Pocock<br>Armin Ronacher | `components/dev-skills` | `pigpen-pig-stuff` | done | Skills adapted from mattpocock/skills, https://github.com/mattpocock/skills, by Matt Pocock (MIT), at commit d81f3a183412e71a5b1e84ca21bc1a35eea03a60, and from mitsuhiko/agent-stuff, https://github.com/mitsuhiko/agent-stuff, by Armin Ronacher (Apache-2.0), at commit 0865c849befd2021490679f96a8dee58c84ac857. Adaptation by Michael Kinsy (MIT). |
-| `rpiv-todo` | [rpiv-mono](https://github.com/juicesharp/rpiv-mono) | [`61904e69e1a5`](https://github.com/juicesharp/rpiv-mono/commit/61904e69e1a50e12585bdf15f0310e633a62ba36) | MIT | juicesharp | `components/todo` | `pigpen-rpiv-todo` | review | Go port of @juicesharp/rpiv-todo 2.11.0 from rpiv-mono, https://github.com/juicesharp/rpiv-mono, by juicesharp (MIT), at commit 61904e69e1a50e12585bdf15f0310e633a62ba36. |
-| `rpiv-ask-user-question` | [rpiv-mono](https://github.com/juicesharp/rpiv-mono) | [`61904e69e1a5`](https://github.com/juicesharp/rpiv-mono/commit/61904e69e1a50e12585bdf15f0310e633a62ba36) | MIT | juicesharp | `components/ask-user-question` | `pigpen-ask-user-question` | review | Go port of @juicesharp/rpiv-ask-user-question 2.11.0 from rpiv-mono, https://github.com/juicesharp/rpiv-mono, by juicesharp (MIT), at commit 61904e69e1a50e12585bdf15f0310e633a62ba36. |
 | `plannotator` | [plannotator](https://github.com/backnotprop/plannotator) | [`3c9d79b36dbf`](https://github.com/backnotprop/plannotator/commit/3c9d79b36dbfbfcb7a180a52a9b7c60fc7d315df) | MIT OR Apache-2.0 | backnotprop | `components/plannotator` | `pigpen-plannotator` | queued | Go port of @plannotator/pi-extension 0.27.22 from plannotator, https://github.com/backnotprop/plannotator, by backnotprop (MIT OR Apache-2.0), at commit 3c9d79b36dbfbfcb7a180a52a9b7c60fc7d315df. |
 | `ponytail` | [ponytail](https://github.com/DietrichGebert/ponytail) | [`1d95ff7d39de`](https://github.com/DietrichGebert/ponytail/commit/1d95ff7d39de12d87014ea40d4e22201bddc501b) | MIT | Dietrich Gebert | `components/ponytail` | `pig-essentials` | review | Go port of @dietrichgebert/ponytail 4.10.0, https://github.com/DietrichGebert/ponytail, by Dietrich Gebert (MIT), at commit 1d95ff7d39de12d87014ea40d4e22201bddc501b. |
-| `langfuse-observability` | [pi-observability-plugin](https://github.com/langfuse/pi-observability-plugin) | [`801108fac709`](https://github.com/langfuse/pi-observability-plugin/commit/801108fac709ee5e72aa57b5a03ab4bfb1d2195b) | MIT | Langfuse GmbH | `components/observability` | `pigpen-langfuse` | queued | Go port of @langfuse/pi-observability-plugin 0.1.2, https://github.com/langfuse/pi-observability-plugin, by Langfuse GmbH (MIT), at commit 801108fac709ee5e72aa57b5a03ab4bfb1d2195b. |
-| `pi-subagents` | [pi-subagents](https://github.com/nicobailon/pi-subagents) | [`8a403efba697`](https://github.com/nicobailon/pi-subagents/commit/8a403efba6975988cc0488ec8bb941db5ef1a19e) | MIT | Nico Bailon | `components/subagents` | `pigpen-subagents` | review | Go port of pi-subagents 0.73.1, https://github.com/nicobailon/pi-subagents, by Nico Bailon (MIT), at commit 8a403efba6975988cc0488ec8bb941db5ef1a19e. |
-| `pi-powerline-footer` | [pi-powerline-footer](https://github.com/nicobailon/pi-powerline-footer) | [`859dee671b63`](https://github.com/nicobailon/pi-powerline-footer/commit/859dee671b633fb533b07ceba3e6c1ab1c43360a) | MIT | Nico Bailon | `components/powerline` | `pigpen-powerline` | review | Go port of pi-powerline-footer 0.19.1, https://github.com/nicobailon/pi-powerline-footer, by Nico Bailon (MIT), at commit 859dee671b633fb533b07ceba3e6c1ab1c43360a. |
-| `pi-goal-x` | [pi-goal-x](https://github.com/tmonk/pi-goal-x) | [`64c5ace87f34`](https://github.com/tmonk/pi-goal-x/commit/64c5ace87f3400c0b55ef87f2d2912167f53dbaa) | MIT | Lucas (tmonk) | `components/goal` | `pigpen-goal` | review | Go port of pi-goal-x 0.32.3, https://github.com/tmonk/pi-goal-x, by Lucas (tmonk) (MIT), at commit 64c5ace87f3400c0b55ef87f2d2912167f53dbaa. |
-| `pi-permission-system` | [@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) | [`c5bc74712cd2`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system/commit/c5bc74712cd2fe808d70246d93d26a092f736676) | MIT | MasuRii and Christopher D. Lasher | `components/permissions` | `pigpen-permissions` | review | Go port of @gotgenes/pi-permission-system 39.0.3, https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system, by MasuRii and Christopher D. Lasher (MIT), at commit c5bc74712cd2fe808d70246d93d26a092f736676. |
-| `tintinweb-tasks` | [pi-tasks](https://github.com/tintinweb/pi-tasks) | [`00ecbd8110f1`](https://github.com/tintinweb/pi-tasks/commit/00ecbd8110f1a4e267791f9cecb2612144c78f6e) | MIT | tintinweb | `components/tintinweb-tasks` | `pig-essentials` | review | Go port of @tintinweb/pi-tasks 0.9.0, https://github.com/tintinweb/pi-tasks, by tintinweb (MIT, Copyright (c) 2026 tintinweb), at commit 00ecbd8110f1a4e267791f9cecb2612144c78f6e. |
+| `rpiv-ask-user-question` | [rpiv-mono](https://github.com/juicesharp/rpiv-mono) | [`61904e69e1a5`](https://github.com/juicesharp/rpiv-mono/commit/61904e69e1a50e12585bdf15f0310e633a62ba36) | MIT | juicesharp | `components/ask-user-question` | `pigpen-ask-user-question` | review | Go port of @juicesharp/rpiv-ask-user-question 2.11.0 from rpiv-mono, https://github.com/juicesharp/rpiv-mono, by juicesharp (MIT), at commit 61904e69e1a50e12585bdf15f0310e633a62ba36. |
+| `rpiv-todo` | [rpiv-mono](https://github.com/juicesharp/rpiv-mono) | [`61904e69e1a5`](https://github.com/juicesharp/rpiv-mono/commit/61904e69e1a50e12585bdf15f0310e633a62ba36) | MIT | juicesharp | `components/todo` | `pigpen-rpiv-todo` | review | Go port of @juicesharp/rpiv-todo 2.11.0 from rpiv-mono, https://github.com/juicesharp/rpiv-mono, by juicesharp (MIT), at commit 61904e69e1a50e12585bdf15f0310e633a62ba36. |
 | `rpiv-web-tools` | [rpiv-mono](https://github.com/juicesharp/rpiv-mono) | [`7c9bc924c5bf`](https://github.com/juicesharp/rpiv-mono/commit/7c9bc924c5bfd148f36d7ebc9f7bd0a9469d633f) | MIT | juicesharp | `components/rpiv-web-tools` | `pig-essentials` | review | Go port of @juicesharp/rpiv-web-tools 2.12.0, https://github.com/juicesharp/rpiv-mono (packages/rpiv-web-tools), by juicesharp (MIT), at commit 7c9bc924c5bfd148f36d7ebc9f7bd0a9469d633f. |
-| `tintinweb-subagents` | [pi-subagents](https://github.com/tintinweb/pi-subagents) | [`4f572eaa04c0`](https://github.com/tintinweb/pi-subagents/commit/4f572eaa04c09d3dbc16e4a5f13a16b295e84e14) | MIT | tintinweb | `components/tintinweb-subagents` | `pig-essentials` | review | Go port of @tintinweb/pi-subagents 0.19.0, https://github.com/tintinweb/pi-subagents, by tintinweb (MIT, Copyright (c) 2026 tintinweb), at commit 4f572eaa04c09d3dbc16e4a5f13a16b295e84e14. |
+| `session-ingest` | — | — | MIT (Pigpen) | Michael Kinsy | `components/session-ingest` | `pigpen-pig-stuff` | done | Original work by Michael Kinsy (MIT), moved from the owner's own extensions. |
+| `skills` | [mattpocock/skills](https://github.com/mattpocock/skills)<br>[mitsuhiko/agent-stuff](https://github.com/mitsuhiko/agent-stuff) | [`d81f3a183412`](https://github.com/mattpocock/skills/commit/d81f3a183412e71a5b1e84ca21bc1a35eea03a60)<br>[`0865c849befd`](https://github.com/mitsuhiko/agent-stuff/commit/0865c849befd2021490679f96a8dee58c84ac857) | MIT<br>Apache-2.0 | Matt Pocock<br>Armin Ronacher | `components/dev-skills` | `pigpen-pig-stuff` | done | Skills adapted from mattpocock/skills, https://github.com/mattpocock/skills, by Matt Pocock (MIT), at commit d81f3a183412e71a5b1e84ca21bc1a35eea03a60, and from mitsuhiko/agent-stuff, https://github.com/mitsuhiko/agent-stuff, by Armin Ronacher (Apache-2.0), at commit 0865c849befd2021490679f96a8dee58c84ac857. Adaptation by Michael Kinsy (MIT). |
 | `superpowers` | [superpowers](https://github.com/obra/superpowers) | [`bb92a7774141`](https://github.com/obra/superpowers/commit/bb92a77741419a4ab5f06e711a283343f1ada0c3) | MIT | Jesse Vincent | `components/superpowers` | `pig-essentials` | review | Skills from superpowers, https://github.com/obra/superpowers, by Jesse Vincent (MIT, Copyright (c) 2025 Jesse Vincent), release v7.0.0, commit bb92a77741419a4ab5f06e711a283343f1ada0c3. Renamed with the pigpen-superpowers- prefix; every change is in the Package's port/ADAPTATIONS.md. Adaptation by Michael Kinsy (MIT). |
-| `pig-model-tweaks` | [pi-tweaks](https://github.com/liyu1981/pi-tweaks) | [`65e6ccfbb779`](https://github.com/liyu1981/pi-tweaks/commit/65e6ccfbb77956aa15ce34e7ca9735e1d476c292) | MIT | Yu Li | `components/pig-model-tweaks` | `pig-model-tweaks` | porting | Go port of the three model extensions of pi-tweaks, https://github.com/liyu1981/pi-tweaks, by Yu Li (MIT, v0.1.1), at commit 65e6ccfbb77956aa15ce34e7ca9735e1d476c292. |
-| `pi-opencode-free` | [pi-opencode-free](https://github.com/pedrostarkealexis/pi-opencode-free) | [`0f4c16bade33`](https://github.com/pedrostarkealexis/pi-opencode-free/commit/0f4c16bade33106847ae4abd8d2be2d1b0058e36) | GPL-3.0-or-later | Pedro Alexis | `components/pi-opencode-free` | `pi-opencode-free` | porting | Go port of pi-opencode-free 0.2.0, https://github.com/pedrostarkealexis/pi-opencode-free, by Pedro Alexis (GPL-3.0-or-later), at commit 0f4c16bade33106847ae4abd8d2be2d1b0058e36. |
-| `autolith-bridge` | [Autolith](https://github.com/lambda-symbolics/autolith) | [`e5ac4659a983`](https://github.com/lambda-symbolics/autolith/commit/e5ac4659a983569d6596978ead27bd09a7cf3839) | ISC | Lambda Symbolics OÜ | `piglets/pig-autolith` | `pigpen-autolith` | review | Original adapter that calls Autolith, https://github.com/lambda-symbolics/autolith, by Lambda Symbolics OÜ (ISC), pinned at tag v0.67.66, commit e5ac4659a983569d6596978ead27bd09a7cf3839. Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied. |
+| `tintinweb-subagents` | [pi-subagents](https://github.com/tintinweb/pi-subagents) | [`4f572eaa04c0`](https://github.com/tintinweb/pi-subagents/commit/4f572eaa04c09d3dbc16e4a5f13a16b295e84e14) | MIT | tintinweb | `components/tintinweb-subagents` | `pig-essentials` | review | Go port of @tintinweb/pi-subagents 0.19.0, https://github.com/tintinweb/pi-subagents, by tintinweb (MIT, Copyright (c) 2026 tintinweb), at commit 4f572eaa04c09d3dbc16e4a5f13a16b295e84e14. |
+| `tintinweb-tasks` | [pi-tasks](https://github.com/tintinweb/pi-tasks) | [`00ecbd8110f1`](https://github.com/tintinweb/pi-tasks/commit/00ecbd8110f1a4e267791f9cecb2612144c78f6e) | MIT | tintinweb | `components/tintinweb-tasks` | `pig-essentials` | review | Go port of @tintinweb/pi-tasks 0.9.0, https://github.com/tintinweb/pi-tasks, by tintinweb (MIT, Copyright (c) 2026 tintinweb), at commit 00ecbd8110f1a4e267791f9cecb2612144c78f6e. |
+| `typesafe-client` | [typesafe-sdk-js](https://github.com/typesafe-ai/typesafe-sdk-js)<br>[system-one-adapter-python](https://github.com/typesafe-ai/system-one-adapter-python)<br>[WorkflowEvals](https://github.com/typesafe-ai/WorkflowEvals) | [`66880ccded6c`](https://github.com/typesafe-ai/typesafe-sdk-js/commit/66880ccded6cb642dc1809620c2b108c33730214)<br>[`e1d4cc938204`](https://github.com/typesafe-ai/system-one-adapter-python/commit/e1d4cc938204b22fc5a3c3aca7044072fe3f712d)<br>[`0ac3b8ad8454`](https://github.com/typesafe-ai/WorkflowEvals/commit/0ac3b8ad845429f0d8e064ecfb2430a47c5a25cb) | MIT<br>MIT<br>Apache-2.0 | TypeSafe AI<br>TypeSafe AI<br>TypeSafe AI | `components/typesafe` | `pigpen-typesafe-client` | done | Go port of the TypeSafe SDK (typesafe-sdk-js, https://github.com/typesafe-ai/typesafe-sdk-js, v0.6.0) and of system-one-adapter-python, https://github.com/typesafe-ai/system-one-adapter-python (v0.2.1), both by TypeSafe AI (MIT). Cross-checks use WorkflowEvals, https://github.com/typesafe-ai/WorkflowEvals, by TypeSafe AI (Apache-2.0), commit 0ac3b8ad845429f0d8e064ecfb2430a47c5a25cb. |
+| `web-search` | [pi-web-access](https://github.com/nicobailon/pi-web-access) | [`9a734ed195da`](https://github.com/nicobailon/pi-web-access/commit/9a734ed195da2f4cccc2fb5e7128f6774a380f47) | MIT | Nico Bailon | `components/websearch` | `pigpen-websearch` | done | Go port of pi-web-access 0.33.0, https://github.com/nicobailon/pi-web-access, by Nico Bailon (MIT), at commit 9a734ed195da2f4cccc2fb5e7128f6774a380f47. |
 
 ## How to read it
 
@@ -63,33 +64,10 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 
 ## Details
 
-### `extension-porter`: Extension porter (pig-porter, pig-extension-porter)
+### `a2a`: A2A: serve PiG tasks, call remote agents
 
-- Kind: move. The strict porting Skill, the equivalence harness (pigeq) and the two Piglets that carry them. This is the workflow every other row is ported with.
-- Upstream path: `piglets/porter/skills/pig-porter` in PiG
-- Notes: Reviewed (ACCEPT-WITH-FIXES). Lane pigpen-porter-driver keeps tuning the Skill and harness from every port below. Reviewed and merged for the first release.
-
-### `dirty-repo-guard`: dirty-repo-guard
-
-- Kind: port. Pi example extension that refuses a session switch or fork while the git tree is dirty. The first port made with the porter.
-- Upstream path: `packages/coding-agent/examples/extensions/dirty-repo-guard.ts` in Pi
-- Notes: 11/11 scenarios identical to Pi, 17/17 mutations killed.
-
-### `herdr`: herdr agent-state reporter
-
-- Kind: original. Reports PiG idle, working and blocked to herdr through its documented pane report-agent contract.
-- Upstream path: `herdr-plugin` in herdr-pig
-- Notes: Go port on the public SDK (it replaced the earlier Node extension). Reviewed and merged for the first release.
-
-### `ollama-native`: Ollama native provider
-
-- Kind: original. Ollama as a PiG model provider through its native /api/chat: models from /api/tags, streaming with tool calls, no network at start-up.
-- Notes: Tests replay fixtures written to Ollama's documented wire format; not yet run against a live Ollama.
-
-### `web-search`: Web search and fetch (pi-web-access)
-
-- Kind: port. Search, fetch, retain sources and retrieve bounded content: providers, routing, cache, extraction. Delivered in reviewed slices.
-- Notes: npm 483,117 in 30 days, 1,562 stars (2026-09-29). No browser-cookie access by default; no paid fallback without configuration. Reviewed and merged for the first release.
+- Kind: adapter. Original adapter on a2a-go: an A2A server for PiG tasks and a client for remote agents, interoperating with kagent. Listener off unless configured.
+- Notes: No popular Pi A2A extension exists; @bacnh85/pi-a2a is a behaviour reference only. Reviewed and merged for the first release.
 
 ### `acp`: ACP: editors drive a PiG agent (pi-acp)
 
@@ -103,20 +81,86 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 - Upstream path: `clients/go` in Agent Host Protocol
 - Notes: Lowest demand of the protocol rows (1,206 npm downloads in 30 days); the protocol is Microsoft's and VS Code uses it. Reviewed and merged for the first release.
 
-### `a2a`: A2A: serve PiG tasks, call remote agents
+### `angry-pigs`: Angry Pigs
 
-- Kind: adapter. Original adapter on a2a-go: an A2A server for PiG tasks and a client for remote agents, interoperating with kagent. Listener off unless configured.
-- Notes: No popular Pi A2A extension exists; @bacnh85/pi-a2a is a behaviour reference only. Reviewed and merged for the first release.
+- Kind: move. Pig slingshot puzzle game; starts only on an explicit command.
+- Upstream path: `piglets/standard/extensions/angrypigs` in PiG
+- Notes: Reviewed and merged for the first release.
+
+### `autolith-bridge`: autolith-bridge: run Autolith jobs and sessions from PiG
+
+- Kind: adapter. Original Common Lisp extension that drives Autolith through its documented run-job command and, for primary sessions, its scripted-stdin client (0.67.47+) or, before 0.67.47, its detached-session and localgroup commands. Autolith is not bundled; it must be installed separately.
+- Notes: Common Lisp on the PiG Lisp SDK (PiG 0.8.0 or later). No Autolith code is copied or shipped; the extension only runs the `autolith` program. Awaiting review.
+
+### `context-info`: context-info (/context, /tools, /cost, /prompts)
+
+- Kind: original. Context, tools, cost and prompt inspection commands with an opt-in footer widget. Moved from the owner's own extensions to the public PiG Go SDK.
+- Notes: Moved unless a far more popular Pi extension covers the same job; the lane reports if one does. Reviewed and merged for the first release.
+
+### `dirty-repo-guard`: dirty-repo-guard
+
+- Kind: port. Pi example extension that refuses a session switch or fork while the git tree is dirty. The first port made with the porter.
+- Upstream path: `packages/coding-agent/examples/extensions/dirty-repo-guard.ts` in Pi
+- Notes: 11/11 scenarios identical to Pi, 17/17 mutations killed.
+
+### `extension-porter`: Extension porter (pig-porter, pig-extension-porter)
+
+- Kind: move. The strict porting Skill, the equivalence harness (pigeq) and the two Piglets that carry them. This is the workflow every other row is ported with.
+- Upstream path: `piglets/porter/skills/pig-porter` in PiG
+- Notes: Reviewed (ACCEPT-WITH-FIXES). Lane pigpen-porter-driver keeps tuning the Skill and harness from every port below. Reviewed and merged for the first release.
+
+### `herdr`: herdr agent-state reporter
+
+- Kind: original. Reports PiG idle, working and blocked to herdr through its documented pane report-agent contract.
+- Upstream path: `herdr-plugin` in herdr-pig
+- Notes: Go port on the public SDK (it replaced the earlier Node extension). Reviewed and merged for the first release.
 
 ### `jev`: Jev: typed judgments and gates (y0usaf/pi-jev)
 
 - Kind: port. Tool-call gate, output judge and jev_ask, with the roadmap's defect corrections. Opt-in; discloses that content leaves the machine.
 - Notes: Owner-approved foundation. Small ecosystem (605 npm downloads in 30 days); pi-warden and pi-typesafe are the more installed Jev packages. Reviewed and merged for the first release.
 
-### `typesafe-client`: TypeSafe client (typesafe-sdk-js, system-one-adapter-python)
+### `langfuse-observability`: Langfuse observability
 
-- Kind: port. Shared Go client for the TypeSafe API, plus a backend that answers the same typed questions with the model PiG is configured with. Used by jev, pi-typesafe and pi-warden.
-- Notes: Tests use a fake TypeSafe server; no real API call without an owner-supplied TYPESAFE_API_KEY. The Go contract is committed first so the three extension lanes can build against it. Reviewed and merged for the first release.
+- Kind: port. Traces prompts, turns, generations and tool calls to Langfuse. Opt-in; prompts leave the machine.
+- Notes: npm 249,668 in 30 days but 11 stars: the count looks partly automated. Size S, 4-7 days. Pairs with LangSmith (@langchain/langsmith-pi-extension) as one observability battery. No default telemetry in batteries.
+
+### `oh-my-pig`: oh-my-pig: omp's tools, prompt and commands
+
+- Kind: port. omp's model-facing surface (tool names, schemas, descriptions, prompt, commands) as one Go extension, for the oh-my-pig Piglet.
+- Upstream path: `packages/coding-agent` in oh-my-pi
+- Upstream path: `packages/babel-parser` in @babel/parser
+- Upstream path: `packages` in playwright
+- Notes: An homage, not a Pi extension: omp is a fork of Pi and these are its built-in tools, so there is no Pi oracle. Each area is proved by tests ported from omp's own and by a side-by-side run against omp. piglets/oh-my-pig/PARITY.md is the inventory.
+
+### `ollama-native`: Ollama native provider
+
+- Kind: original. Ollama as a PiG model provider through its native /api/chat: models from /api/tags, streaming with tool calls, no network at start-up.
+- Notes: Tests replay fixtures written to Ollama's documented wire format; not yet run against a live Ollama.
+
+### `pi-goal-x`: pi-goal-x (tmonk)
+
+- Kind: port. Durable goals: the scheduler, the goal and task tools, guided drafting, the dashboard, the completion auditor, the blocker oracle and the sixteen commands, over goal files under .pi/goals and an event ledger.
+- Notes: Complete port of pi-goal-x 0.32.3. 1048 exact twins and 1 named skip (the real-SDK prompt cache e2e) of 1049 upstream tests, 74 Pi-recorded scenarios, 1983 mutations all killed (51 equivalent mutants listed with reasons). Differences from the original and PiG-versus-Pi findings are in components/goal/port/PORT.md.
+
+### `pi-opencode-free`: pi-opencode-free
+
+- Kind: port. OpenCode Zen's free models as a keyless PiG provider: discovers them from the Zen endpoint, enriches them from models.dev, persists the catalog, and sends the OpenCode client headers on Chat Completions and Responses requests.
+
+### `pi-permission-system`: pi-permission-system (gotgenes)
+
+- Kind: port. Permission rules for tool calls: wildcard patterns, last-match-wins allow/ask/deny, scope merging, and a tool_call gate (partial: the rule engine and tool-name gating).
+- Notes: Partial: the wildcard matcher, rule evaluation and merging, the global config (schema-checked as the original checks it), and the tool_call gate for bash (simple commands and chains of them, with the original's wrapper floors) and tools decided by name, the skill-read gate, and withholding of denied tools. Not ported: the approval dialog, bash parsing, path rules, MCP and skill gates, project and agent scopes. 229 twins, 646 bash decisions and 91 config files recorded from the original, 8 Pi-recorded scenarios, 171 of 171 mutations killed.
+
+### `pi-powerline-footer`: pi-powerline-footer (Nico Bailon)
+
+- Kind: port. Powerline-style status bar: a configurable footer of segments (model, path, git, tokens, cost, context, time) with presets and separators.
+- Notes: Partial: the status bar (segments, layout, presets, config, git, tokens, cost, context, /powerline) is ported; the bash-mode editor, prompt queue, welcome header, vibes, quote reply, /cd and editor composition are not. 82 twins and 25 named skips of 107 slice cases, 6 Pi-recorded scenarios, 178 render states from the original, 152 mutations killed. MIT as declared in package.json (the repository has no LICENSE file; the owner approved).
+
+### `pi-subagents`: pi-subagents (Nico Bailon)
+
+- Kind: port. Delegation to specialist agents (partial: agent and chain definitions, discovery, the subagent tool's list and get, and single-agent and chain runs through a child pig process).
+- Notes: Partial: frontmatter, agent and chain definitions and discovery, the subagents_enable loader, subagent list and get, and a Go-native run of one agent or a chain through a child pig process (task on stdin, nesting to depth 2, 4 children at once, a cancelled call stops its child). Not ported: parallel, async and workflow runs, council mode, worktree isolation, fleet views, steering, the watchdog and missions. 41 twins, 5 Pi-recorded scenarios, 116 of 116 mutations killed.
 
 ### `pi-typesafe`: pi-typesafe (DevMortimer)
 
@@ -127,6 +171,11 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 
 - Kind: port. Guardrails that steer instead of interrupt: irreversible calls, off-task calls, stuck loops, unverified done claims. Opt-in, on the shared Go client.
 - Notes: npm 7,030 in 30 days, 154 stars (2026-09-29). Depends on the typesafe-client row. A launch-video demo feature; the own-model backend must work. Re-pinned at the warden merge from 0f11867 (the listing-time head) to a12b2703, the commit the port was made against (components/warden/provenance.json); the pi-typesafe upstream is its second one. Reviewed and merged for the first release.
+
+### `pig-model-tweaks`: pig-model-tweaks
+
+- Kind: port. Model-selection tweaks: remember the picked model across sessions, pin an OpenRouter model to one upstream provider, and guard prompts against a model outside the allow-list.
+- Upstream path: `extensions` in pi-tweaks
 
 ### `pig-play`: pig-play: shared pig sprite and terminal game library
 
@@ -140,44 +189,11 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 - Upstream path: `piglets/standard/extensions/pigrunner` in PiG
 - Notes: Reviewed and merged for the first release.
 
-### `angry-pigs`: Angry Pigs
-
-- Kind: move. Pig slingshot puzzle game; starts only on an explicit command.
-- Upstream path: `piglets/standard/extensions/angrypigs` in PiG
-- Notes: Reviewed and merged for the first release.
-
 ### `pig-snake`: Pig Snake
 
 - Kind: original. New snake game where every apple adds another pig head, so a herd forms behind the leader. Explicit command only.
 - Upstream path: `piglets/standard/extensions/angrypigs` in PiG
 - Notes: Sprite access sits behind one interface so it can switch to the shared pig-play library. Reviewed and merged for the first release.
-
-### `session-ingest`: session-ingest (read_session)
-
-- Kind: original. Read another PiG session: turn, tools and stats modes. Moved from the owner's own extensions to the public PiG Go SDK.
-- Notes: No popular equivalent exists. Reviewed and merged for the first release.
-
-### `context-info`: context-info (/context, /tools, /cost, /prompts)
-
-- Kind: original. Context, tools, cost and prompt inspection commands with an opt-in footer widget. Moved from the owner's own extensions to the public PiG Go SDK.
-- Notes: Moved unless a far more popular Pi extension covers the same job; the lane reports if one does. Reviewed and merged for the first release.
-
-### `skills`: General development Skills (dev-skills)
-
-- Kind: port. Eight general development Skills (tdd, diagnosing-bugs, handoff, research, grilling, prototype, code-review, commit) adapted from public Skills, as one Skills Package. Not in batteries.
-- Notes: Names take the pigpen- prefix the Skill gate requires. Release 0.2.0 re-bases every adaptation on the pinned commits (the first release's earlier revision was not recorded); upstream-map.json maps each shipped file to its upstream path and blob with its adaptations, and scripts/dev-skills-drift.mjs fails on drift. Whether the Skills should instead be faithful copies is an owner decision (status/dev-skills.md). Reviewed and merged for the first release.
-
-### `rpiv-todo`: rpiv-todo
-
-- Kind: port. Model-facing todo list shown as a live overlay that survives reload and compaction.
-- Upstream path: `packages/rpiv-todo` in rpiv-mono
-- Notes: npm 200,994 in 30 days. Size S, 3-5 days. The overlay is widget lines (Go SDK stand-in). Go port green: 209 twins, 16 Pi-recorded scenarios, 105 mutations killed; locales not ported (English only, an approved exclusion).
-
-### `rpiv-ask-user-question`: rpiv-ask-user-question
-
-- Kind: port. Structured multi-question questionnaire the model calls instead of guessing, with an RPC fallback and locales.
-- Upstream path: `packages/rpiv-ask-user-question` in rpiv-mono
-- Notes: npm 274,750 in 30 days. Size M, 6-10 days. Ported: the tool, validation, envelope, dialog walker, events, reconciler and the interactive questionnaire (state and view layers, preview pane, locales) on the shared pitui Package: 624 exact twins and 23 named skips of the 647 upstream cases, 173 scenarios (1,276 frames) compared with the original under Pi 1402973a, 16 Pi-recorded RPC scenarios (15 pass; two-calls differs between PiG and Pi, PiG core bug B3), 111 mutations killed. Differences, each named in PORT.md: the collapse key shows a one-line row and the external editor key reports a refusal (PiG SDK lacks the overlay handle and terminal suspend), no terminal bell and keybinding overrides read from keybindings.json; syntax highlighting (PiG's highlight.js port, in pitui) and the locales (English unless rpiv-i18n is installed) match the original.
 
 ### `plannotator`: Plannotator
 
@@ -191,36 +207,17 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 - Upstream path: `pi-extension` in ponytail
 - Notes: Part of the pig-essentials Piglet (no Node). Ports the Pi extension and the six Skills only; the project's other platform adapters are not ported. 22 twins and 1 named skip of 23, 13 Pi-recorded scenarios, 69 mutations killed. The status indicator is plain text (no theme in the Go SDK). Do not repeat the author's own savings claims as ours.
 
-### `langfuse-observability`: Langfuse observability
+### `rpiv-ask-user-question`: rpiv-ask-user-question
 
-- Kind: port. Traces prompts, turns, generations and tool calls to Langfuse. Opt-in; prompts leave the machine.
-- Notes: npm 249,668 in 30 days but 11 stars: the count looks partly automated. Size S, 4-7 days. Pairs with LangSmith (@langchain/langsmith-pi-extension) as one observability battery. No default telemetry in batteries.
+- Kind: port. Structured multi-question questionnaire the model calls instead of guessing, with an RPC fallback and locales.
+- Upstream path: `packages/rpiv-ask-user-question` in rpiv-mono
+- Notes: npm 274,750 in 30 days. Size M, 6-10 days. Ported: the tool, validation, envelope, dialog walker, events, reconciler and the interactive questionnaire (state and view layers, preview pane, locales) on the shared pitui Package: 624 exact twins and 23 named skips of the 647 upstream cases, 173 scenarios (1,276 frames) compared with the original under Pi 1402973a, 16 Pi-recorded RPC scenarios (15 pass; two-calls differs between PiG and Pi, PiG core bug B3), 111 mutations killed. Differences, each named in PORT.md: the collapse key shows a one-line row and the external editor key reports a refusal (PiG SDK lacks the overlay handle and terminal suspend), no terminal bell and keybinding overrides read from keybindings.json; syntax highlighting (PiG's highlight.js port, in pitui) and the locales (English unless rpiv-i18n is installed) match the original.
 
-### `pi-subagents`: pi-subagents (Nico Bailon)
+### `rpiv-todo`: rpiv-todo
 
-- Kind: port. Delegation to specialist agents (partial: agent and chain definitions, discovery, the subagent tool's list and get, and single-agent and chain runs through a child pig process).
-- Notes: Partial: frontmatter, agent and chain definitions and discovery, the subagents_enable loader, subagent list and get, and a Go-native run of one agent or a chain through a child pig process (task on stdin, nesting to depth 2, 4 children at once, a cancelled call stops its child). Not ported: parallel, async and workflow runs, council mode, worktree isolation, fleet views, steering, the watchdog and missions. 41 twins, 5 Pi-recorded scenarios, 116 of 116 mutations killed.
-
-### `pi-powerline-footer`: pi-powerline-footer (Nico Bailon)
-
-- Kind: port. Powerline-style status bar: a configurable footer of segments (model, path, git, tokens, cost, context, time) with presets and separators.
-- Notes: Partial: the status bar (segments, layout, presets, config, git, tokens, cost, context, /powerline) is ported; the bash-mode editor, prompt queue, welcome header, vibes, quote reply, /cd and editor composition are not. 82 twins and 25 named skips of 107 slice cases, 6 Pi-recorded scenarios, 178 render states from the original, 152 mutations killed. MIT as declared in package.json (the repository has no LICENSE file; the owner approved).
-
-### `pi-goal-x`: pi-goal-x (tmonk)
-
-- Kind: port. Durable goals: the scheduler, the goal and task tools, guided drafting, the dashboard, the completion auditor, the blocker oracle and the sixteen commands, over goal files under .pi/goals and an event ledger.
-- Notes: Complete port of pi-goal-x 0.32.3. 1048 exact twins and 1 named skip (the real-SDK prompt cache e2e) of 1049 upstream tests, 74 Pi-recorded scenarios, 1983 mutations all killed (51 equivalent mutants listed with reasons). Differences from the original and PiG-versus-Pi findings are in components/goal/port/PORT.md.
-
-### `pi-permission-system`: pi-permission-system (gotgenes)
-
-- Kind: port. Permission rules for tool calls: wildcard patterns, last-match-wins allow/ask/deny, scope merging, and a tool_call gate (partial: the rule engine and tool-name gating).
-- Notes: Partial: the wildcard matcher, rule evaluation and merging, the global config (schema-checked as the original checks it), and the tool_call gate for bash (simple commands and chains of them, with the original's wrapper floors) and tools decided by name, the skill-read gate, and withholding of denied tools. Not ported: the approval dialog, bash parsing, path rules, MCP and skill gates, project and agent scopes. 229 twins, 646 bash decisions and 91 config files recorded from the original, 8 Pi-recorded scenarios, 171 of 171 mutations killed.
-
-### `tintinweb-tasks`: @tintinweb/pi-tasks
-
-- Kind: port. Claude Code-style task tracking: seven task tools, a /tasks menu, a live widget, system reminders, and task execution by subagents over the event bus.
-- Upstream path: `src` in pi-tasks
-- Notes: Part of the pig-essentials Piglet (no Node). 386 twins and 3 named skips of 389 upstream cases, 15 Pi-recorded scenarios, 115 mutations killed. The widget is pre-rendered rows (Go SDK stand-in). Go port green: 386 twins, 15 Pi-recorded scenarios, 115 mutations killed.
+- Kind: port. Model-facing todo list shown as a live overlay that survives reload and compaction.
+- Upstream path: `packages/rpiv-todo` in rpiv-mono
+- Notes: npm 200,994 in 30 days. Size S, 3-5 days. The overlay is widget lines (Go SDK stand-in). Go port green: 209 twins, 16 Pi-recorded scenarios, 105 mutations killed; locales not ported (English only, an approved exclusion).
 
 ### `rpiv-web-tools`: @juicesharp/rpiv-web-tools
 
@@ -228,11 +225,15 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 - Upstream path: `packages/rpiv-web-tools` in rpiv-mono
 - Notes: Part of the pig-essentials Piglet (no Node). Partial: the GitHub URL interceptor (opt-in) is not ported. 82 twins and 2 named skips, 190 cases deferred by name (index 106, interceptor 84), 14 Pi-recorded scenarios, a differential test of htmlToText and truncateHead, 97 mutations killed. No network or process at startup.
 
-### `tintinweb-subagents`: @tintinweb/pi-subagents (tintinweb)
+### `session-ingest`: session-ingest (read_session)
 
-- Kind: port. Claude Code-style subagents (partial): the Agent tool, get_subagent_result, steer_subagent and /agents, agent types and files, a concurrency queue and the event-bus protocol pi-tasks uses, each agent a child pig process. Not nicobailon/pi-subagents.
-- Upstream path: `src` in pi-subagents
-- Notes: Part of the pig-essentials Piglet (no Node). Partial: a tested slice. Not ported: the JS workflow runtime, scheduling, worktree isolation, @mentions, widget/fleet/viewer UI, memory, nested delegation. 122 twins (agent-types, custom-agents), 1907 cases deferred by name, 3 Pi-recorded scenarios, 81 mutations killed. Agents run as child pig processes. Different project from the nicobailon port.
+- Kind: original. Read another PiG session: turn, tools and stats modes. Moved from the owner's own extensions to the public PiG Go SDK.
+- Notes: No popular equivalent exists. Reviewed and merged for the first release.
+
+### `skills`: General development Skills (dev-skills)
+
+- Kind: port. Eight general development Skills (tdd, diagnosing-bugs, handoff, research, grilling, prototype, code-review, commit) adapted from public Skills, as one Skills Package. Not in batteries.
+- Notes: Names take the pigpen- prefix the Skill gate requires. Release 0.2.0 re-bases every adaptation on the pinned commits (the first release's earlier revision was not recorded); upstream-map.json maps each shipped file to its upstream path and blob with its adaptations, and scripts/dev-skills-drift.mjs fails on drift. Whether the Skills should instead be faithful copies is an owner decision (status/dev-skills.md). Reviewed and merged for the first release.
 
 ### `superpowers`: superpowers (obra)
 
@@ -240,16 +241,24 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 - Upstream path: `skills` in superpowers
 - Notes: The pig-essentials Piglet selects the Skills only. Only names and Skill references change in the Skills (skills tree vendored byte for byte; 2 kinds of change, recorded in ADAPTATIONS.md); the original's hooks are not included. The original's Pi extension is ported to Go (extensions/superpowers): the original under Pi equals the port under PiG on 5 scenarios, 4 exact twins and 2 named skips of its 6 tests, mutations all killed. The Node helpers are ported to Go as tools (extensions/superpowers-tools: brainstorm_server, render_skill_graphs), proven against the Node originals on fixtures. The pin is v7.0.0.
 
-### `pig-model-tweaks`: pig-model-tweaks
+### `tintinweb-subagents`: @tintinweb/pi-subagents (tintinweb)
 
-- Kind: port. Model-selection tweaks: remember the picked model across sessions, pin an OpenRouter model to one upstream provider, and guard prompts against a model outside the allow-list.
-- Upstream path: `extensions` in pi-tweaks
+- Kind: port. Claude Code-style subagents (partial): the Agent tool, get_subagent_result, steer_subagent and /agents, agent types and files, a concurrency queue and the event-bus protocol pi-tasks uses, each agent a child pig process. Not nicobailon/pi-subagents.
+- Upstream path: `src` in pi-subagents
+- Notes: Part of the pig-essentials Piglet (no Node). Partial: a tested slice. Not ported: the JS workflow runtime, scheduling, worktree isolation, @mentions, widget/fleet/viewer UI, memory, nested delegation. 122 twins (agent-types, custom-agents), 1907 cases deferred by name, 3 Pi-recorded scenarios, 81 mutations killed. Agents run as child pig processes. Different project from the nicobailon port.
 
-### `pi-opencode-free`: pi-opencode-free
+### `tintinweb-tasks`: @tintinweb/pi-tasks
 
-- Kind: port. OpenCode Zen's free models as a keyless PiG provider: discovers them from the Zen endpoint, enriches them from models.dev, persists the catalog, and sends the OpenCode client headers on Chat Completions and Responses requests.
+- Kind: port. Claude Code-style task tracking: seven task tools, a /tasks menu, a live widget, system reminders, and task execution by subagents over the event bus.
+- Upstream path: `src` in pi-tasks
+- Notes: Part of the pig-essentials Piglet (no Node). 386 twins and 3 named skips of 389 upstream cases, 15 Pi-recorded scenarios, 115 mutations killed. The widget is pre-rendered rows (Go SDK stand-in). Go port green: 386 twins, 15 Pi-recorded scenarios, 115 mutations killed.
 
-### `autolith-bridge`: autolith-bridge: run Autolith jobs and sessions from PiG
+### `typesafe-client`: TypeSafe client (typesafe-sdk-js, system-one-adapter-python)
 
-- Kind: adapter. Original Common Lisp extension that drives Autolith through its documented run-job command and, for primary sessions, its scripted-stdin client (0.67.47+) or, before 0.67.47, its detached-session and localgroup commands. Autolith is not bundled; it must be installed separately.
-- Notes: Common Lisp on the PiG Lisp SDK (PiG 0.8.0 or later). No Autolith code is copied or shipped; the extension only runs the `autolith` program. Awaiting review.
+- Kind: port. Shared Go client for the TypeSafe API, plus a backend that answers the same typed questions with the model PiG is configured with. Used by jev, pi-typesafe and pi-warden.
+- Notes: Tests use a fake TypeSafe server; no real API call without an owner-supplied TYPESAFE_API_KEY. The Go contract is committed first so the three extension lanes can build against it. Reviewed and merged for the first release.
+
+### `web-search`: Web search and fetch (pi-web-access)
+
+- Kind: port. Search, fetch, retain sources and retrieve bounded content: providers, routing, cache, extraction. Delivered in reviewed slices.
+- Notes: npm 483,117 in 30 days, 1,562 stars (2026-09-29). No browser-cookie access by default; no paid fallback without configuration. Reviewed and merged for the first release.
