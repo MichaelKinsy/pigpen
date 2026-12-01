@@ -287,7 +287,7 @@ func TestMenusHandleKittyCSIuKeys(t *testing.T) {
 }
 
 func TestExtensionFactoryRegistersAllCommands(t *testing.T) {
-	t.Setenv("PIG_CODING_AGENT_DIR", t.TempDir())
+	t.Setenv("PIG_EXT_HOST_INFO", `{"agentDir":"`+filepath.ToSlash(t.TempDir())+`"}`)
 	ext := Extension()
 	if ext == nil {
 		t.Fatal("Extension() returned nil")

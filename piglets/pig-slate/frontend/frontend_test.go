@@ -142,18 +142,12 @@ func TestSlateFrontendAllProgressStylesAndConfigPath(t *testing.T) {
 		t.Errorf("snake frame 0 = %q, missing @>", got)
 	}
 
-	s := &session{
-		env: fe.Env{
-			Getenv: func(k string) string {
-				if k == "PIG_CODING_AGENT_DIR" {
-					return "/tmp/agent-dir"
-				}
-				return ""
-			},
-		},
-	}
-	if got := s.resolveConfigPath(); got != "/tmp/agent-dir/pi-slate.json" {
-		t.Errorf("resolveConfigPath = %q, want /tmp/agent-dir/pi-slate.json", got)
+	tmpDir := t.TempDir()
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, tmpDir))
+	s := &session{}
+	got, err := s.resolveConfigPath()
+	if err != nil || got != filepath.Join(tmpDir, "pi-slate.json") {
+		t.Errorf("resolveConfigPath = (%q, %v), want (%q, nil)", got, err, filepath.Join(tmpDir, "pi-slate.json"))
 	}
 }
 
@@ -512,20 +506,12 @@ func TestSlateFrontendSoftWrappedComposer(t *testing.T) {
 
 func TestSlateFrontendReloadPrefsMtimeCache(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, dir))
 	cfgPath := filepath.Join(dir, "pi-slate.json")
 	if err := os.WriteFile(cfgPath, []byte(`{"focused":true,"progress":"snake"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := &session{
-		env: fe.Env{
-			Getenv: func(k string) string {
-				if k == "PIG_CODING_AGENT_DIR" {
-					return dir
-				}
-				return ""
-			},
-		},
-	}
+	s := &session{}
 	s.reloadPrefs()
 	if s.prefReads != 1 || !s.prefs.Focused || s.prefs.Progress != "snake" {
 		t.Fatalf("first load mismatch: reads=%d prefs=%+v", s.prefReads, s.prefs)
@@ -546,5 +532,67 @@ func TestSlateFrontendReloadPrefsMtimeCache(t *testing.T) {
 	s.reloadPrefs()
 	if s.prefReads != 2 || s.prefs.Focused || s.prefs.Progress != "dna-helix" {
 		t.Fatalf("reloaded prefs mismatch: reads=%d prefs=%+v", s.prefReads, s.prefs)
+	}
+}
+
+func TestSlateFrontendSanitizesTabsAndEscapesAcrossAllSurfaces(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("PIG_EXT_HOST_INFO", fmt.Sprintf(`{"agentDir":%q}`, t.TempDir()))
+	sess, err := Frontend().Open(fe.Env{
+		Out:     &buf,
+		Columns: 60,
+		Getenv:  func(string) string { return "" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	s := sess.(*session)
+	s.mu.Lock()
+	s.cols = 60
+	s.rows = 30
+	s.prefs.Focused = true
+	s.mu.Unlock()
+
+	err = sess.Apply(fe.Frame{
+		Theme: &fe.Theme{Name: "tokyo-night", Dark: true, Colors: map[string]string{"pageBg": "#1a1b26", "accent": "#7aa2f7"}},
+		Ops: []fe.Op{
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t1", Index: 0, Node: fe.ToolCard{
+				Name: "bash", Header: "bash", Status: fe.ToolDone, Expanded: true,
+				Output: "\tindented\t\x1b[31mINJECTED\x1b[0m\r\n",
+			}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "t2", Index: 1, Node: fe.ToolCard{
+				Name: "edit", Header: "edit a.go", Status: fe.ToolDone,
+				Diff: &fe.Diff{Path: "a.go", Text: "+\treturn\t\x1b[2Jbad\r\n"},
+			}},
+			{Kind: fe.Insert, Region: fe.RegionMain, ID: "m1", Index: 2, Node: fe.MarkdownText{
+				Role: fe.RoleAssistant,
+				Text: "```go\n\tfunc f() { _ = \"\x1b[31mred\" }\n```",
+			}},
+			{Kind: fe.Insert, Region: fe.RegionDock, ID: "ed", Index: 0, Node: fe.Editor{
+				Text: "hello\t\x1bworld", Cursor: 5,
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s.mu.Lock()
+	lines := s.buildFrameLinesLocked()
+	s.mu.Unlock()
+
+	for i, ln := range lines {
+		if strings.ContainsRune(ln, '\t') {
+			t.Fatalf("row %d contains raw tab byte: %q", i, ln)
+		}
+		if w := tui.VisibleWidth(ln); w > 60 {
+			t.Fatalf("row %d width = %d > 60: %q", i, w, tui.StripTerminalSequences(ln))
+		}
+	}
+	joined := tui.StripTerminalSequences(strings.Join(lines, "\n"))
+	if !strings.Contains(joined, "\\x1b") {
+		t.Fatalf("expected escaped \\x1b control byte in rendered frame:\n%s", joined)
 	}
 }

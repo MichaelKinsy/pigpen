@@ -67,33 +67,8 @@ func (s *slateState) owns(surface string) bool {
 	return HasSurface(s.selected, surface)
 }
 
-func resolveAgentDir(ctx *sdk.Context) string {
-	if dir, err := sdk.AgentDir(); err == nil && dir != "" {
-		return dir
-	}
-	if v := strings.TrimSpace(os.Getenv("PIG_CODING_AGENT_DIR")); v != "" {
-		return v
-	}
-	if os.Getenv("PIG_USE_PI_DIRS") == "1" {
-		if v := strings.TrimSpace(os.Getenv("PI_CODING_AGENT_DIR")); v != "" {
-			return v
-		}
-	}
-	if ctx != nil {
-		if home, err := ctx.ConfigHome(); err == nil && home != "" {
-			return filepath.Join(home, "agent")
-		}
-	}
-	if v := strings.TrimSpace(os.Getenv("PIG_HOME")); v != "" {
-		return filepath.Join(v, "agent")
-	}
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		return filepath.Join(xdg, "pig", "agent")
-	}
-	if h, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(h, ".pig", "agent")
-	}
-	return ""
+func resolveAgentDir() (string, error) {
+	return sdk.AgentDir()
 }
 
 func (s *slateState) resolveConfigPath(ctx sdk.Context) string {
@@ -105,7 +80,10 @@ func (s *slateState) resolveConfigPath(ctx sdk.Context) string {
 	}
 	s.mu.Unlock()
 
-	agentDir := resolveAgentDir(&ctx)
+	agentDir, err := resolveAgentDir()
+	if err != nil || agentDir == "" {
+		return ""
+	}
 	p := filepath.Join(agentDir, "pi-slate.json")
 	s.mu.Lock()
 	s.configPath = p
@@ -126,8 +104,9 @@ func (s *slateState) loadInitialConfig(configPath string) {
 func (s *slateState) wire() {
 	// Preload config from resolved agent dir so early registrations (tool-cards, shortcuts)
 	// match onSessionStart's resolveAgentDir(&ctx).
-	earlyDir := resolveAgentDir(nil)
-	s.loadInitialConfig(filepath.Join(earlyDir, "pi-slate.json"))
+	if earlyDir, err := resolveAgentDir(); err == nil && earlyDir != "" {
+		s.loadInitialConfig(filepath.Join(earlyDir, "pi-slate.json"))
+	}
 	// Tool-cards surface: Claude Code tool renderer + diff cards.
 	if s.owns("tool-cards") && s.cfg.ToolStyle != "default" {
 		InstallClaudeToolStyle(s.ext)
@@ -621,9 +600,6 @@ func (s *slateState) toggleFooter(ctx sdk.Context, val string) error {
 }
 
 func (s *slateState) runThemePicker(ctx sdk.Context) error {
-	if agentDir := resolveAgentDir(&ctx); agentDir != "" {
-		_ = EnsureInstalledThemes(agentDir)
-	}
 	initial := ctx.UITheme().Name
 	if initial == "" {
 		initial = SlateNativeTheme

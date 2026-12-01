@@ -407,45 +407,19 @@ func defaultSlatePrefs() slatePrefs {
 	}
 }
 
-func (s *session) resolveConfigPath() string {
-	if s.env.Getenv == nil {
-		if dir, err := sdk.AgentDir(); err == nil && dir != "" {
-			return filepath.Join(dir, "pi-slate.json")
-		}
+func (s *session) resolveConfigPath() (string, error) {
+	dir, err := sdk.AgentDir()
+	if err != nil {
+		return "", err
 	}
-	getenv := s.env.Getenv
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	if v := strings.TrimSpace(getenv("PIG_CODING_AGENT_DIR")); v != "" {
-		return filepath.Join(v, "pi-slate.json")
-	}
-	if getenv("PIG_USE_PI_DIRS") == "1" {
-		if v := strings.TrimSpace(getenv("PI_CODING_AGENT_DIR")); v != "" {
-			return filepath.Join(v, "pi-slate.json")
-		}
-	}
-	if v := strings.TrimSpace(getenv("PIG_HOME")); v != "" {
-		return filepath.Join(v, "agent", "pi-slate.json")
-	}
-	if xdg := strings.TrimSpace(getenv("XDG_CONFIG_HOME")); xdg != "" {
-		return filepath.Join(xdg, "pig", "agent", "pi-slate.json")
-	}
-	// When a test supplies an explicit Getenv that returns empty for all vars, do not read real HOME.
-	if s.env.Getenv != nil {
-		return ""
-	}
-	if h, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(h, ".pig", "agent", "pi-slate.json")
-	}
-	return ""
+	return filepath.Join(dir, "pi-slate.json"), nil
 }
 
 // reloadPrefs reloads pi-slate.json only when the file's path, existence, ModTime,
 // or Size changes, avoiding per-frame ReadFile + json.Unmarshal during streaming.
 func (s *session) reloadPrefs() {
-	cfgPath := s.resolveConfigPath()
-	if cfgPath == "" {
+	cfgPath, err := s.resolveConfigPath()
+	if err != nil || cfgPath == "" {
 		if s.prefCache.loaded && s.prefCache.path == "" && !s.prefCache.exists {
 			return
 		}
