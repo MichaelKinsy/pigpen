@@ -225,7 +225,7 @@ Staging copies local source, licenses, and executable permissions. It excludes
 missing local Packages, invalid YAML, and generated-destination collisions.
 PiG still validates the resulting manifests and selected members.
 
-Every Piglet manifest lists five build targets: `linux/amd64`, `linux/arm64`,
+Every Piglet manifest but `pig-autolith` (`linux/amd64` and `darwin/arm64`) lists five build targets: `linux/amd64`, `linux/arm64`,
 `darwin/arm64`, `darwin/amd64` and `windows/amd64`. `pig piglet build` builds only the
 machine it runs on, so a local Binary build names that machine:
 `npm run build:piglet -- <piglet-name>` does this for you, and a direct
@@ -307,6 +307,7 @@ piglets/
   herdr/                            PiG plus the herdr agent-state reporter
     piglet.yaml, catalog.json, README.md, tests/   (tests/ runs real pig: npm run test:pig)
   pig-tern/                         coming soon: PiG as Tern's agent (not in this repository yet)
+  pig-autolith/                     Lisp Piglet: the autolith-bridge extension (autolith_job, autolith_session, /autolith); needs SBCL, Autolith and a model login
 scripts/stage-piglets.mjs            materializes local shared Packages
 dist/staged/                        GENERATED, gitignored local Piglet trees
 scripts/generate-index.mjs           derives catalog data from authored compositions
@@ -335,7 +336,7 @@ SECURITY.md                         private security reporting guidance
 
 ## Maintain and validate
 
-Use Node.js 24 and PiG 0.5.3 (CI builds the pig from the pinned PiG commit). PiG is the
+Use Node.js 24 and PiG 0.7.0 (CI builds the pig from the pinned PiG commit). PiG is the
 authority for the closed Piglet manifest and resource contract.
 
 ```sh
@@ -382,7 +383,7 @@ fixture provider. It checks exact Skill delivery, selection, source preservation
 restaging, and path safety. It does not measure an LLM's ability to follow the Skill.
 
 The scenario also checks that an explicit `tools: []` reaches the provider with
-no tools; it passes on PiG 0.5.3 and the assertion stays as a regression guard. CI runs `npm run validate`, `test:porter`,
+no tools; it passes on PiG 0.7.0 and the assertion stays as a regression guard. CI runs `npm run validate`, `test:porter`,
 `test:tool-scope`, `test:moved` and `test:go-ports` with the pig it builds from the pinned PiG commit. No hosted CI pass is
 claimed yet (these steps were run locally with that pig, not on GitHub). CI also runs `test:packages`, `test:npm-packages`,
 `test:npm-piglets` and the release rehearsal, each in its own parallel `slow-checks` job (one serial job ran past its 45-minute
