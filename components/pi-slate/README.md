@@ -1,6 +1,6 @@
 # pi-slate (Go port for PiG)
 
-A native Go port of [pi-slate](https://github.com/GaganSD/coding-agent-toolkit/tree/main/pi-slate) (`v0.4.2`, commit `358d243e18e078334d561f71de2be03c30dc78a1`) by Gagan Devagiri for **PiG 0.8.0**, with zero Node.js dependencies and full Piglet binary fusion support.
+A native Go port of [pi-slate](https://github.com/GaganSD/coding-agent-toolkit/tree/main/pi-slate) (`v0.4.2`, commit `358d243e18e078334d561f71de2be03c30dc78a1`) by Gagan Devagiri for **PiG 0.9.0**, with zero Node.js dependencies and full Piglet binary fusion support.
 
 ## What's Included
 

@@ -16,10 +16,16 @@ import (
 func TestSlateFrontendSplitSidebarAndTranscriptGrouping(t *testing.T) {
 	var buf bytes.Buffer
 	f := Frontend()
+	tmpAgent := t.TempDir()
 	sess, err := f.Open(fe.Env{
 		Out:     &buf,
 		Columns: 120,
-		Getenv:  func(string) string { return "" },
+		Getenv: func(k string) string {
+			if k == "PIG_CODING_AGENT_DIR" {
+				return tmpAgent
+			}
+			return ""
+		},
 	})
 	if err != nil || sess == nil {
 		t.Fatalf("Open failed: sess=%v err=%v", sess, err)
@@ -153,10 +159,16 @@ func TestSlateFrontendAllProgressStylesAndConfigPath(t *testing.T) {
 
 func TestSlateFrontendAltScreenFullBgAndContracts(t *testing.T) {
 	var buf bytes.Buffer
+	tmpAgent := t.TempDir()
 	sess, err := Frontend().Open(fe.Env{
 		Out:     &buf,
 		Columns: 100,
-		Getenv:  func(string) string { return "" },
+		Getenv: func(k string) string {
+			if k == "PIG_CODING_AGENT_DIR" {
+				return tmpAgent
+			}
+			return ""
+		},
 	})
 	if err != nil || sess == nil {
 		t.Fatalf("Open failed: sess=%v err=%v", sess, err)
@@ -186,8 +198,8 @@ func TestSlateFrontendAltScreenFullBgAndContracts(t *testing.T) {
 		t.Fatalf("session does not implement fe.StructuredTranscriptSession")
 	}
 	opts := stSess.StructuredTranscript()
-	if !opts.Toasts || !opts.AssistantTurns || !opts.FormCards {
-		t.Fatalf("StructuredTranscript() = %+v, want all true", opts)
+	if !opts.Toasts || !opts.AssistantTurns || opts.FormCards {
+		t.Fatalf("StructuredTranscript() = %+v, want Toasts=true, AssistantTurns=true, FormCards=false", opts)
 	}
 
 	s := sess.(*session)
@@ -246,10 +258,16 @@ func TestSlateFrontendAltScreenFullBgAndContracts(t *testing.T) {
 
 func TestSlateFrontendTranscriptScrollingAndJumpIndicator(t *testing.T) {
 	var buf bytes.Buffer
+	tmpAgent := t.TempDir()
 	sess, err := Frontend().Open(fe.Env{
 		Out:     &buf,
 		Columns: 80,
-		Getenv:  func(string) string { return "" },
+		Getenv: func(k string) string {
+			if k == "PIG_CODING_AGENT_DIR" {
+				return tmpAgent
+			}
+			return ""
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -330,10 +348,16 @@ func TestSlateFrontendTranscriptScrollingAndJumpIndicator(t *testing.T) {
 
 func TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle(t *testing.T) {
 	var buf bytes.Buffer
+	tmpAgent := t.TempDir()
 	sess, err := Frontend().Open(fe.Env{
 		Out:     &buf,
 		Columns: 90,
-		Getenv:  func(string) string { return "" },
+		Getenv: func(k string) string {
+			if k == "PIG_CODING_AGENT_DIR" {
+				return tmpAgent
+			}
+			return ""
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -436,10 +460,16 @@ func TestSlateFrontendMarkdownCodeBlocksDiffsAndToolGroupToggle(t *testing.T) {
 
 func TestSlateFrontendSoftWrappedComposer(t *testing.T) {
 	var buf bytes.Buffer
+	tmpAgent := t.TempDir()
 	sess, err := Frontend().Open(fe.Env{
 		Out:     &buf,
 		Columns: 40,
-		Getenv:  func(string) string { return "" },
+		Getenv: func(k string) string {
+			if k == "PIG_CODING_AGENT_DIR" {
+				return tmpAgent
+			}
+			return ""
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -287,9 +287,31 @@ func TestMenusHandleKittyCSIuKeys(t *testing.T) {
 }
 
 func TestExtensionFactoryRegistersAllCommands(t *testing.T) {
+	t.Setenv("PIG_CODING_AGENT_DIR", t.TempDir())
 	ext := Extension()
 	if ext == nil {
 		t.Fatal("Extension() returned nil")
+	}
+}
+
+func TestFreshInstallFirstSavePreservesSidebarAndTranscript(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PIG_CODING_AGENT_DIR", dir)
+	cfgPath := filepath.Join(dir, "pi-slate.json")
+	ext := sdk.New("pi-slate")
+	st := newSlateState(ext)
+	next, warning, err := st.savePatch(cfgPath, map[string]any{"density": "compact"})
+	if err != nil || warning != "" {
+		t.Fatalf("savePatch failed: warning=%q err=%v", warning, err)
+	}
+	if next.Focused {
+		t.Fatalf("expected fresh first save to preserve focused=false (sidebar visible), got focused=true")
+	}
+	if !HasSurface(next.Surfaces, "transcript") {
+		t.Fatalf("expected fresh first save to keep transcript surface, got %v", next.Surfaces)
+	}
+	if next.Density != "compact" {
+		t.Fatalf("expected density=compact, got %q", next.Density)
 	}
 }
 

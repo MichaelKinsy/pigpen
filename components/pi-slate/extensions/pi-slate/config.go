@@ -12,7 +12,7 @@ import (
 const (
 	SlateVersion         = "0.4.2"
 	SurfaceConfigVersion = 1
-	SlateIssuesURL       = "https://github.com/GaganSD/coding-agent-toolkit/issues"
+	SlateIssuesURL       = "https://github.com/MichaelKinsy/pigpen/issues"
 	SlateNativeTheme     = "system"
 	SlateDefaultTheme    = "tokyo-night"
 	SlateUsage           = "Usage: /slate diagnostics | surfaces [set <names...>|full|none] | density [comfortable|compact] | footer [standard|minimal] | width [default|narrow|medium|wide|<percent>] | focused [on|off] | pid [on|off] | effort-border [on|off] | progress [waves|dna-helix|snake|cylon-scanner] | message-length [default|all|<count>] | theme | bug"

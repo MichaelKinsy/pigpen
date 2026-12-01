@@ -19,3 +19,131 @@ skills: []
 discovery:
   extensions: [user, workspace]
   skills: [user, workspace]
+
+themes:
+  - name: black-metal
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-blue
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-default
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-flamingo
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-green
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-lavender
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-maroon
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-mauve
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-peach
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-pink
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-red
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-rosewater
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-sapphire
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-sky
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-teal
+    origins: [package:pi-slate]
+  - name: catppuccin-frappe-yellow
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-blue
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-default
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-flamingo
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-green
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-lavender
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-maroon
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-mauve
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-peach
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-pink
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-red
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-rosewater
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-sapphire
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-sky
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-teal
+    origins: [package:pi-slate]
+  - name: catppuccin-latte-yellow
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-blue
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-default
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-flamingo
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-green
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-lavender
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-maroon
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-mauve
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-peach
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-pink
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-red
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-rosewater
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-sapphire
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-sky
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-teal
+    origins: [package:pi-slate]
+  - name: catppuccin-macchiato-yellow
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-blue
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-default
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-flamingo
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-green
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-lavender
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-maroon
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-mauve
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-peach
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-pink
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-quiet
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-red
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-rosewater
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-sapphire
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-sky
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-teal
+    origins: [package:pi-slate]
+  - name: catppuccin-mocha-yellow
+    origins: [package:pi-slate]
+  - name: tokyo-night
+    origins: [package:pi-slate]

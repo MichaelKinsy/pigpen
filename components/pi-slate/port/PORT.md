@@ -2,8 +2,8 @@
 
 | Input | Identity |
 |---|---|
-| Original | `pi-slate` 0.4.2 by Gagan Devagiri, https://github.com/GaganSD/coding-agent-toolkit (path `pi-slate`), commit `358d243e18e078334d561f71de2be03c30dc78a1` (MIT, `port/oracle/LICENSE`). |
-| Target | PiG `0.8.0` (upstream Pi `1.6.0`), Go `1.26`+, `github.com/MichaelKinsy/PiG/extensions/sdk v0.8.0`. |
+| Original | `pi-slate` 0.4.2 by Gagan Devagiri, https://github.com/GaganSD/coding-agent-toolkit (path `pi-slate`), commit `358d243e18e078334d561f71de2be03c30dc78a1` (MIT, `LICENSE`). |
+| Target | PiG `0.9.0` (upstream Pi `1.6.0`), Go `1.26`+, `github.com/MichaelKinsy/PiG/extensions/sdk v0.9.0`. |
 | Artifacts | Package `components/pi-slate` (`@pi-in-go/pigpen-pi-slate`: Go extension + 63 verbatim theme JSONs) and fused Piglet `piglets/pig-slate` (native PiG D91 `slots.frontend` split-sidebar workbench). |
 
 ## Architecture & Surface Mapping

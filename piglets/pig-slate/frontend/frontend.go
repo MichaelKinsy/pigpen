@@ -38,6 +38,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	sdk "github.com/MichaelKinsy/PiG/extensions/sdk"
 	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
 	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
 )
@@ -56,13 +57,17 @@ func (f *slateFrontend) Open(env fe.Env) (fe.Session, error) {
 
 	cols := env.Columns
 	rows := 30
-	if c, r, ok := queryTerminalSize(); ok {
-		if c > 0 {
-			cols = c
+	if cols <= 0 {
+		if c, r, ok := queryTerminalSize(); ok {
+			if c > 0 {
+				cols = c
+			}
+			if r > 0 {
+				rows = r
+			}
 		}
-		if r > 0 {
-			rows = r
-		}
+	} else if _, r, ok := queryTerminalSize(); ok && r > 0 && env.Getenv == nil {
+		rows = r
 	}
 	if cols <= 0 {
 		cols = 80
@@ -370,7 +375,7 @@ func (s *session) StructuredTranscript() fe.StructuredTranscriptOptions {
 	return fe.StructuredTranscriptOptions{
 		Toasts:         true,
 		AssistantTurns: true,
-		FormCards:      true,
+		FormCards:      false,
 	}
 }
 
@@ -403,27 +408,35 @@ func defaultSlatePrefs() slatePrefs {
 }
 
 func (s *session) resolveConfigPath() string {
+	if s.env.Getenv == nil {
+		if dir, err := sdk.AgentDir(); err == nil && dir != "" {
+			return filepath.Join(dir, "pi-slate.json")
+		}
+	}
 	getenv := s.env.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	for _, key := range []string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR"} {
-		if v := strings.TrimSpace(getenv(key)); v != "" {
+	if v := strings.TrimSpace(getenv("PIG_CODING_AGENT_DIR")); v != "" {
+		return filepath.Join(v, "pi-slate.json")
+	}
+	if getenv("PIG_USE_PI_DIRS") == "1" {
+		if v := strings.TrimSpace(getenv("PI_CODING_AGENT_DIR")); v != "" {
 			return filepath.Join(v, "pi-slate.json")
 		}
 	}
 	if v := strings.TrimSpace(getenv("PIG_HOME")); v != "" {
 		return filepath.Join(v, "agent", "pi-slate.json")
 	}
+	if xdg := strings.TrimSpace(getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(xdg, "pig", "agent", "pi-slate.json")
+	}
+	// When a test supplies an explicit Getenv that returns empty for all vars, do not read real HOME.
+	if s.env.Getenv != nil {
+		return ""
+	}
 	if h, err := os.UserHomeDir(); err == nil {
-		for _, candidate := range []string{
-			filepath.Join(h, ".pig", "agent", "pi-slate.json"),
-			filepath.Join(h, ".pi", "agent", "pi-slate.json"),
-		} {
-			if _, err := os.Stat(candidate); err == nil {
-				return candidate
-			}
-		}
+		return filepath.Join(h, ".pig", "agent", "pi-slate.json")
 	}
 	return ""
 }
@@ -879,7 +892,7 @@ func (s *session) isPiGStartupBannerLines(lines []string) bool {
 			continue
 		}
 		switch t {
-		case "[Context]", "[Skills]", "[Prompts]", "[Extensions]", "[Themes]", "[Extension issues]":
+		case "[Context]", "[Skills]", "[Prompts]", "[Extensions]", "[Themes]":
 			return true
 		}
 		break
@@ -1365,10 +1378,11 @@ func (s *session) renderSingleToolCardLocked(v fe.ToolCard, width int, forceOutp
 		return out
 	}
 	if (v.Expanded || forceOutput) && strings.TrimSpace(v.Output) != "" {
-		lines := strings.Split(strings.TrimRight(v.Output, "\n"), "\n")
+		lines := strings.Split(strings.TrimRight(strings.ReplaceAll(v.Output, "\r\n", "\n"), "\n"), "\n")
 		limit := min(len(lines), 12)
 		for _, ln := range lines[:limit] {
-			out = append(out, fgHex(s.pal.dim)+"  │ "+fgHex(s.pal.muted)+tui.TruncateToWidth(ln, max(8, width-4), "…", false)+ansiReset)
+			clean := sanitizeTerminalLine(ln)
+			out = append(out, fgHex(s.pal.dim)+"  │ "+fgHex(s.pal.muted)+tui.TruncateToWidth(clean, max(8, width-4), "…", false)+ansiReset)
 		}
 		if len(lines) > limit {
 			out = append(out, fgHex(s.pal.dim)+fmt.Sprintf("  … (%d more lines)", len(lines)-limit)+ansiReset)
@@ -1387,16 +1401,17 @@ func (s *session) renderToolDiffLocked(diff *fe.Diff, width int) []string {
 	if diff.Path != "" {
 		out = append(out, row(fgHex(s.pal.muted)+bgHex(s.pal.panel)+ansiBold+diff.Path+ansiReset))
 	}
-	for _, raw := range strings.Split(strings.TrimRight(diff.Text, "\n"), "\n") {
-		clipped := tui.TruncateToWidth(raw, innerW, "…", false)
+	for _, raw := range strings.Split(strings.TrimRight(strings.ReplaceAll(diff.Text, "\r\n", "\n"), "\n"), "\n") {
+		clean := sanitizeTerminalLine(raw)
+		clipped := tui.TruncateToWidth(clean, innerW, "…", false)
 		switch {
-		case strings.HasPrefix(raw, "+++") || strings.HasPrefix(raw, "---"):
+		case strings.HasPrefix(clean, "+++") || strings.HasPrefix(clean, "---"):
 			out = append(out, row(fgHex(s.pal.dim)+bgHex(s.pal.panel)+clipped+ansiReset))
-		case strings.HasPrefix(raw, "@@"):
+		case strings.HasPrefix(clean, "@@"):
 			out = append(out, row(fgHex(s.pal.accent)+bgHex(s.pal.panel)+clipped+ansiReset))
-		case strings.HasPrefix(raw, "+"):
+		case strings.HasPrefix(clean, "+"):
 			out = append(out, row(fgHex(s.pal.diffAdd)+bgHex(s.pal.panel)+clipped+ansiReset))
-		case strings.HasPrefix(raw, "-"):
+		case strings.HasPrefix(clean, "-"):
 			out = append(out, row(fgHex(s.pal.diffDel)+bgHex(s.pal.panel)+clipped+ansiReset))
 		default:
 			out = append(out, row(fgHex(s.pal.muted)+bgHex(s.pal.panel)+clipped+ansiReset))
@@ -1429,7 +1444,7 @@ func (s *session) renderMarkdownBodyLocked(text string, width int) []string {
 			out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(hdr, bg, innerW))
 		}
 		for _, cl := range codeBuf {
-			styled := s.highlightCodeLineLocked(cl, bg)
+			styled := s.highlightCodeLineLocked(sanitizeTerminalLine(cl), bg)
 			out = append(out, bar+bgHex(bg)+" "+ansiReset+padRightBg(styled, bg, innerW))
 		}
 		codeBuf = codeBuf[:0]
@@ -1786,7 +1801,17 @@ func renderWrappedEditorLines(text string, cursorUTF16, contentWidth, maxRows in
 			i += sz
 			continue
 		}
-		rw := tui.VisibleWidth(string(r))
+		if r == '\r' {
+			i += sz
+			continue
+		}
+		disp := string(r)
+		if r == '\t' {
+			disp = "    "
+		} else if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			disp = fmt.Sprintf("\\x%02x", r)
+		}
+		rw := tui.VisibleWidth(disp)
 		if rw <= 0 {
 			rw = 1
 		}
@@ -1797,7 +1822,7 @@ func renderWrappedEditorLines(text string, cursorUTF16, contentWidth, maxRows in
 			cursorRow = len(rows)
 			placedCursor = true
 		}
-		curRow = append(curRow, cell{ch: string(r), cursor: isCur})
+		curRow = append(curRow, cell{ch: disp, cursor: isCur})
 		curW += rw
 		i += sz
 	}
@@ -2316,4 +2341,24 @@ func waveProgress(style string, tick, width int) string {
 		}
 		return b.String()
 	}
+}
+
+// sanitizeTerminalLine replaces tabs with 4 spaces and escapes C0/C1 control bytes
+// (including ESC) so untrusted tool output, diffs, and code blocks cannot corrupt the frame.
+func sanitizeTerminalLine(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch {
+		case r == '\t':
+			b.WriteString("    ")
+		case r == '\r':
+			continue
+		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
+			fmt.Fprintf(&b, "\\x%02x", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

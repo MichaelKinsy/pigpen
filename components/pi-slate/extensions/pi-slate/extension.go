@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,8 +68,14 @@ func (s *slateState) owns(surface string) bool {
 }
 
 func resolveAgentDir(ctx *sdk.Context) string {
-	for _, key := range []string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR"} {
-		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+	if dir, err := sdk.AgentDir(); err == nil && dir != "" {
+		return dir
+	}
+	if v := strings.TrimSpace(os.Getenv("PIG_CODING_AGENT_DIR")); v != "" {
+		return v
+	}
+	if os.Getenv("PIG_USE_PI_DIRS") == "1" {
+		if v := strings.TrimSpace(os.Getenv("PI_CODING_AGENT_DIR")); v != "" {
 			return v
 		}
 	}
@@ -76,6 +83,12 @@ func resolveAgentDir(ctx *sdk.Context) string {
 		if home, err := ctx.ConfigHome(); err == nil && home != "" {
 			return filepath.Join(home, "agent")
 		}
+	}
+	if v := strings.TrimSpace(os.Getenv("PIG_HOME")); v != "" {
+		return filepath.Join(v, "agent")
+	}
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(xdg, "pig", "agent")
 	}
 	if h, err := os.UserHomeDir(); err == nil {
 		return filepath.Join(h, ".pig", "agent")
@@ -340,12 +353,7 @@ func (s *slateState) registerConfiguredShortcuts() {
 func (s *slateState) onSessionStart(ctx sdk.Context) {
 	cfgPath := s.resolveConfigPath(ctx)
 	s.loadInitialConfig(cfgPath)
-	// Ensure all 63 Slate theme JSON files exist in PiG's active agent/themes directory
-	// synchronously on session start so themes are immediately on disk without spawning
-	// an async ctx.Reload() race.
-	if agentDir := resolveAgentDir(&ctx); agentDir != "" {
-		_ = EnsureInstalledThemes(agentDir)
-	}
+	// Themes are shipped verbatim via pi.themes / piglet.yaml themes: (no writes into user agent/themes).
 	s.mu.Lock()
 	s.sessionStartedAt = time.Now()
 	s.turnStartedAt = time.Time{}
@@ -500,9 +508,29 @@ func (s *slateState) composerSnapshot() ComposerSnapshot {
 	}
 }
 
+func (s *slateState) savePatch(cfgPath string, patch map[string]any) (SlateConfig, string, error) {
+	// On a fresh install where pi-slate.json does not yet exist, preserve the native
+	// frontend's visible sidebar (`focused: false`) and transcript windowing (`transcript`
+	// surface) unless the patch explicitly overrides them.
+	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+		cp := make(map[string]any, len(patch)+2)
+		for k, v := range patch {
+			cp[k] = v
+		}
+		if _, hasFocused := cp["focused"]; !hasFocused {
+			cp["focused"] = false
+		}
+		if _, hasSurfaces := cp["surfaces"]; !hasSurfaces {
+			cp["surfaces"] = toAnySlice(append(slices.Clone(FreshSurfaces), "transcript"))
+		}
+		patch = cp
+	}
+	return SaveConfigPatch(cfgPath, patch)
+}
+
 func (s *slateState) applyPatch(ctx sdk.Context, patch map[string]any, message string) {
 	cfgPath := s.resolveConfigPath(ctx)
-	next, warning, err := SaveConfigPatch(cfgPath, patch)
+	next, warning, err := s.savePatch(cfgPath, patch)
 	if err != nil {
 		ctx.Notify(fmt.Sprintf("Could not save Slate settings: %v", err), "error")
 		return
