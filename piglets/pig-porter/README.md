@@ -1,28 +1,32 @@
-# Pigpen porter
+# Pigpen porter (`pig-porter`)
 
-`pig-porter` **extends** [`pig-extension-porter`](../pig-extension-porter/README.md) with
-PiG's `extends` field. Today it adds nothing to it: same Skill, same Go extension, no copy.
-It is the umbrella that further porting work (providers, themes, Package conversion) would
-be added to. If you port Pi extensions, use `pig-extension-porter` directly.
+`pig-porter` is Pigpen's multi-agent porting & parity verification Piglet. It **extends**
+[`pig-extension-porter`](../pig-extension-porter/README.md) (inheriting Pi TS → Go extension
+equivalence via `pigeq`) and adds [`components/pig-porter`](../../components/pig-porter/README.md):
 
-This is distinct from PiG's core parity-maintenance porter. It does not import that
-workbench or operate its parity database.
+- **Hermetic Sandbox & Refusing Proxy**: 0 external network attempts, 0 leaked process groups.
+- **Dual-Protocol Mock LLM**: deterministic loopback OpenAI **and** Anthropic APIs (parent, child subagents, and ephemeral `<composer-prediction>` routing).
+- **Drop-In Coexistence Contract Runner**: verifies read-only upstream config/session compatibility (`~/.omp`, `~/.hermes`, `~/.copilot`, `~/.codex`, `~/.claude`) with pre/post SHA256 immutability guarantees.
+- **Interactive Tern Visual & DOM Gate**: drives real headless `tern serve` past animations and checks computed `opacity`/geometry, `0` stylesheet errors, and interactive keystrokes/actions.
+- **Interactive PTY + VT100 2D Cell-Grid Channel**: zero-cgo POSIX PTY driver with full VT100/ANSI/truecolor virtual terminal grid, spatial row-ordering checks (`above`), and live `TIOCSWINSZ`+`SIGWINCH` resize testing.
+- **Dual-Lane Upstream-vs-Port Differential Engine**: runs identical scripted turns against both pinned upstream binaries and compiled Piglets, comparing advertised tools, JSON schemas, workspace files byte-for-byte, tool results, and 0 port network egress.
+- **Classified 0-Stale Allowlists, Derived PortMaps & Pinned Upstream Reference Cache**: `porter_verify`, `porter_allowlist`, `porter_pin`, `porter_diff_upstream`, `porter_portmap`, and the `pigpen-porter-verify` porting playbook skill.
 
-## Why it extends instead of copying
+## CLI (`porter`) & Dogfooding
 
-The task was to make the focused Piglet the base and have the full porter include it.
-Checked against a PiG 0.3.0 pre-release build (`63c6ba456`):
+```sh
+cd components/pig-porter/extensions/pig-porter/cmd/porter
+go build -o /tmp/porter .
+/tmp/porter verify --suite ../../../../suites/oh-my-pig.json --bin ~/.local/bin/oh-my-pig
+/tmp/porter verify --suite ../../../../suites/pig-hermes.json --bin ~/.local/bin/pig-hermes
+/tmp/porter verify --suite ../../../../suites/oh-my-hermes.json --bin ~/.local/bin/oh-my-hermes-pig
+```
 
-- `extends.source: local:../pig-extension-porter/piglet.yaml` validates
-  (`1 extension(s), 1 skill(s)` inherited) and **builds a Binary**
-  (`pig piglet build ... --format binary`, "Preparing fused Go members —
-  extension-equivalence").
-- The derived Piglet must repeat `release` and `build`; PiG does not inherit them.
-- Limits, recorded in [RELEASE-BLOCKERS.md](../../RELEASE-BLOCKERS.md): `pig piglet add`
-  cannot copy an `extends` closure, `extends` with `agentEnv` is not implemented, and a
-  remote add of an authored manifest cannot select shared `components/` by sibling path.
+## Why it extends `pig-extension-porter`
 
-## Run from a checkout
+It keeps one copy of `extension-equivalence` and `extension-port` via PiG's `extends` field,
+while adding `components/pig-porter` (`porter_*` tools + `pigpen-porter-verify` skill) for full
+coding-agent Piglet ports (`oh-my-pig`, `pig-hermes`, `copiglet`, `codex`, `claude-code`).
 
 ```sh
 npm ci --ignore-scripts

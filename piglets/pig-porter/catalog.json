@@ -1,12 +1,12 @@
 {
   "featured": false,
-  "updatedAt": "2026-09-29",
+  "updatedAt": "2026-11-29",
   "languages": [
     "go"
   ],
   "notes": [
-    "Go only. The umbrella porter: it extends pig-extension-porter (PiG's extends), so it carries the same porting Skill and Go equivalence extension without a copy. Run npm run stage before using its generated manifest under dist/staged.",
-    "Most users porting a Pi extension should use pig-extension-porter. This is not PiG's core parity-maintenance porter. No public release or Piglet Binary is available.",
+    "Go only. The umbrella multi-agent porter: extends pig-extension-porter and adds components/pig-porter (hermetic OpenAI/Anthropic mock LLM, drop-in coexistence contract runner, interactive Tern visual/DOM gate, classified 0-stale allowlists, pinned upstream cache, and standalone porter CLI).",
+    "Run npm run stage before using its generated manifest under dist/staged, or build a fused Piglet Binary with npm run build:piglet -- pig-porter.",
     "pig piglet add cannot copy an extends closure, so it is not installable remotely today. See RELEASE-BLOCKERS.md."
   ]
 }

@@ -31,13 +31,23 @@ describe('npmPigletSource', () => {
       assert.doesNotMatch(text, /"extends"/, name);
     }
   });
-  it('flattens extends: pig-porter is the focused porter under its own name and description', () => {
+  it('flattens extends: pig-porter inherits pig-extension-porter and adds its own pig-porter package and extension', () => {
     const { data, notes } = npmPigletSource('pig-porter');
     const base = npmPigletSource('pig-extension-porter').data;
     assert.equal(data.name, 'pig-porter');
     assert.notEqual(data.description, base.description);
-    assert.deepEqual(data.packages, base.packages);
-    assert.deepEqual(data.extensions, base.extensions);
+    for (const [alias, source] of Object.entries(base.packages)) {
+      assert.equal(data.packages[alias], source);
+    }
+    assert.match(data.packages['pig-porter'], /^npm:@pi-in-go\/pigpen-pig-porter@\^/);
+    for (const ext of base.extensions) {
+      assert.ok(data.extensions.some((e) => e.name === ext.name), `missing inherited extension ${ext.name}`);
+    }
+    assert.ok(data.extensions.some((e) => e.name === 'pig-porter'));
+    for (const skill of base.skills ?? []) {
+      assert.ok((data.skills ?? []).some((s) => s.name === skill.name), `missing inherited skill ${skill.name}`);
+    }
+    assert.ok((data.skills ?? []).some((s) => s.name === 'pigpen-porter-verify'));
     assert.match(notes.join(' '), /flattened/);
   });
   it('drops the local build fixture of pig-with-batteries and nothing else', () => {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-11-29",
   "entries": [
     {
       "id": "a2a",
@@ -490,7 +490,7 @@
       "id": "pig-porter",
       "kind": "piglet",
       "name": "pig-porter",
-      "description": "Port Pi work to native PiG. Today that is Pi TypeScript extensions to Go, through the pig-extension-porter composition it extends.",
+      "description": "Port coding agents, CLIs, and Pi extensions to native PiG Piglets with hermetic real-binary verification, drop-in coexistence checks, interactive Tern visual/DOM gates, and monotonic 0-stale allowlists.",
       "maintainer": "MichaelKinsy",
       "official": false,
       "featured": false,
@@ -504,12 +504,12 @@
         "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
         "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/pig-porter"
       },
-      "manifestSha256": "e578f2b5c538845234b9fdc21281e0f8305fafa8c61872337b18385c2ef90015",
+      "manifestSha256": "e0a4d3de654f1258ffbebd924fc2b4d77dc91477ef4551a3543f4b2ee23cacdc",
       "releases": [],
       "notes": [
         "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
-        "Go only. The umbrella porter: it extends pig-extension-porter (PiG's extends), so it carries the same porting Skill and Go equivalence extension without a copy. Run npm run stage before using its generated manifest under dist/staged.",
-        "Most users porting a Pi extension should use pig-extension-porter. This is not PiG's core parity-maintenance porter. No public release or Piglet Binary is available.",
+        "Go only. The umbrella multi-agent porter: extends pig-extension-porter and adds components/pig-porter (hermetic OpenAI/Anthropic mock LLM, drop-in coexistence contract runner, interactive Tern visual/DOM gate, classified 0-stale allowlists, pinned upstream cache, and standalone porter CLI).",
+        "Run npm run stage before using its generated manifest under dist/staged, or build a fused Piglet Binary with npm run build:piglet -- pig-porter.",
         "pig piglet add cannot copy an extends closure, so it is not installable remotely today. See RELEASE-BLOCKERS.md."
       ]
     },

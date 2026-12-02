@@ -32,6 +32,20 @@ export function npmPigletSource(name, { directory = root } = {}) {
     if (!base) throw new Error(`${name}: cannot flatten extends ${data.extends.source}`);
     const { extends: _extends, ...own } = data;
     data = { ...base, ...own };
+    if (base.packages || own.packages) {
+      data.packages = { ...(base.packages ?? {}), ...(own.packages ?? {}) };
+    }
+    for (const kind of ['extensions', 'skills', 'themes']) {
+      if (base[kind] || own[kind]) {
+        const merged = [...(base[kind] ?? [])];
+        for (const item of own[kind] ?? []) {
+          const idx = merged.findIndex((existing) => existing.name === item.name);
+          if (idx >= 0) merged[idx] = item;
+          else merged.push(item);
+        }
+        data[kind] = merged;
+      }
+    }
     notes.push(`extends ${baseName} is flattened into this manifest`);
   }
   data = structuredClone(data);
@@ -47,7 +61,7 @@ export function npmPigletSource(name, { directory = root } = {}) {
     if (keep.length !== data.extensions.length) notes.push('local fixture extensions are dropped (a remote source takes no local Resource)');
     data.extensions = keep;
   }
-  for (const kind of ['extensions', 'skills', 'prompts']) {
+  for (const kind of ['extensions', 'skills', 'themes']) {
     for (const entry of data[kind] ?? []) for (const origin of entry.origins ?? []) {
       if (origin.startsWith('local:')) throw new Error(`${name}: ${kind} ${entry.name} has the local origin ${origin}, which a remote source cannot take`);
     }
