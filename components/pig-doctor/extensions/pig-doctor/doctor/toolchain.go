@@ -3,6 +3,7 @@ package doctor
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -21,14 +22,25 @@ type toolchain struct {
 	ProbeError string
 }
 
-func envGet(env []string, key string) string {
+func envKeyEqual(goos, a, b string) bool {
+	if goos == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+func envGetForOS(goos string, env []string, key string) string {
 	v := ""
 	for _, kv := range env {
-		if k, val, ok := strings.Cut(kv, "="); ok && k == key {
+		if k, val, ok := strings.Cut(kv, "="); ok && envKeyEqual(goos, k, key) {
 			v = val
 		}
 	}
 	return v
+}
+
+func envGet(env []string, key string) string {
+	return envGetForOS(runtime.GOOS, env, key)
 }
 
 func envWithout(env []string, keys ...string) []string {
@@ -37,8 +49,9 @@ func envWithout(env []string, keys ...string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		drop := false
 		for _, d := range keys {
-			if k == d {
+			if envKeyEqual(runtime.GOOS, k, d) {
 				drop = true
+				break
 			}
 		}
 		if !drop {
@@ -48,14 +61,89 @@ func envWithout(env []string, keys ...string) []string {
 	return out
 }
 
+func splitPathList(goos, s string) []string {
+	if goos == runtime.GOOS {
+		return filepath.SplitList(s)
+	}
+	if s == "" {
+		return nil
+	}
+	sep := ":"
+	if goos == "windows" {
+		sep = ";"
+	}
+	parts := strings.Split(s, sep)
+	if goos == "windows" {
+		for i, p := range parts {
+			parts[i] = strings.Trim(p, "\"")
+		}
+	}
+	return parts
+}
+
+func windowsPathExts(goos string, env []string) []string {
+	raw := envGetForOS(goos, env, "PATHEXT")
+	if raw == "" {
+		raw = ".EXE;.CMD;.BAT;.COM"
+	}
+	var exts []string
+	for _, e := range strings.Split(raw, ";") {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		if e[0] != '.' {
+			e = "." + e
+		}
+		exts = append(exts, e)
+	}
+	return exts
+}
+
 func lookPath(env []string, name string) string {
-	for _, dir := range filepath.SplitList(envGet(env, "PATH")) {
+	return lookPathForOS(runtime.GOOS, env, name)
+}
+
+func lookPathForOS(goos string, env []string, name string) string {
+	if name == "" {
+		return ""
+	}
+	dirs := splitPathList(goos, envGetForOS(goos, env, "PATH"))
+	if goos != "windows" {
+		for _, dir := range dirs {
+			if dir == "" {
+				continue
+			}
+			p := filepath.Join(dir, name)
+			if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+				return p
+			}
+		}
+		return ""
+	}
+
+	var exts []string
+	if filepath.Ext(name) != "" {
+		exts = []string{""}
+	} else {
+		exts = windowsPathExts(goos, env)
+	}
+	for _, dir := range dirs {
 		if dir == "" {
 			continue
 		}
-		p := filepath.Join(dir, name)
-		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
-			return p
+		for _, ext := range exts {
+			lower := strings.ToLower(ext)
+			p := filepath.Join(dir, name+lower)
+			if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+				return p
+			}
+			if ext != lower {
+				p = filepath.Join(dir, name+ext)
+				if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+					return p
+				}
+			}
 		}
 	}
 	return ""
