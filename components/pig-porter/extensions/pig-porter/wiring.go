@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/allowlist"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/extract"
+	"github.com/MichaelKinsy/pigpen/pig-porter/internal/lint"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/mockllm"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/pin"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/portmap"
@@ -23,13 +25,18 @@ import (
 // Exported type aliases so companion CLI module cmd/porter can call pig-porter
 // without importing internal/ packages across the Go module boundary.
 type (
-	RunOptions    = runner.RunOptions
-	SuiteReport   = runner.SuiteReport
-	RefViolation  = allowlist.RefViolation
-	PinOptions    = pin.PinOptions
-	PinManifest   = pin.Manifest
-	VersionDiff   = pin.VersionDiff
-	PortMapReport = portmap.Report
+	RunOptions       = runner.RunOptions
+	SuiteReport      = runner.SuiteReport
+	RefViolation     = allowlist.RefViolation
+	PinOptions       = pin.PinOptions
+	PinManifest      = pin.Manifest
+	VersionDiff      = pin.VersionDiff
+	PortMapReport    = portmap.Report
+	SurfaceInventory = portmap.SurfaceInventory
+	PortMap          = portmap.PortMap
+	LintOptions      = lint.Options
+	LintReport       = lint.Report
+	ExtractOptions   = extract.Options
 )
 
 // internal/mockllm, internal/allowlist, and internal/tern.
@@ -262,4 +269,21 @@ func UpdatePortMapGapBaseline(portMapPath string, gapIDs []string) (string, erro
 		return "", err
 	}
 	return basePath, nil
+}
+
+// AuditRepo runs the 14 compiler-grade Go AST static invariant passes over repoRoot.
+func AuditRepo(repoRoot string, opts LintOptions) (*LintReport, error) {
+	return lint.Audit(repoRoot, opts)
+}
+
+// ExtractInventory deterministically extracts upstream Pi extension/agent surfaces
+// into a schema-valid SurfaceInventory (inventory.json).
+func ExtractInventory(opts ExtractOptions) (*SurfaceInventory, error) {
+	return extract.Extract(opts)
+}
+
+// GeneratePortMapSkeleton builds a starter PortMap from an extracted SurfaceInventory
+// with every item initialized to GAP.
+func GeneratePortMapSkeleton(inv *SurfaceInventory, agent, inventoryRelPath string) *PortMap {
+	return extract.GeneratePortMapSkeleton(inv, agent, inventoryRelPath)
 }

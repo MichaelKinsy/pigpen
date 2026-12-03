@@ -35,6 +35,10 @@ func run(args []string) int {
 		return cmdDiffUpstream(args[1:])
 	case "portmap":
 		return cmdPortMap(args[1:])
+	case "audit":
+		return cmdAudit(args[1:])
+	case "extract":
+		return cmdExtract(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "porter: unknown subcommand %q\n\n", args[0])
 		printUsage()
@@ -47,6 +51,8 @@ func printUsage() {
 
 Usage:
   porter verify          --suite FILE [--bin EXE] [--only FILTERS] [--skip-tern] [--keep] [--repo DIR] [--tern-bin EXE] [--format md|json]
+  porter audit           --repo DIR [--include-p2=true] [--format md|json]
+  porter extract         --src DIR [--name NAME] [--version VER] [--repo-url URL] [--commit SHA] [--write-inventory FILE] [--write-portmap FILE] [--agent NAME]
   porter allowlist-check --file FILE [--repo DIR] [--host-src DIR]
   porter pin             --name NAME --version VER --src EXE [--cache-dir DIR] [--version-arg ARG]
   porter refs            [--cache-dir DIR]
@@ -261,6 +267,99 @@ func cmdPortMap(args []string) int {
 	}
 	if !rep.OK() {
 		return 1
+	}
+	return 0
+}
+
+func cmdAudit(args []string) int {
+	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
+	repoRoot := fs.String("repo", ".", "repository root to audit")
+	includeP2 := fs.Bool("include-p2", true, "include P2 findings in output")
+	format := fs.String("format", "md", "output format: md or json")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rep, err := porter.AuditRepo(*repoRoot, porter.LintOptions{IncludeP2: *includeP2})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "porter audit: %v\n", err)
+		return 1
+	}
+	if strings.ToLower(*format) == "json" {
+		raw, err := rep.FormatJSON()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "porter audit: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(raw))
+	} else {
+		fmt.Print(rep.FormatMarkdown())
+	}
+	if !rep.OK() {
+		return 1
+	}
+	return 0
+}
+
+func cmdExtract(args []string) int {
+	fs := flag.NewFlagSet("extract", flag.ContinueOnError)
+	srcDir := fs.String("src", "", "path to upstream repository or extension directory")
+	name := fs.String("name", "", "optional upstream name override")
+	version := fs.String("version", "", "optional upstream version override")
+	repoURL := fs.String("repo-url", "", "optional upstream repo URL override")
+	commit := fs.String("commit", "", "optional upstream 40-char commit SHA override")
+	writeInv := fs.String("write-inventory", "", "optional path to write inventory.json")
+	writePM := fs.String("write-portmap", "", "optional path to write starter portmap.json")
+	agent := fs.String("agent", "", "target Piglet agent name (for starter portmap.json)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if strings.TrimSpace(*srcDir) == "" {
+		fmt.Fprintln(os.Stderr, "porter extract: --src is required")
+		return 2
+	}
+	inv, err := porter.ExtractInventory(porter.ExtractOptions{
+		SrcDir:  *srcDir,
+		Name:    *name,
+		Version: *version,
+		RepoURL: *repoURL,
+		Commit:  *commit,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "porter extract: %v\n", err)
+		return 1
+	}
+	raw, err := json.MarshalIndent(inv, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "porter extract: %v\n", err)
+		return 1
+	}
+	if strings.TrimSpace(*writeInv) != "" {
+		if err := os.WriteFile(*writeInv, append(raw, '\n'), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "porter extract: write inventory: %v\n", err)
+			return 1
+		}
+	} else {
+		fmt.Println(string(raw))
+	}
+	if strings.TrimSpace(*writePM) != "" {
+		relInv := "inventory.json"
+		if strings.TrimSpace(*writeInv) != "" {
+			relInv = "inventory.json"
+		}
+		ag := strings.TrimSpace(*agent)
+		if ag == "" {
+			ag = inv.Upstream.Name
+		}
+		pm := porter.GeneratePortMapSkeleton(inv, ag, relInv)
+		pmRaw, err := json.MarshalIndent(pm, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "porter extract: %v\n", err)
+			return 1
+		}
+		if err := os.WriteFile(*writePM, append(pmRaw, '\n'), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "porter extract: write portmap: %v\n", err)
+			return 1
+		}
 	}
 	return 0
 }

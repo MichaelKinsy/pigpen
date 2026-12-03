@@ -42,4 +42,6 @@ Use this workflow whenever porting a coding agent or interactive CLI/TUI to a Pi
 | `porter pin --name <n> --version <v> --src <exe>` | `porter_pin` | Copy & SHA256-pin an upstream reference binary into `~/.local/share/pig-porter/refs/`. |
 | `porter refs` | `porter_pin` (`action: "list"`) | List and verify SHA256 integrity of pinned upstream binaries. |
 | `porter diff-upstream --old <exe> --new <exe>` | `porter_diff_upstream` | Diff deterministic CLI/help probes between two upstream versions. |
-| `porter portmap-check --file <portmap.json> --suite <suite.json> --repo <dir>` | `porter_portmap` | Verify derived completeness portmap against upstream inventory, Go AST symbols/tests, suite proof cases, and shrink-only gap baseline. |
+| `porter portmap --file <portmap.json> --suite <suite.json> --repo <dir>` | `porter_portmap` | Verify derived completeness portmap against upstream inventory, Go AST symbols/tests, suite proof cases, and shrink-only gap baseline. |
+| `porter audit --repo <dir>` | `porter_audit` | Run 14 compiler-grade Go AST static invariant passes (`FUSE001`, `TERM001-004`, `INPUT001-002`, `FS001`, `PROC001-002`, `PROMPT001`, `RPC001`, `TRUST001`, `NOCOLOR001`). Fails on any P0/P1. |
+| `porter extract --src <dir> --write-inventory <inv.json> --write-portmap <pm.json>` | `porter_extract` | Deterministically extract upstream Pi extension/agent surfaces (tools, commands, shortcuts, events, flags, config, UI, themes, modules) into `inventory.json` and a starter `portmap.json`. |

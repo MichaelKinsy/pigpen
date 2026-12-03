@@ -272,6 +272,104 @@ func Extension() *sdk.Extension {
 			}
 		})
 
+	e.Tool("porter_audit",
+		"Run pig-porter's 14 compiler-grade Go AST invariant passes (FUSE001, TERM001-004, INPUT001-002, FS001, PROC001-002, PROMPT001, RPC001, TRUST001, NOCOLOR001) across a Piglet repository to catch P0/P1/P2 bugs mechanically before runtime.",
+		sdk.Schema{
+			"type": "object",
+			"properties": map[string]any{
+				"repo":       map[string]any{"type": "string", "description": "Repository root to audit (defaults to cwd)"},
+				"include_p2": map[string]any{"type": "boolean", "description": "Include P2 findings (default true)"},
+				"format":     map[string]any{"type": "string", "enum": []any{"markdown", "json"}, "description": "Output format (default markdown)"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			repo := resolvePath(ctx, strParam(params, "repo"))
+			if repo == "" {
+				repo = ctx.Cwd()
+			}
+			includeP2 := true
+			if v, ok := params["include_p2"].(bool); ok {
+				includeP2 = v
+			}
+			rep, err := AuditRepo(repo, LintOptions{IncludeP2: includeP2})
+			if err != nil {
+				return nil, err
+			}
+			if strings.ToLower(strParam(params, "format")) == "json" {
+				raw, err := rep.FormatJSON()
+				if err != nil {
+					return nil, err
+				}
+				return string(raw), nil
+			}
+			return rep.FormatMarkdown(), nil
+		})
+
+	e.Tool("porter_extract",
+		"Deterministically extract an upstream Pi extension or coding agent's surface inventory (tools, commands, shortcuts, events, flags, config, UI panels, themes, modules) into inventory.json and an optional starter portmap.json.",
+		sdk.Schema{
+			"type":     "object",
+			"required": []any{"src"},
+			"properties": map[string]any{
+				"src":             map[string]any{"type": "string", "description": "Path to upstream repository or extension directory"},
+				"name":            map[string]any{"type": "string", "description": "Optional upstream name override"},
+				"version":         map[string]any{"type": "string", "description": "Optional upstream version override"},
+				"repo_url":        map[string]any{"type": "string", "description": "Optional upstream repo URL override"},
+				"commit":          map[string]any{"type": "string", "description": "Optional upstream 40-char commit SHA override"},
+				"write_inventory": map[string]any{"type": "string", "description": "Optional path to write inventory.json"},
+				"write_portmap":   map[string]any{"type": "string", "description": "Optional path to write starter portmap.json"},
+				"agent":           map[string]any{"type": "string", "description": "Target Piglet agent name (for starter portmap.json)"},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			src := resolvePath(ctx, strParam(params, "src"))
+			if src == "" {
+				return nil, fmt.Errorf("porter_extract: src is required")
+			}
+			inv, err := ExtractInventory(ExtractOptions{
+				SrcDir:  src,
+				Name:    strParam(params, "name"),
+				Version: strParam(params, "version"),
+				RepoURL: strParam(params, "repo_url"),
+				Commit:  strParam(params, "commit"),
+			})
+			if err != nil {
+				return nil, err
+			}
+			invJSON, err := json.MarshalIndent(inv, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+			invPath := resolvePath(ctx, strParam(params, "write_inventory"))
+			if invPath != "" {
+				if err := os.WriteFile(invPath, append(invJSON, '\n'), 0o644); err != nil {
+					return nil, err
+				}
+			}
+			pmPath := resolvePath(ctx, strParam(params, "write_portmap"))
+			if pmPath != "" {
+				relInv := "inventory.json"
+				if invPath != "" {
+					if r, err := filepath.Rel(filepath.Dir(pmPath), invPath); err == nil {
+						relInv = filepath.ToSlash(r)
+					}
+				}
+				agent := strParam(params, "agent")
+				if agent == "" {
+					agent = inv.Upstream.Name
+				}
+				pm := GeneratePortMapSkeleton(inv, agent, relInv)
+				pmJSON, err := json.MarshalIndent(pm, "", "  ")
+				if err != nil {
+					return nil, err
+				}
+				if err := os.WriteFile(pmPath, append(pmJSON, '\n'), 0o644); err != nil {
+					return nil, err
+				}
+			}
+			return string(invJSON), nil
+		})
+
 	return e
 }
 
