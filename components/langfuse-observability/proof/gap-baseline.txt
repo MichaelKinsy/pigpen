@@ -1,0 +1,1 @@
+# Zero-gap baseline for @langfuse/pi-observability-plugin (801108fac709ee5e72aa57b5a03ab4bfb1d2195b)

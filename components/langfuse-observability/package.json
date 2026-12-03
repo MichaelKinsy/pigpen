@@ -1,0 +1,41 @@
+{
+  "name": "@pi-in-go/pigpen-langfuse-observability",
+  "version": "0.1.2",
+  "description": "Go port of @langfuse/pi-observability-plugin: traces prompts, agent turns, model generations, tool calls, compactions, and branch summaries to Langfuse over OTLP/HTTP JSON.",
+  "keywords": [
+    "pig-package",
+    "langfuse",
+    "observability",
+    "tracing",
+    "opentelemetry",
+    "extension",
+    "pigpen"
+  ],
+  "license": "MIT",
+  "author": "Michael Kinsy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MichaelKinsy/pigpen.git",
+    "directory": "components/langfuse-observability"
+  },
+  "homepage": "https://github.com/MichaelKinsy/pigpen/tree/main/components/langfuse-observability#readme",
+  "bugs": {
+    "url": "https://github.com/MichaelKinsy/pigpen/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "extensions",
+    "proof",
+    "README.md",
+    "LICENSE",
+    "CREDITS.md",
+    "provenance.json"
+  ],
+  "pi": {
+    "extensions": [
+      "extensions/langfuse-observability"
+    ]
+  }
+}

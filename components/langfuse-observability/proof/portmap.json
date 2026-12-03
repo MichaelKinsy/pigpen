@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "agent": "langfuse-observability",
+  "inventoryFile": "inventory.json",
+  "gapBaselineFile": "gap-baseline.txt",
+  "entries": [
+    {
+      "id": "event:agent_settled",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onAgentSettled"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        }
+      ]
+    },
+    {
+      "id": "event:before_agent_start",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onBeforeAgentStart"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestSubagentParentPropagationAndErrorHandling"
+        }
+      ]
+    },
+    {
+      "id": "event:before_provider_request",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onBeforeProviderRequest"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestSubagentParentPropagationAndErrorHandling"
+        }
+      ]
+    },
+    {
+      "id": "event:message_end",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onMessageEnd"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestSubagentParentPropagationAndErrorHandling"
+        }
+      ]
+    },
+    {
+      "id": "event:message_update",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onMessageUpdate"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        }
+      ]
+    },
+    {
+      "id": "event:session_before_compact",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onSessionBeforeCompact"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestCompactionAndBranchSummary"
+        }
+      ]
+    },
+    {
+      "id": "event:session_compact",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onSessionCompact"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestCompactionAndBranchSummary"
+        }
+      ]
+    },
+    {
+      "id": "event:session_shutdown",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onSessionShutdown"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestSubagentParentPropagationAndErrorHandling"
+        }
+      ]
+    },
+    {
+      "id": "event:session_start",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onSessionStart"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestDisabledWhenUnconfigured"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        }
+      ]
+    },
+    {
+      "id": "event:session_tree",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onSessionTree"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestCompactionAndBranchSummary"
+        }
+      ]
+    },
+    {
+      "id": "event:tool_execution_end",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onToolExecutionEnd"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestSubagentParentPropagationAndErrorHandling"
+        }
+      ]
+    },
+    {
+      "id": "event:tool_execution_start",
+      "status": "PORTED",
+      "category": "event",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "tracer.onToolExecutionStart"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestFullTurnGenerationToolAndShutdown"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestSubagentParentPropagationAndErrorHandling"
+        }
+      ]
+    },
+    {
+      "id": "module:index",
+      "status": "PORTED",
+      "category": "module",
+      "code": [
+        {
+          "file": "extensions/langfuse-observability/extension.go",
+          "symbol": "Extension"
+        },
+        {
+          "file": "extensions/langfuse-observability/otel.go",
+          "symbol": "NewOTLPExporter"
+        }
+      ],
+      "unitTests": [
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestRegistersAllTwelveLifecycleHooks"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestConfigLoadingAndKillSwitch"
+        },
+        {
+          "file": "extensions/langfuse-observability/extension_test.go",
+          "symbol": "TestPayloadHelpers"
+        }
+      ]
+    }
+  ]
+}

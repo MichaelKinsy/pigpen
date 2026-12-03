@@ -1,0 +1,17 @@
+{
+  "origin": "ported",
+  "authors": ["Michael Kinsy"],
+  "license": "MIT",
+  "licenseFile": "LICENSE",
+  "upstreams": [
+    {
+      "name": "@langfuse/pi-observability-plugin",
+      "authors": ["Langfuse GmbH"],
+      "url": "https://github.com/langfuse/pi-observability-plugin",
+      "revision": "801108fac709ee5e72aa57b5a03ab4bfb1d2195b",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "attributionFile": "CREDITS.md"
+    }
+  ]
+}

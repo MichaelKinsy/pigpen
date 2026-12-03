@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "name": "@langfuse/pi-observability-plugin",
+    "version": "0.1.2",
+    "repoUrl": "https://github.com/langfuse/pi-observability-plugin",
+    "commit": "801108fac709ee5e72aa57b5a03ab4bfb1d2195b",
+    "extractor": "pig-porter/extract"
+  },
+  "items": [
+    {
+      "id": "event:agent_settled",
+      "category": "event",
+      "name": "agent_settled",
+      "upstreamRef": "src/index.ts:965"
+    },
+    {
+      "id": "event:before_agent_start",
+      "category": "event",
+      "name": "before_agent_start",
+      "upstreamRef": "src/index.ts:597"
+    },
+    {
+      "id": "event:before_provider_request",
+      "category": "event",
+      "name": "before_provider_request",
+      "upstreamRef": "src/index.ts:657"
+    },
+    {
+      "id": "event:message_end",
+      "category": "event",
+      "name": "message_end",
+      "upstreamRef": "src/index.ts:698"
+    },
+    {
+      "id": "event:message_update",
+      "category": "event",
+      "name": "message_update",
+      "upstreamRef": "src/index.ts:689"
+    },
+    {
+      "id": "event:session_before_compact",
+      "category": "event",
+      "name": "session_before_compact",
+      "upstreamRef": "src/index.ts:899"
+    },
+    {
+      "id": "event:session_compact",
+      "category": "event",
+      "name": "session_compact",
+      "upstreamRef": "src/index.ts:903"
+    },
+    {
+      "id": "event:session_shutdown",
+      "category": "event",
+      "name": "session_shutdown",
+      "upstreamRef": "src/index.ts:972"
+    },
+    {
+      "id": "event:session_start",
+      "category": "event",
+      "name": "session_start",
+      "upstreamRef": "src/index.ts:446"
+    },
+    {
+      "id": "event:session_tree",
+      "category": "event",
+      "name": "session_tree",
+      "upstreamRef": "src/index.ts:938"
+    },
+    {
+      "id": "event:tool_execution_end",
+      "category": "event",
+      "name": "tool_execution_end",
+      "upstreamRef": "src/index.ts:787"
+    },
+    {
+      "id": "event:tool_execution_start",
+      "category": "event",
+      "name": "tool_execution_start",
+      "upstreamRef": "src/index.ts:756"
+    },
+    {
+      "id": "module:index",
+      "category": "module",
+      "name": "index",
+      "upstreamRef": "src/index.ts"
+    }
+  ]
+}
