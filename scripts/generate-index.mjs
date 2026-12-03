@@ -24,8 +24,41 @@ const validMetadata = ajv.compile({ type: 'object', additionalProperties: false,
     languages: { type: 'array', uniqueItems: true, items: { type: 'string', minLength: 1 } },
     notes: { type: 'array', items: { type: 'string', minLength: 1 } },
   } });
+const validExternalPiglets = ajv.compile({
+  type: 'array',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id', 'name', 'description', 'maintainer', 'official', 'featured', 'status', 'languages', 'repository', 'source', 'manifestSha256', 'updatedAt'],
+    properties: {
+      id: { type: 'string', pattern: '^[a-z0-9][a-z0-9.-]*$', maxLength: 160 },
+      name: { type: 'string', minLength: 1, maxLength: 160 },
+      description: { type: 'string', minLength: 1, maxLength: 1000 },
+      maintainer: { type: 'string', minLength: 1, maxLength: 160 },
+      official: { type: 'boolean' },
+      featured: { type: 'boolean' },
+      status: { enum: ['planned'] },
+      languages: { type: 'array', uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 40 } },
+      repository: { type: 'string', format: 'uri', pattern: '^https://github\\.com/[^\\s/]+/[^\\s/]+$', maxLength: 1000 },
+      source: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['type', 'spec', 'url'],
+        properties: {
+          type: { const: 'git' },
+          spec: { type: 'string', pattern: '^git:https://[^\\s]+\\.git$', maxLength: 500 },
+          url: { type: 'string', format: 'uri', pattern: '^https://[^\\s]+$', maxLength: 1000 },
+        },
+      },
+      manifestSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+      updatedAt: { type: 'string', format: 'date' },
+      notes: { type: 'array', uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 1500 } },
+    },
+  },
+});
 
 const PLANNED_NOTE = 'Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.';
+const EXTERNAL_PLANNED_NOTE = 'Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition lives in its standalone Pi-in-Go repository.';
 
 export function readManifests(directory = root) {
   return readdirSync(join(directory, 'piglets'), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en')).map(dir => {
@@ -44,9 +77,19 @@ export function readManifests(directory = root) {
   });
 }
 
+export function readExternalPiglets(directory = root) {
+  const path = join(directory, 'external-piglets.json');
+  if (!existsSync(path)) return [];
+  if (lstatSync(path).isSymbolicLink()) throw new Error('external-piglets.json must not be a symlink');
+  const entries = JSON.parse(readFileSync(path, 'utf8'));
+  if (!validExternalPiglets(entries)) throw new Error(`Invalid external-piglets.json: ${ajv.errorsText(validExternalPiglets.errors)}`);
+  return [...entries].sort((a, b) => a.id.localeCompare(b.id, 'en'));
+}
+
 /** Every id and name a third-party listing must not take: Pigpen's own Piglets and components, in each form they are published. */
-export function reservedNames(directory = root, manifests = readManifests(directory)) {
+export function reservedNames(directory = root, manifests = readManifests(directory), external = readExternalPiglets(directory)) {
   const names = manifests.map(({ manifest }) => manifest.name);
+  for (const entry of external) names.push(entry.id, entry.name);
   for (const { dir, manifest } of existsSync(join(directory, 'components')) ? readPackages(directory) : []) names.push(dir, manifest.name, `pigpen-${dir}`, npmName(dir));
   for (const { dir, descriptor } of existsSync(join(directory, 'components')) ? readArchonPlugins(directory) : []) names.push(dir, descriptor.name);
   for (const { dir, descriptor } of existsSync(join(directory, 'components')) ? readPaseoPlugins(directory) : []) names.push(dir, descriptor.id);
@@ -67,12 +110,13 @@ export function generateIndex(directory = root, repository = config.repository) 
   const keys = readPinnedKeys(directory);
   const receipts = readReceipts(directory, { keys, repository });
   for (const name of receipts.keys()) if (!manifests.some(({ manifest }) => manifest.name === name)) throw new Error(`releases/piglets/${name}: there is no Piglet manifest piglets/${name}`);
+  const external = readExternalPiglets(directory);
   const released = [...readPackageRecords(directory)].map(([name, record]) => ({ record, entry: packageEntry(name, record, { directory, repository }) }));
-  const index = { schemaVersion: 1, updatedAt: [...manifests.map(m => m.metadata.updatedAt), ...released.map(({ record }) => record.date)].sort().at(-1),
-    entries: [...manifests.map(({ manifest, metadata, raw }) => pigletEntry({ manifest, metadata, raw }, receipts.get(manifest.name) ?? [], { repository, keys })), ...released.map(({ entry }) => entry)] };
+  const index = { schemaVersion: 1, updatedAt: [...manifests.map(m => m.metadata.updatedAt), ...external.map(e => e.updatedAt), ...released.map(({ record }) => record.date)].sort().at(-1),
+    entries: [...manifests.map(({ manifest, metadata, raw }) => pigletEntry({ manifest, metadata, raw }, receipts.get(manifest.name) ?? [], { repository, keys })), ...external.map(externalPigletEntry), ...released.map(({ entry }) => entry)] };
   // Third-party listings (listings/<id>.json): official: false, the real maintainer, pinned to a full commit.
   const found = readListings(join(directory, 'listings'));
-  const problems = listingProblems(found, { reserved: reservedNames(directory, manifests), repository });
+  const problems = listingProblems(found, { reserved: reservedNames(directory, manifests, external), repository });
   if (problems.length) throw new Error(`Invalid third-party listings:\n${problems.join('\n')}`);
   const listed = found.map(({ listing }) => listing);
   index.entries.push(...listed.map(listingEntry));
@@ -95,6 +139,16 @@ function pigletEntry({ manifest, metadata, raw }, receipts, { repository, keys }
         url: `https://github.com/${repository}/tree/${config.ref}/piglets/${manifest.name}` },
       manifestSha256: createHash('sha256').update(raw).digest('hex'),
       releases, notes: [newest ? availableNote(newest) : PLANNED_NOTE, ...metadata.notes],
+  };
+}
+
+function externalPigletEntry(entry) {
+  return {
+    id: entry.id, kind: 'piglet', name: entry.name, description: entry.description,
+    maintainer: entry.maintainer, official: entry.official, featured: entry.featured,
+    status: entry.status, languages: entry.languages, repository: entry.repository,
+    source: entry.source, manifestSha256: entry.manifestSha256,
+    releases: [], notes: [EXTERNAL_PLANNED_NOTE, ...(entry.notes ?? [])],
   };
 }
 

@@ -5,12 +5,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Piglet issues belong in **MichaelKinsy/pigpen**. Core PiG runtime, CLI,
+        Piglet issues belong in **Pi-in-Go/pigpen**. Core PiG runtime, CLI,
         extension-host, and monorepo publish/pull/update issues belong in
         [MichaelKinsy/PiG](https://github.com/MichaelKinsy/PiG/issues).
         This repository currently contains a **planned scaffold**, not an installable release.
         Do not post secrets or security-sensitive findings here; read
-        [SECURITY.md](https://github.com/MichaelKinsy/pigpen/blob/main/SECURITY.md).
+        [SECURITY.md](https://github.com/Pi-in-Go/pigpen/blob/main/SECURITY.md).
   - type: input
     id: piglet
     attributes:

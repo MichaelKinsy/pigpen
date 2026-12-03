@@ -53,7 +53,7 @@ describe('the release tag', () => {
     }
   });
   it('plans the real component: its tag, the standalone repository and the executable', () => {
-    assert.deepEqual(planRelease(COMPONENT_TAG), { name: 'archon-provider-pig', version: '0.1.0', tag: 'v0.1.0', repository: 'MichaelKinsy/archon-provider-pig', executable: 'archon-provider-pig' });
+    assert.deepEqual(planRelease(COMPONENT_TAG), { name: 'archon-provider-pig', version: '0.1.0', tag: 'v0.1.0', repository: 'Pi-in-Go/archon-provider-pig', executable: 'archon-provider-pig' });
   });
   it('refuses a tag whose version the plugin does not answer, and a non-component tag', () => {
     assert.throws(() => planRelease('components/archon-provider-pig/v9.9.9'), /answers version/);
@@ -107,9 +107,9 @@ describe('release assets and checksums.txt', () => {
 });
 
 describe('the generated repository', () => {
-  const line = 'archon plugin add MichaelKinsy/archon-provider-pig';
+  const line = 'archon plugin add Pi-in-Go/archon-provider-pig';
   it('the install line is the one that works, in the component README and in the generated one', () => {
-    assert.equal(installLine('MichaelKinsy/archon-provider-pig'), line);
+    assert.equal(installLine('Pi-in-Go/archon-provider-pig'), line);
     const readme = readFileSync(join(component, 'README.md'), 'utf8');
     assert.ok(readme.includes(`\`\`\`bash\n${line}\n\`\`\``), 'the component README names the install line');
     assert.doesNotMatch(readme, /archon plugin add [^\n]*pigpen/);
