@@ -482,3 +482,109 @@ func TestHiddenStartupWithStatusNodesStaysTwoFrames(t *testing.T) {
 		t.Fatalf("frames = %s, want the footer change and the sendable flip first, and nothing on the working node", all)
 	}
 }
+
+// Under ompRoles, when an extension dialog such as /goal (ctx.Editor) replaces
+// the dock editor with a non-blank dock Lines blob, the frontend must mount it
+// in slot("above") under TID "dock.above.dock", release editor focus so keys
+// reach PiG, and patch "dock.above.dock" (never the non-existent "dock.dock")
+// as the user types.
+func TestOmpDockEditorDialogMountsAndUpdatesCleanly(t *testing.T) {
+	h := readyOmpRoles(t)
+	_ = h.applyOps(
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock", Index: 0, Node: fe.Lines{Lines: []string{""}}},
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 1, Node: fe.Editor{Sendable: true}},
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock.below", Index: 2, Node: fe.Lines{}},
+		footerOp(fe.Insert, sampleFooter()),
+	)
+
+	// /goal opens ctx.Editor(): PiG removes editor/dock.below/footer and updates dock Lines.
+	openOps := h.applyOps(
+		fe.Op{Kind: fe.Remove, Region: fe.RegionDock, ID: "editor"},
+		fe.Op{Kind: fe.Remove, Region: fe.RegionDock, ID: "dock.below"},
+		fe.Op{Kind: fe.Remove, Region: fe.RegionDock, ID: "footer"},
+		fe.Op{Kind: fe.Update, Region: fe.RegionDock, ID: "dock", Index: 0, Node: fe.Lines{Lines: []string{"Goal objective", "", "enter submit · esc cancel"}}},
+	)
+	mounted := node(openOps, "dock.above.dock")
+	if mounted == nil {
+		t.Fatalf("expected dock.above.dock to be mounted when /goal editor opens; ops=%v", openOps)
+	}
+	if got, _ := props(mounted)["text"].(string); !strings.Contains(got, "Goal objective") {
+		t.Fatalf("dock.above.dock text = %q, want Goal objective", got)
+	}
+	if got, _ := props(mounted)["hidden"].(bool); got {
+		t.Fatalf("dock.above.dock must not be hidden when non-blank")
+	}
+
+	// Subsequent keystrokes update the ExtensionEditorComponent lines; ops must
+	// target "dock.above.dock", never "dock.dock".
+	typeOps := h.applyOps(
+		fe.Op{Kind: fe.Update, Region: fe.RegionDock, ID: "dock", Index: 0, Node: fe.Lines{Lines: []string{"Goal objective", "ship it", "enter submit · esc cancel"}}},
+	)
+	raw, _ := json.Marshal(typeOps)
+	if strings.Contains(string(raw), `"dock.dock"`) {
+		t.Fatalf("emitted op for unmounted TID dock.dock: %s", raw)
+	}
+	if !strings.Contains(string(raw), `"dock.above.dock"`) || !strings.Contains(string(raw), "ship it") {
+		t.Fatalf("expected live text patch on dock.above.dock containing 'ship it', got: %s", raw)
+	}
+	// Closing /goal (Esc) restores editor/dock.below/footer and clears dock to blank:
+	// ompView removes dock.above.dock, so no text/set raw ops may target dock.above.dock!
+	closeOps := h.applyOps(
+		fe.Op{Kind: fe.Update, Region: fe.RegionDock, ID: "dock", Index: 0, Node: fe.Lines{Lines: []string{""}}},
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 1, Node: fe.Editor{Sendable: true}},
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "dock.below", Index: 2, Node: fe.Lines{}},
+		footerOp(fe.Insert, sampleFooter()),
+	)
+	for _, rawOp := range closeOps {
+		if op, ok := rawOp.([]any); ok && len(op) >= 2 && (op[0] == "text" || op[0] == "set") && op[1] == "dock.above.dock" {
+			t.Fatalf("close emitted raw op on unmounted dock.above.dock: %v", op)
+		}
+	}
+}
+
+func TestOmpOverlayFocusReleaseAndRestoreAndModelPresetClassification(t *testing.T) {
+	// Bug #3: /modelpreset ("Switch to model preset") must stay generic, never model picker.
+	if got := classifyOmpPicker(fe.Selector{Title: "Switch to model preset"}, false); got != ompPickerGeneric {
+		t.Fatalf("classifyOmpPicker(Switch to model preset) = %v, want ompPickerGeneric", got)
+	}
+	if got := classifyOmpPicker(fe.Selector{Title: "Select model"}, false); got != ompPickerModel {
+		t.Fatalf("classifyOmpPicker(Select model) = %v, want ompPickerModel", got)
+	}
+
+	// Bug #2: Capturing fe.Overlay must release editor focus on open and restore it on close.
+	h := readyOmpRoles(t)
+	_ = h.applyOps(
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+		footerOp(fe.Insert, sampleFooter()),
+	)
+	openOps := h.applyOps(
+		fe.Op{Kind: fe.Insert, Region: fe.RegionOverlay, ID: "overlay.1", Index: 0, Node: fe.Overlay{
+			Lines:  []string{"Modal title", "item 1"},
+			Width:  40,
+			Anchor: "center",
+		}},
+	)
+	if !hasFocusOp(openOps, "") {
+		t.Fatalf("opening capturing overlay did not release editor focus (OpFocus(\"\")): %v", openOps)
+	}
+	closeOps := h.applyOps(
+		fe.Op{Kind: fe.Remove, Region: fe.RegionOverlay, ID: "overlay.1"},
+	)
+	if !hasFocusOp(closeOps, "dock.editor.editor.line.input") {
+		t.Fatalf("closing capturing overlay did not restore editor focus: %v", closeOps)
+	}
+}
+
+func hasFocusOp(ops []any, wantID string) bool {
+	for _, rawOp := range ops {
+		op, ok := rawOp.([]any)
+		if !ok || len(op) < 2 || op[0] != "focus" {
+			continue
+		}
+		id, _ := op[1].(string)
+		if id == wantID {
+			return true
+		}
+	}
+	return false
+}

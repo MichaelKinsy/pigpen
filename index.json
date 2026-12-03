@@ -323,6 +323,34 @@
       ]
     },
     {
+      "id": "oh-my-pig",
+      "kind": "piglet",
+      "name": "oh-my-pig",
+      "description": "An homage to omp (oh-my-pi) on PiG: omp's tools, prompt and commands as a Go extension, drawn natively in Tern with omp's look. Unofficial; parity with omp is a goal, not a promise.",
+      "maintainer": "MichaelKinsy",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/MichaelKinsy/pigpen",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/MichaelKinsy/pigpen.git",
+        "url": "https://github.com/MichaelKinsy/pigpen/tree/main/piglets/oh-my-pig"
+      },
+      "manifestSha256": "d9c3699ce3349d653d2ac5baf122b9d4e14bf987d801acc8cb5ee0204060f971",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition is in this repository; see RELEASE-BLOCKERS.md.",
+        "An homage to omp (oh-my-pi) by Can Bölük and Stencil Labs. Unofficial and not affiliated with them. omp changes daily; this follows it at a pinned commit, and parity is a goal, not a promise. PARITY.md lists what is ported and what is not.",
+        "Derives from pig-tern: in a Tern pane it draws natively with omp's roles, so Tern's styles for omp apply; anywhere else PiG draws as usual. It keeps PiG's own names towards Tern and does not present itself as omp.",
+        "Keeps none of PiG's built-in tools: the model sees omp's read, write, edit, bash, grep, glob, find, todo, ask and web_search from the oh-my-pig extension, a Go port, with omp's system prompt. Absent today: subagents, eval, lsp, ast_edit, the internal URL schemes, and omp's modes, commands, settings and extensions.",
+        "Source only. Built and run on darwin/arm64; no Binary is signed or published, so no platform is a support claim. A build needs PiG's source (PIG_SOURCE_ROOT) and a Go toolchain, as for pig-tern."
+      ]
+    },
+    {
       "id": "pig-autolith",
       "kind": "piglet",
       "name": "pig-autolith",

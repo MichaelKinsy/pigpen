@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
 	"github.com/stencil-hq/tern-sdk/go/tern"
@@ -36,27 +37,30 @@ type entry struct {
 	// render runs no builder, with the node's handlers. tree reports a
 	// picker view laid out as a tree. unsent reports a fresh view no render
 	// took yet, which a change builds again whole.
-	view     tern.Node
-	handlers tern.Handlers
-	tree     bool
-	unsent   bool
-	// raw are the raw props last queued on the rendered node.
-	raw rawProps
-	// A sheet's state: the picker's catalog, and the prefs row whose
-	// choice menu is open, or "".
-	catalog pickerCatalog
-	editing string
+	view           tern.Node
+	ompDockWidgets *ompDockWidgets
+	handlers       tern.Handlers
+	tree           bool
+	unsent         bool
+	raw            rawProps
+	// startedAt is when a dock working indicator started (ompRoles elapsed timer).
+	startedAt time.Time
+	// A sheet's state: the picker's catalog, omp model picker state, and the
+	// prefs row whose choice menu is open, or "".
+	catalog  pickerCatalog
+	ompModel *ompModelPickerState
+	editing  string
 }
 
 // rawProps are the props of a dock node sent as raw ops.
 type rawProps struct {
 	// text is the editor's, the dock lines' or a spinnerless indicator's
-	// text, and cursor the editor's cursor.
+	// text, cursor the editor's cursor, and ghost the editor's inline ghost.
 	text   string
 	cursor int
+	ghost  string
 	// hot are the dock lines' or the spinner's other props.
-	hot hot
-	// A picker's rows and query.
+	hot             hot
 	items           []any
 	order, current  []string
 	selected, query string
@@ -136,6 +140,15 @@ func (s *session) applyDock(op fe.Op) {
 			s.dirty = true
 			s.dockNodeChanged(e, e.node, nil)
 			s.dropViewRules(e.tid)
+			if s.ompRoles {
+				if e.id == "dock" {
+					s.setOmpPredictions(nil)
+				}
+				if e.id == "dock.below" && s.autocomplete != nil {
+					s.autocomplete = nil
+					s.syncOmpEditorGhost()
+				}
+			}
 		}
 		return
 	}
@@ -180,15 +193,66 @@ func kindOf(node fe.Node) int {
 // node removed or replaced by another kind are dropped.
 func (s *session) dockNodeChanged(e *entry, prev, next fe.Node) {
 	_, wasEditor := prev.(fe.Editor)
+	editorToggled := false
 	if editor, ok := next.(fe.Editor); ok {
+		if !s.hasEditor {
+			editorToggled = true
+		}
 		s.editor, s.hasEditor = editor, true
+		if s.ompRoles {
+			if editor.Text != s.insertedPrediction {
+				s.insertedPrediction = ""
+			}
+			s.reconcilePredictionListLocked(editor)
+		}
 	} else if wasEditor {
 		s.editor, s.hasEditor = fe.Editor{}, false
+		editorToggled = true
+		if s.ompRoles {
+			if s.autocomplete != nil {
+				s.autocomplete = nil
+				s.dirty = true
+			}
+			if s.predictionListOpen {
+				s.predictionListOpen = false
+				s.dirty = true
+			}
+		}
+	}
+	if sel, isSel := next.(fe.Selector); isSel && kindOf(prev) != kindOf(next) && s.ompRoles && ompIsModelPicker(sel, rowsOf(sel, &e.raw).tree) && s.lastEditorView != nil {
+		// Clear any slash-command draft (e.g. "/model") from the retained
+		// composer backdrop so it shows clean placeholder behind the picker.
+		s.queue(tern.OpText("dock.editor.editor.line.input", "replace", ""))
+	}
+	if editorToggled && s.ompRoles {
+		s.syncOmpFooterMount()
+	}
+	_, wasFooter := prev.(fe.Footer)
+	footerChanged := false
+	if footer, ok := next.(fe.Footer); ok {
+		if !s.hasFooter || !sameFooterComposerData(s.footer, footer) {
+			footerChanged = true
+		}
+		s.footer, s.hasFooter = footer, true
+	} else if wasFooter {
+		s.footer, s.hasFooter = fe.Footer{}, false
+		footerChanged = true
 	}
 	_, wasWorking := prev.(fe.Working)
 	_, isWorking := next.(fe.Working)
 	if isWorking != wasWorking {
 		s.setProgress(isWorking)
+		if isWorking {
+			e.startedAt = s.now()
+		} else {
+			e.startedAt = time.Time{}
+		}
+		if s.ompRoles {
+			s.rebuildOmpEditor()
+		}
+	}
+	if footerChanged && s.ompRoles {
+		s.rebuildOmpEditor()
 	}
 	if kindOf(prev) == kindOf(next) {
 		return
@@ -197,11 +261,38 @@ func (s *session) dockNodeChanged(e *entry, prev, next fe.Node) {
 		s.dropPending(e.tid)
 	}
 	if next != nil {
-		e.catalog, e.editing = pickerCatalog{}, ""
+		e.catalog, e.ompModel, e.editing = pickerCatalog{}, nil, ""
 		e.handlers = s.handlers(e, next)
 		e.tid = "dock." + e.id
+		if s.ompRoles {
+			switch next.(type) {
+			case fe.Working:
+				e.tid = "dock.activity.status." + e.id
+			case fe.Editor:
+				e.tid = "dock.editor." + e.id
+			case fe.Lines:
+				if e.id == "dock.below" {
+					e.tid = "dock.below.dock.below"
+				} else {
+					e.tid = "dock.above." + e.id
+				}
+			}
+		}
 		if isLayerNode(next) {
 			e.tid = "layer." + e.id
+			if s.textDialog != nil {
+				s.cancelActiveTextDialogLocked(true)
+			}
+			if s.panel != nil {
+				s.cancelActivePanelLocked(true)
+			}
+			if s.agentHubUI != nil && s.agentHubUI.open {
+				s.closeAgentHubLocked(false)
+			}
+			if s.predictionListOpen {
+				s.predictionListOpen = false
+				s.dirty = true
+			}
 		}
 	}
 }
@@ -209,14 +300,17 @@ func (s *session) dockNodeChanged(e *entry, prev, next fe.Node) {
 // restructured reports whether next needs another view than prev, the node
 // e's view was last made for: another kind, or other fixed props. rows are
 // a selector's rows.
-func restructured(e *entry, prev, next fe.Node, rows pickerRows) bool {
+func (s *session) restructured(e *entry, prev, next fe.Node, rows pickerRows) bool {
 	switch n := next.(type) {
 	case fe.Editor:
 		p, ok := prev.(fe.Editor)
 		return !ok || p.Placeholder != n.Placeholder || p.Sendable != n.Sendable
 	case fe.Working:
 		p, ok := prev.(fe.Working)
-		return !ok || spinnerless(p) != spinnerless(n)
+		if !ok || spinnerless(p) != spinnerless(n) {
+			return true
+		}
+		return s.ompRoles && (p.Kind == fe.WorkingCompaction) != (n.Kind == fe.WorkingCompaction)
 	case fe.Footer:
 		p, ok := prev.(fe.Footer)
 		return !ok || len(p.ExtensionStatuses) != len(n.ExtensionStatuses)
@@ -226,7 +320,22 @@ func restructured(e *entry, prev, next fe.Node, rows pickerRows) bool {
 			return true
 		}
 		view := validView(n.View, n.Lines)
-		return view != validView(p.View, p.Lines) || view && (!sameView(p.View, n.View) || !slices.Equal(p.Lines, n.Lines))
+		if view != validView(p.View, p.Lines) || view && (!sameView(p.View, n.View) || !slices.Equal(p.Lines, n.Lines)) {
+			return true
+		}
+		// Under ompRoles, blank dock Lines nodes are omitted from slot("above")
+		// so they add zero height. When a dock blob transitions between blank
+		// and non-blank (e.g. ctx.Editor() / ctx.Input() taking the dock slot
+		// for /goal, /plan refine, /todo edit, or /ask), restructure so ompView
+		// mounts or unmounts the node cleanly instead of patching an unmounted TID.
+		if s.ompRoles && e.id != "dock.below" && !view {
+			wasHidden := e.raw.hot.hidden || e.view.Kind == ""
+			nowHidden := blank(linesText(n.Lines))
+			if wasHidden != nowHidden {
+				return true
+			}
+		}
+		return false
 	case fe.Selector:
 		p, ok := prev.(fe.Selector)
 		return !ok || rows.tree != e.tree || !samePickerShell(p, n)
@@ -255,11 +364,69 @@ func (s *session) rebuild(e *entry, prev fe.Node, restructure bool) {
 		rows = rowsOf(sel, &e.raw)
 	}
 	fresh := false
-	if e.unsent || restructure || restructured(e, prev, e.node, rows) {
+	if e.unsent || restructure || s.restructured(e, prev, e.node, rows) {
 		e.tree = rows.tree
+		if _, isFooter := e.node.(fe.Footer); isFooter && s.ompFooterSuppressed() {
+			// Under ompRoles, the composer carries the footer's facts, so
+			// dock.footer is not mounted while the editor is shown.
+			s.dropPending(e.tid)
+			e.view, e.unsent, e.raw = tern.Node{}, true, rawProps{}
+			s.dirty = true
+			ft := e.node.(fe.Footer)
+			s.reportCwd(ft.Cwd)
+			s.reportOmpTabTitle(ft.SessionName)
+			return
+		}
+		if s.ompRoles && e.id == "dock" {
+			if lines, ok := e.node.(fe.Lines); ok && validView(lines.View, lines.Lines) {
+				if widgets, matched := s.ompDockWidgetParts(e.tid, lines.View, lines.Lines); matched {
+					hadOther := e.ompDockWidgets != nil && len(e.ompDockWidgets.other) > 0
+					s.dropPending(e.tid)
+					e.ompDockWidgets = &widgets
+					e.view, e.unsent = tern.Node{}, false
+					s.dirty = true
+					s.setOmpPredictions(widgets.predictions)
+					// When an inline dialog (e.g. /todo edit or /goal ctx.Editor while
+					// omp.hud.todo or predictions are mounted) replaces the editor,
+					// release Tern editor focus so keystrokes route to PiG's dialog.
+					if !s.hasEditor && len(widgets.other) > 0 && !hadOther {
+						s.queue(tern.OpFocus(""))
+					}
+					return
+				}
+			}
+			s.setOmpPredictions(nil)
+		}
+		if s.ompRoles && e.id == "dock.below" {
+			if lines, ok := e.node.(fe.Lines); ok && !validView(lines.View, lines.Lines) {
+				if ac := parseOmpAutocomplete(s.editor, lines.Lines); ac != nil {
+					if !ac.equal(s.autocomplete) {
+						s.autocomplete = ac
+						s.dirty = true
+					}
+					s.dropPending(e.tid)
+					e.view, e.unsent = tern.Node{}, false
+					s.syncOmpEditorGhost()
+					return
+				}
+			}
+			if s.autocomplete != nil {
+				s.autocomplete = nil
+				s.dirty = true
+				s.syncOmpEditorGhost()
+			}
+		}
+		e.ompDockWidgets = nil
 		view := buildNode(s.element(e, true))
-		view.Handlers = e.handlers
-		fresh = e.unsent || e.view.Kind != view.Kind
+		if _, isEditor := e.node.(fe.Editor); !isEditor || !s.ompRoles {
+			view.Handlers = e.handlers
+		}
+		if _, isEditor := e.node.(fe.Editor); isEditor && s.ompRoles {
+			cp := view
+			s.lastEditorView = &cp
+		}
+		nextBlankDock := s.ompRoles && e.id != "dock.below" && kindOf(e.node) == 4 && !validView(e.node.(fe.Lines).View, e.node.(fe.Lines).Lines) && blank(linesText(e.node.(fe.Lines).Lines))
+		fresh = e.unsent || e.view.Kind != view.Kind || (s.ompRoles && e.id != "dock.below" && (e.raw.hot.hidden || nextBlankDock))
 		if _, ok := e.node.(fe.Footer); ok && !fresh {
 			// The segments kept show their raw props; their views stay
 			// as they were added.
@@ -274,9 +441,13 @@ func (s *session) rebuild(e *entry, prev fe.Node, restructure bool) {
 	}
 	switch n := e.node.(type) {
 	case fe.Editor:
+		if s.textDialog != nil {
+			// Native hook-editor/hook-input owns the editor slot and focus.
+			break
+		}
 		s.queueEditor(e, n, fresh)
 		if fresh {
-			s.queue(tern.OpFocus(e.tid))
+			s.queue(tern.OpFocus(s.editorInputID(e)))
 		}
 	case fe.Working:
 		s.queueWorking(e, n, fresh)
@@ -284,7 +455,32 @@ func (s *session) rebuild(e *entry, prev fe.Node, restructure bool) {
 		p, _ := prev.(fe.Footer)
 		s.queueFooter(e, p, n, fresh)
 	case fe.Lines:
+		if s.ompRoles && e.id == "dock.below" && !validView(n.View, n.Lines) {
+			ac := parseOmpAutocomplete(s.editor, n.Lines)
+			if ac != nil {
+				if !ac.equal(s.autocomplete) {
+					s.autocomplete = ac
+					s.dirty = true
+				}
+				s.dropPending(e.tid)
+				e.view, e.unsent = tern.Node{}, false
+				s.syncOmpEditorGhost()
+				return
+			}
+			if s.autocomplete != nil {
+				s.autocomplete = nil
+				s.dirty = true
+				e.unsent = true
+				s.rebuild(e, prev, true)
+				s.syncOmpEditorGhost()
+				return
+			}
+		}
+		wasHidden := e.raw.hot.hidden
 		s.queueLines(e, prev, n, fresh)
+		if s.ompRoles && e.id == "dock" && !s.hasEditor && !e.raw.hot.hidden && (fresh || wasHidden) {
+			s.queue(tern.OpFocus(""))
+		}
 	case fe.Selector:
 		s.queuePicker(e, sel, rows, fresh)
 		if fresh {
@@ -292,6 +488,10 @@ func (s *session) rebuild(e *entry, prev fe.Node, restructure bool) {
 		}
 	case fe.Settings:
 		if fresh {
+			s.queue(tern.OpFocus(""))
+		}
+	case fe.Overlay:
+		if fresh && !n.NonCapturing && s.hasEditor {
 			s.queue(tern.OpFocus(""))
 		}
 	}
@@ -332,14 +532,26 @@ func (s *session) applyOverlay(op fe.Op) {
 	switch {
 	case op.Kind == fe.Remove:
 		if at >= 0 {
-			s.dropViewRules(s.overlays[at].tid)
+			removed := s.overlays[at]
+			s.dropViewRules(removed.tid)
 			s.overlays = slices.Delete(s.overlays, at, at+1)
 			s.dirty = true
+			// Restore editor focus when the last capturing overlay closes while
+			// the editor is still mounted and no selector/settings/hub holds keys.
+			if ov, ok := removed.node.(fe.Overlay); ok && !ov.NonCapturing && s.hasEditor && !s.hasBlockingLayerLocked() {
+				if edIdx := slices.IndexFunc(s.dock, func(e *entry) bool { _, ok := e.node.(fe.Editor); return ok }); edIdx >= 0 {
+					s.queue(tern.OpFocus(s.editorInputID(s.dock[edIdx])))
+				}
+			}
 		}
 		return
 	case at < 0:
 		at = min(max(op.Index, 0), len(s.overlays))
 		s.overlays = slices.Insert(s.overlays, at, &entry{id: op.ID, tid: "layer." + op.ID})
+	}
+	if s.predictionListOpen {
+		s.predictionListOpen = false
+		s.dirty = true
 	}
 	e := s.overlays[at]
 	prev := e.node
@@ -350,6 +562,9 @@ func (s *session) applyOverlay(op fe.Op) {
 // view is the surface's view: main is an empty list, so the reconciler adds
 // the region root and never touches the transcript's raw nodes under it.
 func (s *session) view() tern.View {
+	if s.ompRoles {
+		return s.ompView()
+	}
 	dock := make(tern.Nodes, 0, len(s.dock))
 	layer := make(tern.Nodes, 0, len(s.overlays)+1)
 	for _, e := range s.overlays {
@@ -358,23 +573,210 @@ func (s *session) view() tern.View {
 	for _, e := range s.dock {
 		if isLayerNode(e.node) {
 			layer = append(layer, e.view)
-		} else {
-			dock = append(dock, e.view)
+			continue
 		}
+		dock = append(dock, e.view)
 	}
 	return tern.View{Main: tern.Nodes{}, Dock: dock, Layer: layer}
 }
 
-// setCols keeps the pane's width in cells and rebuilds the overlays, whose
-// cards hold columns of it.
-func (s *session) setCols(cols int) {
-	if cols == s.cols {
-		return
+// ompView lays out RegionDock in omp's fixed `nativeDock` slot order
+// (upstream: packages/coding-agent/src/modes/interactive-mode.ts:2820-2835,
+// 1772-1805):
+//
+//	btw, omfg, cleanse, errorBanner, modelCycle, deferred, above,
+//	activity (col[omp.hud.status](row[omp.working]) + checklist[omp.hud.todo]),
+//	pending, editor, below.
+//
+// Each slot is an anonymous `col` container (empty when unused, rendered as
+// `sf-void` by Tern so it adds zero height), except `activity` which becomes
+// `row[omp.hud.activity]` whenever working or todo is present (and an empty
+// `col` otherwise, matching `EMPTY_HUD`).
+func (s *session) ompView() tern.View {
+	layer := make(tern.Nodes, 0, len(s.overlays)+3)
+	for _, e := range s.overlays {
+		layer = append(layer, e.view)
 	}
+	if s.textDialog == nil && s.panel == nil && s.hasEditor && s.autocomplete != nil {
+		layer = append(layer, s.ompAutocompleteOverlay(s.autocomplete))
+	} else if s.textDialog == nil && s.panel == nil && s.hasEditor && s.predictionListOpen && len(s.predictions) > 1 && !s.hasBlockingLayerLocked() && (s.agentHubUI == nil || !s.agentHubUI.open) {
+		layer = append(layer, s.ompPredictionAlternativesOverlay())
+	}
+	if s.agentHubUI != nil && s.agentHubUI.open {
+		if hubNode, ok := s.ompAgentHubLayerNode(); ok {
+			layer = append(layer, hubNode)
+		}
+	}
+	if s.panel != nil && !s.panel.settled {
+		if panelNode, ok := s.ompPanelLayerNodeLocked(); ok {
+			layer = append(layer, panelNode)
+		}
+	}
+	var (
+		errorBannerChildren []tern.Element
+		aboveChildren       []tern.Element
+		workingNode         *tern.Node
+		todoNode            *tern.Node
+		editorChildren      []tern.Element
+		belowChildren       []tern.Element
+	)
+	for _, e := range s.dock {
+		if _, isFooter := e.node.(fe.Footer); isFooter && s.ompFooterSuppressed() {
+			continue
+		}
+		if isLayerNode(e.node) {
+			layer = append(layer, e.view)
+			continue
+		}
+		if e.id == "dock" && e.ompDockWidgets != nil {
+			if e.ompDockWidgets.errorBanner != nil {
+				errorBannerChildren = append(errorBannerChildren, *e.ompDockWidgets.errorBanner)
+			}
+			for _, n := range e.ompDockWidgets.other {
+				aboveChildren = append(aboveChildren, n)
+			}
+			if e.ompDockWidgets.todo != nil {
+				todoNode = e.ompDockWidgets.todo
+			}
+			continue
+		}
+		switch e.node.(type) {
+		case fe.Working:
+			n := e.view
+			workingNode = &n
+		case fe.Editor:
+			editorChildren = append(editorChildren, e.view)
+		case fe.Lines:
+			if e.id == "dock.below" {
+				if e.view.Kind != "" && s.autocomplete == nil {
+					belowChildren = append(belowChildren, e.view)
+				}
+			} else if e.view.Kind != "" {
+				ln := e.node.(fe.Lines)
+				if validView(ln.View, ln.Lines) || (!e.raw.hot.hidden && !blank(linesText(ln.Lines))) {
+					aboveChildren = append(aboveChildren, e.view)
+				}
+			}
+		default:
+			if e.view.Kind != "" {
+				aboveChildren = append(aboveChildren, e.view)
+			}
+		}
+	}
+	if dialogNode, ok := s.ompTextDialogNodeLocked(); ok {
+		editorChildren = []tern.Element{dialogNode}
+	} else if len(editorChildren) == 0 && s.lastEditorView != nil {
+		// When PiG replaces the dock editor with a composer-anchored model picker,
+		// keep the last rendered composer visible in the editor slot (non-interactive
+		// behind the modal picker) so Tern can anchor `.sf-picker.at-composer`
+		// directly above `[data-role='omp.editor']` just like omp.
+		for _, e := range s.dock {
+			if sel, ok := e.node.(fe.Selector); ok && ompIsModelPicker(sel, e.tree) {
+				editorChildren = append(editorChildren, *s.lastEditorView)
+				break
+			}
+		}
+	}
+	slot := func(key string, children ...tern.Element) tern.Node {
+		return tern.Node{Kind: tern.KindCol, Props: map[string]any{"key": key}, Children: children}
+	}
+
+	var activitySlot tern.Node
+	if workingNode != nil || todoNode != nil {
+		parts := make([]tern.Element, 0, 2)
+		if workingNode != nil {
+			parts = append(parts, tern.Node{
+				Kind:     tern.KindCol,
+				Props:    map[string]any{"key": "status", "role": "omp.hud.status"},
+				Children: []tern.Element{*workingNode},
+			})
+		}
+		if todoNode != nil {
+			parts = append(parts, *todoNode)
+		}
+		activitySlot = tern.Node{
+			Kind: tern.KindRow,
+			Props: map[string]any{
+				"key":   "activity",
+				"role":  "omp.hud.activity",
+				"align": "center",
+				"gap":   "sm",
+			},
+			Children: parts,
+		}
+	} else {
+		activitySlot = slot("activity")
+	}
+
+	dock := make(tern.Nodes, 0, 14)
+	if s.hasTray {
+		dock = append(dock, tern.Node{
+			Kind: tern.KindRow,
+			Props: map[string]any{
+				"key":     "hud",
+				"role":    "omp.hud",
+				"justify": "end",
+				"hidden":  true,
+			},
+		})
+	} else if hudNode, ok := s.ompHudPillsNode(); ok {
+		dock = append(dock, hudNode)
+	}
+	dock = append(dock,
+		slot("btw"),
+		slot("omfg"),
+		slot("cleanse"),
+		slot("errorBanner", errorBannerChildren...),
+		slot("modelCycle"),
+		slot("deferred"),
+		slot("progressHud", s.ompJudgeHudNode(), s.ompDownloadsHudNode(), s.ompCompactionHudNode()),
+		slot("above", aboveChildren...),
+		activitySlot,
+	)
+	if s.hasTray {
+		dock = append(dock, s.ompTrayNode())
+	}
+	dock = append(dock,
+		slot("pending"),
+		slot("editor", editorChildren...),
+		slot("below", belowChildren...),
+	)
+	return tern.View{Main: tern.Nodes{}, Dock: dock, Layer: layer}
+}
+
+// setCols keeps the pane's width in cells and rebuilds overlays or an open
+// tall-pane Agent Hub card when the narrow-sheet breakpoint is crossed.
+func (s *session) setCols(cols int) bool {
+	if cols == s.cols {
+		return false
+	}
+	prevSize := s.ompAgentHubCardSizeLocked()
 	s.cols = cols
+	changed := false
 	for _, e := range s.overlays {
 		s.rebuild(e, e.node, true)
+		changed = true
 	}
+	if s.ompRoles && s.agentHubUI != nil && s.agentHubUI.open && s.ompAgentHubUsesTallCardLocked() && prevSize != s.ompAgentHubCardSizeLocked() {
+		s.dirty = true
+		changed = true
+	}
+	return changed
+}
+
+// setRows keeps the pane's height in cells and marks the view dirty when an
+// open Agent Hub crosses the tall-pane floating card threshold (60 rows).
+func (s *session) setRows(rows int) bool {
+	if rows == s.rows {
+		return false
+	}
+	prevTall := s.ompAgentHubUsesTallCardLocked()
+	s.rows = rows
+	if s.ompRoles && s.agentHubUI != nil && s.agentHubUI.open && prevTall != s.ompAgentHubUsesTallCardLocked() {
+		s.dirty = true
+		return true
+	}
+	return false
 }
 
 // element describes a node's view, without handlers. clicks reports whether
@@ -386,17 +788,29 @@ func (s *session) element(e *entry, clicks bool) tern.Element {
 	}
 	switch n := e.node.(type) {
 	case fe.Editor:
+		if s.ompRoles {
+			return s.ompComposerElement(e, n, clicks)
+		}
 		return ui.Editor{Common: ui.Common{Key: e.id}, Field: ui.Field{Placeholder: ui.T(n.Placeholder), Sendable: n.Sendable}}
 	case fe.Working:
 		if s.ompRoles {
-			return ompWorkingElement(e.id, n)
+			return s.ompWorkingElement(e.id, n, e.startedAt)
 		}
 		return workingElement(e.id, n)
 	case fe.Footer:
-		return footerElement(e.id, n, s.ompRoles, s.runCommand)
+		if s.ompRoles {
+			return ompFooterElement(e.id, n, s.runCommand)
+		}
+		return footerElement(e.id, n, false, s.runCommand)
 	case fe.Selector:
+		if s.ompRoles {
+			return s.ompPickerElement(e.id, n, e.tree)
+		}
 		return pickerElement(e.id, n, e.tree)
 	case fe.Settings:
+		if s.ompRoles {
+			return ompPrefsElement(e.id, n, e.editing)
+		}
 		return prefsElement(e.id, n, e.editing)
 	case fe.Overlay:
 		var body tern.Element
@@ -419,11 +833,21 @@ func (s *session) element(e *entry, clicks bool) tern.Element {
 
 // runCommand runs one of PiG's slash commands from a click, through the
 // path Enter takes (Env.Send), as if typed into an empty editor; the draft
-// stays. It runs only while the editor takes a prompt and PiG is idle: a
-// command sent while PiG works would steer the run as a prompt.
+// stays. While PiG works, only safe slash commands are allowed under ompRoles:
+// PiG builtins (/model, /thinking) always, plus /context and /usage when
+// running as a derived Piglet (ompDerived / Options.Omp).
 func (s *session) runCommand(command string) {
 	s.mu.Lock()
-	ok := s.sendable() && !s.progress && !s.closed && !s.fellBack
+	allowWhileWorking := false
+	if s.ompRoles {
+		switch command {
+		case "/model", "/thinking":
+			allowWhileWorking = true
+		case "/context", "/usage", "/jobs":
+			allowWhileWorking = s.ompDerived
+		}
+	}
+	ok := s.sendable() && (!s.progress || allowWhileWorking) && !s.closed && !s.fellBack
 	s.mu.Unlock()
 	if ok && s.env.Send != nil {
 		s.env.Send(command)
@@ -454,7 +878,7 @@ func (s *session) queueLines(e *entry, prev fe.Node, lines fe.Lines, fresh bool)
 		return
 	}
 	text := linesText(lines.Lines)
-	if fresh {
+	if fresh || (s.ompRoles && e.id != "dock.below" && blank(text)) {
 		e.raw.text, e.raw.hot = text, hot{hidden: blank(text)}
 		return
 	}
@@ -466,17 +890,36 @@ func (s *session) queueLines(e *entry, prev fe.Node, lines fe.Lines, fresh bool)
 // queueEditor queues the editor's text and cursor. PiG's editor owns them:
 // keys still reach PiG on the pty and come back as new text and cursor.
 func (s *session) queueEditor(e *entry, editor fe.Editor, fresh bool) {
+	tid := s.editorInputID(e)
 	if fresh {
 		if editor.Text != "" {
-			s.queue(tern.OpText(e.tid, "replace", editor.Text))
+			s.queue(tern.OpText(tid, "replace", editor.Text))
 		}
 	} else {
-		s.patchText(e.tid, e.raw.text, editor.Text)
+		s.patchText(tid, e.raw.text, editor.Text)
 	}
 	if fresh || editor.Cursor != e.raw.cursor {
-		s.queue(tern.OpSet(e.tid, map[string]any{"cursor": editor.Cursor}))
+		s.queue(tern.OpSet(tid, map[string]any{"cursor": editor.Cursor}))
 	}
 	e.raw.text, e.raw.cursor = editor.Text, editor.Cursor
+	if s.ompRoles {
+		nextGhost := s.ompPredictionSuffix(editor)
+		if fresh {
+			// Fresh view already carries Field.Ghost; record it so subsequent
+			// updates only send a raw op when it changes.
+			e.raw.ghost = nextGhost
+		} else if nextGhost != e.raw.ghost {
+			if nextGhost == "" {
+				s.queue(tern.OpSet(tid, map[string]any{"ghost": nil}))
+			} else {
+				s.queue(tern.OpSet(tid, map[string]any{"ghost": nextGhost}))
+			}
+			e.raw.ghost = nextGhost
+		}
+		if !fresh {
+			s.syncOmpPredictionBarLocked(editor)
+		}
+	}
 }
 
 // editorHandlers turn Tern's native editing, undo key and sends on the
@@ -506,7 +949,7 @@ func (s *session) editorHandlers(e *entry) tern.Handlers {
 		OnFocus: func(*tern.Focus) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			s.queue(tern.OpFocus(e.tid))
+			s.queue(tern.OpFocus(s.editorInputID(e)))
 			_ = s.flushLocked()
 		},
 	}
