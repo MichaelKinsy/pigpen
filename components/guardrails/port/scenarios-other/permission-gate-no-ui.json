@@ -1,0 +1,70 @@
+{
+  "name": "permission-gate-no-ui",
+  "description": "With confirmation required, the gate blocks a dangerous command, lets a harmless one run, and ignores a tool that is not a shell.",
+  "llm": [
+    {
+      "toolCalls": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": "notes.txt"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "rm -rf /tmp/scratch"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "echo hi"
+          }
+        }
+      ]
+    },
+    {
+      "text": "ok"
+    }
+  ],
+  "files": {
+    "notes.txt": "hello\n"
+  },
+  "agentFiles": {
+    "extensions/guardrails.json": "{\n  \"version\": \"0.24.0\",\n  \"enabled\": true,\n  \"features\": { \"policies\": false, \"permissionGate\": true, \"pathAccess\": false },\n  \"applyBuiltinDefaults\": false,\n  \"permissionGate\": {\n    \"requireConfirmation\": true,\n    \"useBuiltinMatchers\": false,\n    \"patterns\": [\n      { \"pattern\": \"rm -rf\", \"description\": \"Recursive delete\" }\n    ],\n    \"autoDenyPatterns\": []\n  }\n}"
+  },
+  "commands": {
+    "rm": {
+      "mode": "canned",
+      "exit": 0
+    },
+    "echo": {
+      "mode": "canned",
+      "stdout": "hi\n",
+      "exit": 0
+    }
+  },
+  "steps": [
+    {
+      "name": "prompt",
+      "rpc": {
+        "type": "prompt",
+        "message": "run the commands"
+      },
+      "ui": [
+        {
+          "value": "Deny"
+        }
+      ]
+    }
+  ]
+}

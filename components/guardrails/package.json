@@ -1,0 +1,46 @@
+{
+  "name": "@pi-in-go/pigpen-guardrails",
+  "version": "0.1.0",
+  "description": "Go port of pi-guardrails: file-protection policies, workspace-outside path access with once/session/always grants, and a dangerous-command permission gate. Rule-driven: no LLM in any decision",
+  "keywords": [
+    "pig-package",
+    "guardrails",
+    "policies",
+    "permissions",
+    "security",
+    "extension",
+    "pigpen"
+  ],
+  "license": "MIT",
+  "author": "Michael Kinsy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MichaelKinsy/pigpen.git",
+    "directory": "components/guardrails"
+  },
+  "homepage": "https://github.com/MichaelKinsy/pigpen/tree/main/components/guardrails#readme",
+  "bugs": {
+    "url": "https://github.com/MichaelKinsy/pigpen/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "extensions",
+    "library",
+    "port",
+    "doc.go",
+    "go.mod",
+    "README.md",
+    "LICENSE",
+    "CREDITS.md",
+    "provenance.json"
+  ],
+  "pi": {
+    "extensions": [
+      "extensions/guardrails",
+      "extensions/path-access",
+      "extensions/permission-gate"
+    ]
+  }
+}

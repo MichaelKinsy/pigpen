@@ -32,6 +32,10 @@ const END = '<!-- dev-skills-map:end -->';
 
 export const gitBlobId = (buf) => createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+// Read a text file as its content, not as a checkout: a Windows working tree (core.autocrlf) has
+// CRLF where the repository has LF, so hashes compared with recorded ones must not see that.
+const readUtf8LF = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+const readLF = (path) => Buffer.from(readUtf8LF(path), 'utf8');
 const short = (sha) => sha.slice(0, 7);
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -90,21 +94,21 @@ export function checkDevSkills(root = defaultRoot) {
     const shipped = join(dir, row.shipped);
     if (!existsSync(shipped)) errors.push(`${where}: the shipped file does not exist`);
     else {
-      const bytes = readFileSync(shipped);
+      const bytes = readLF(shipped);
       if (sha256(bytes) !== row.adaptedSha256) errors.push(`${where}: edited since its row was written (sha256 ${sha256(bytes).slice(0, 12)}, row ${String(row.adaptedSha256).slice(0, 12)}): re-read its adaptations list against the upstream copy, then update adaptedSha256`);
       const head = bytes.toString('utf8').split('\n', 12).join('\n');
       if (!head.includes(row.source) || !head.includes(short(source.commit))) errors.push(`${where}: its opening note must name ${row.source} and the pinned commit ${short(source.commit)}`);
     }
     const vendored = join(dir, row.vendored);
     if (!existsSync(vendored)) errors.push(`${where}: the vendored upstream copy ${row.vendored} does not exist`);
-    else if (gitBlobId(readFileSync(vendored)) !== row.upstreamBlob) errors.push(`${where}: ${row.vendored} is not the upstream blob ${short(row.upstreamBlob)} (it was edited, or the row is wrong)`);
+    else if (gitBlobId(readLF(vendored)) !== row.upstreamBlob) errors.push(`${where}: ${row.vendored} is not the upstream blob ${short(row.upstreamBlob)} (it was edited, or the row is wrong)`);
     if (!/^[0-9a-f]{40}$/.test(row.upstreamBlob)) errors.push(`${where}: upstreamBlob must be a full 40-hex blob id`);
   }
   for (const [name, license] of Object.entries(map.licenses)) {
     const vendored = join(dir, license.vendored);
     if (!map.sources[name]) errors.push(`license ${name}: no such source`);
     else if (!existsSync(vendored)) errors.push(`license ${name}: ${license.vendored} does not exist`);
-    else if (gitBlobId(readFileSync(vendored)) !== license.upstreamBlob) errors.push(`license ${name}: ${license.vendored} is not the upstream blob ${short(license.upstreamBlob)}`);
+    else if (gitBlobId(readLF(vendored)) !== license.upstreamBlob) errors.push(`license ${name}: ${license.vendored} is not the upstream blob ${short(license.upstreamBlob)}`);
   }
 
   const skillsDir = join(dir, 'skills');
@@ -113,7 +117,7 @@ export function checkDevSkills(root = defaultRoot) {
     if (!mapped.has(rel)) errors.push(`${rel}: shipped but not in upstream-map.json (map it to its upstream file, or say in the map that it is original)`);
   }
 
-  const credits = readFileSync(join(dir, 'CREDITS.md'), 'utf8');
+  const credits = readUtf8LF(join(dir, 'CREDITS.md'));
   const start = credits.indexOf(BEGIN);
   const end = credits.indexOf(END);
   if (start < 0 || end < start) errors.push('CREDITS.md has no generated map block (run node scripts/dev-skills-drift.mjs --write)');
@@ -126,7 +130,7 @@ export function writeCredits(root = defaultRoot) {
   const dir = join(root, COMPONENT);
   const map = readJson(join(dir, 'upstream-map.json'));
   const path = join(dir, 'CREDITS.md');
-  const credits = readFileSync(path, 'utf8');
+  const credits = readUtf8LF(path);
   const start = credits.indexOf(BEGIN);
   const end = credits.indexOf(END);
   if (start < 0 || end < start) throw new Error('CREDITS.md has no generated map block: add the begin and end markers where the table belongs');

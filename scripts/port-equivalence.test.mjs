@@ -19,7 +19,8 @@ const pig = requirePig();
 const pi = process.env.PI_BIN;
 const harness = join(root, 'components/extension-equivalence/extensions/extension-equivalence');
 const env = goWorkEnv();
-const bin = join(scratchDir('pigeq-'), 'pigeq');
+// go build writes exactly the name it is given, but Windows will not spawn an executable without `.exe`.
+const bin = join(scratchDir('pigeq-'), process.platform === 'win32' ? 'pigeq.exe' : 'pigeq');
 execFileSync('go', ['build', '-o', bin, '.'], { cwd: join(harness, 'cmd/pigeq'), env, stdio: 'inherit' });
 
 // The Go relocations renamed the upstream's internal default sprite id to `pig-default`, so a live re-run of the upstream
@@ -60,10 +61,32 @@ function pigeq(args, port) {
 //   pig-go-upstream a Go original under PiG (a relocation): check, mutate, and a live re-run when PIG_UPSTREAM
 //                   is an export of the upstream repository and port/relocation.json names the extension in it
 //   pig-go-self     no original: a regression baseline; check and mutate only, never called equivalence
-function goldenHeader(dir) {
-  const first = readdirSync(join(dir, 'port/golden')).find((f) => f.endsWith('.jsonl'));
-  assert.ok(first, `${dir}: port/golden has no trace`);
-  return JSON.parse(readFileSync(join(dir, 'port/golden', first), 'utf8').split('\n')[0]);
+function goldenHeader(dir, rel = 'port/golden') {
+  let file = rel;
+  if (!rel.endsWith('.jsonl')) {
+    const first = readdirSync(join(dir, rel)).find((f) => f.endsWith('.jsonl'));
+    assert.ok(first, `${dir}: ${rel} has no trace`);
+    file = `${rel}/${first}`;
+  }
+  return JSON.parse(readFileSync(join(dir, file), 'utf8').split('\n')[0]);
+}
+
+// A port may port more than one extension. The traces in port/scenarios + port/golden belong to the extension
+// `extensions/` lists first; a further extension keeps its traces in port/scenarios-other + port/golden-other, one
+// file per scenario set named after it, and its mutants in port/mutations-<extension>.json.
+function traces(dir) {
+  const extensions = readdirSync(join(dir, 'extensions')).sort();
+  const first = { extension: extensions[0], scenarios: 'port/scenarios', golden: 'port/golden', mutations: 'port/mutations.json' };
+  if (!existsSync(join(dir, 'port/scenarios-other'))) return [first];
+  return [first, ...extensions.slice(1).map((extension) => {
+    const pick = (rel, ext) => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel)).find((f) => f.startsWith(extension) && f.endsWith(ext)) : null;
+    const scenarios = pick('port/scenarios-other', '.json');
+    const golden = pick('port/golden-other', '.jsonl');
+    assert.ok(scenarios && golden, `${dir}: port/scenarios-other has no traces for the ${extension} extension`);
+    // `--golden` names the directory the traces live in and looks up <scenario>.jsonl inside it, so the shared
+    // port/golden-other directory is passed while the header is read from this extension's own trace.
+    return { extension, scenarios: `port/scenarios-other/${scenarios}`, golden: 'port/golden-other', goldenFile: `port/golden-other/${golden}`, mutations: `port/mutations-${extension}.json` };
+  })];
 }
 
 // The TypeScript file the golden traces were recorded from: the one under port/ whose sha256 is the header's
@@ -85,9 +108,8 @@ const jobs = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)));
 
 for (const port of ports) {
   const dir = join(root, 'components', port);
-  const [extension] = readdirSync(join(dir, 'extensions'));
-  const header = goldenHeader(dir);
-  const lane = header.lane;
+  const lanes = traces(dir);
+  const lane = goldenHeader(dir).lane;
   // The TypeScript original is one .ts file, or a whole package (a third-party original such as pi-typesafe:
   // port/oracle holds its package.json, and Pi loads the extension its `pi.extensions` names).
   // A package original names its extension in package.json (`pi.extensions`); only then is the directory the original,
@@ -99,13 +121,14 @@ for (const port of ports) {
   const relocation = existsSync(join(dir, 'port/relocation.json')) ? JSON.parse(readFileSync(join(dir, 'port/relocation.json'), 'utf8')) : null;
   // A third-party original that must be built (npm install && npm run build in port/oracle; gitignored) cannot be re-run until it is.
   const oraclePackage = original === 'port/oracle' ? JSON.parse(readFileSync(join(dir, 'port/oracle/package.json'), 'utf8')) : null;
-  const recorded = lane === 'pi-ts' ? recordedOriginal(dir, header.extension) : null;
+  const accept = existsSync(join(dir, 'port/accepted-gaps.json')) ? ['--accept-gaps', 'port/accepted-gaps.json'] : [];
+  for (const { extension, scenarios, golden, goldenFile, mutations } of lanes) {
+  const recorded = lane === 'pi-ts' ? recordedOriginal(dir, goldenHeader(dir, goldenFile ?? golden).extension) : null;
   const oracleUnbuilt = recorded
     ? (oraclePackage?.dependencies && Object.keys(oraclePackage.dependencies).length && !existsSync(join(dir, 'port/oracle/node_modules'))
       ? `install the original's dependencies first: ${existsSync(join(dir, 'port/oracle/package-lock.json')) ? 'npm ci --ignore-scripts' : 'npm install --ignore-scripts --no-package-lock'} in port/oracle` : false)
     : oraclePackage?.scripts?.build && !existsSync(join(dir, 'port/oracle/dist')) ? 'build the original first: npm install && npm run build in port/oracle' : false;
-  const accept = existsSync(join(dir, 'port/accepted-gaps.json')) ? ['--accept-gaps', 'port/accepted-gaps.json'] : [];
-  describe(`equivalence: ${port} (${lane})`, () => {
+  describe(`equivalence: ${port} ${extension} (${lane})`, () => {
     it('finds no unaccepted SDK gap in the original', { skip: original ? false : 'the original is not TypeScript' }, () => {
       pigeq(['gaps', '--ts', original, ...accept], port);
     });
@@ -113,14 +136,14 @@ for (const port of ports) {
       pigeq(['gaps', '--go', `extensions/${extension}`, ...accept], port);
     });
     it('the Go port matches the recorded traces on every scenario', () => {
-      const out = pigeq(['check', '--scenarios', 'port/scenarios', '--golden', 'port/golden', '--go', `extensions/${extension}`, '--pig', pig], port);
+      const out = pigeq(['check', '--scenarios', scenarios, '--golden', golden, '--go', `extensions/${extension}`, '--pig', pig], port);
       assert.match(out, /^PASS /m);
       assert.doesNotMatch(out, /^FAIL /m);
     });
     it('every mutation of the port is caught', () => {
-      const mutations = join(dir, 'port/mutations.json');
-      if (!existsSync(mutations)) return;
-      const out = pigeq(['mutate', '--scenarios', 'port/scenarios', '--golden', 'port/golden', '--go', `extensions/${extension}`, '--pig', pig, '--mutations', 'port/mutations.json', '--unit', '--jobs', String(jobs), '--sdk-dir', sdkDir()], port);
+      const mutantFile = join(dir, mutations);
+      if (!existsSync(mutantFile)) return;
+      const out = pigeq(['mutate', '--scenarios', scenarios, '--golden', golden, '--go', `extensions/${extension}`, '--pig', pig, '--mutations', mutations, '--unit', '--jobs', String(jobs), '--sdk-dir', sdkDir()], port);
       assert.match(out, /, 0 not killed$/m);
       assert.doesNotMatch(out, /^(SURVIVED|INVALID)/m);
       assert.doesNotMatch(out, /downloading go|did not run the tests/);
@@ -131,9 +154,10 @@ for (const port of ports) {
         : 'a self-recorded baseline has no original to re-run',
     }, () => {
       const oracle = lane === 'pi-ts' ? ['--ts', recorded ?? original] : ['--go-oracle', join(process.env.PIG_UPSTREAM ? upstreamExport() : '', relocation?.oracle ?? '')];
-      const out = pigeq(['run', '--scenarios', 'port/scenarios', ...oracle, '--go', `extensions/${extension}`, '--pig', pig, ...accept], port);
+      const out = pigeq(['run', '--scenarios', scenarios, ...oracle, '--go', `extensions/${extension}`, '--pig', pig, ...accept], port);
       assert.doesNotMatch(out, /^FAIL /m);
       assert.match(out, /^PASS /m);
     });
   });
+  }
 }

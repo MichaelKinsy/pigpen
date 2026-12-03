@@ -7,3 +7,6 @@ dist/
 # go test -c output
 *.test
 pig-tmp/
+# superpowers-tools' tests create their persist directory in the package instead of
+# a temp dir; these are run artifacts, one per test run, never source
+components/superpowers/extensions/superpowers-tools/persist*/

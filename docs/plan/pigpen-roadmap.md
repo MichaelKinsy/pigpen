@@ -50,6 +50,16 @@ It is proved against a real `pig` and a fused Piglet Binary; it is not yet selec
 `pig-with-batteries` (a later step). Open: git changesets, the differential run against pi-ahp
 under Pi, and an interop run with Microsoft's AHP Go client.
 
+Guardrails (pi-guardrails by aliou, MIT, pinned `d7fa0414`) is queued as
+[`components/guardrails`](../../components/guardrails/README.md), kind 1. The reason it jumped the queue:
+warden's three judges are TypeSafe (SystemOne), the session model (quota) or the offline-pattern fallback, and no
+shipped Pigpen Package grants interactive once/session/always approvals or trusted-path rules — pi-guardrails
+does, rule-driven with no LLM in any decision (npm 7,474 in 30 days, 310 stars, 2026-11-18). pi-permission-system
+covers session grants only (approvals never persist; trusted projects refused). First slice: permission-gate and
+path-access; the herdr sub-extension overlaps [`components/herdr`](../../components/herdr/README.md) and is scoped
+out. Open: the step-0 gap scan against PiG 0.5.3, the slice order, and whether `guardrails` (policy files) joins
+the first slice or follows it.
+
 ### Local staging: approved and implemented
 
 The owner approved generated staging instead of a new PiG workspace-reference

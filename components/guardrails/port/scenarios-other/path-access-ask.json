@@ -1,0 +1,54 @@
+{
+  "name": "path-access-ask",
+  "description": "A read outside the workspace asks for access; an in-workspace read does not.",
+  "llm": [
+    {
+      "toolCalls": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": "/etc/hosts"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": "notes.txt"
+          }
+        }
+      ]
+    },
+    {
+      "text": "ok"
+    }
+  ],
+  "files": {
+    "notes.txt": "hello\n"
+  },
+  "agentFiles": {
+    "extensions/guardrails.json": "{\n  \"version\": \"0.24.0\",\n  \"enabled\": true,\n  \"features\": { \"policies\": false, \"permissionGate\": false, \"pathAccess\": true },\n  \"applyBuiltinDefaults\": false,\n  \"pathAccess\": {\n    \"mode\": \"ask\",\n    \"applyTo\": \"all\",\n    \"allowedPaths\": [],\n    \"alwaysScope\": \"local\"\n  }\n}"
+  },
+  "commands": {
+    "fd": {
+      "mode": "missing"
+    }
+  },
+  "steps": [
+    {
+      "name": "prompt",
+      "rpc": {
+        "type": "prompt",
+        "message": "read the files"
+      },
+      "ui": [
+        {
+          "value": "Deny"
+        }
+      ]
+    }
+  ]
+}

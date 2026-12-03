@@ -1,0 +1,20 @@
+[
+  {
+    "name": "policies-hook-ignores-input",
+    "file": "extension.go",
+    "find": "\t\tinput, _ := data[\"input\"].(map[string]any)",
+    "replace": "\t\tinput := map[string]any{}"
+  },
+  {
+    "name": "policies-hook-always-passes",
+    "file": "extension.go",
+    "find": "\t\tresult := policies.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, ctx.Cwd())\n\t\treturn blockReply(result), nil",
+    "replace": "\t\t_ = policies.HandleToolCall(core.ToolCallEvent{ToolName: toolName, Input: input}, ctx.Cwd())\n\t\treturn nil, nil"
+  },
+  {
+    "name": "block-reply-drops-reason",
+    "file": "extension.go",
+    "find": "\treply := map[string]any{\"block\": true, \"reason\": result.Reason}",
+    "replace": "\treply := map[string]any{\"block\": true}"
+  }
+]

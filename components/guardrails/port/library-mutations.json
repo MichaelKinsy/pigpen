@@ -1,0 +1,110 @@
+[
+ {
+  "name": "gate-ignores-disabled",
+  "file": "permissiongate.go",
+  "find": "if !config.Enabled || !config.Features[permissionGateFeatureID] {",
+  "replace": "if false {"
+ },
+ {
+  "name": "gate-handles-every-tool",
+  "file": "permissiongate.go",
+  "find": "if event.ToolName != \"bash\" && event.ToolName != \"powershell\" {",
+  "replace": "if false {"
+ },
+ {
+  "name": "gate-ignores-allowlist",
+  "file": "permissiongate.go",
+  "find": "if IsCommandAllowed(command, config.PermissionGate.AllowedPatterns) {",
+  "replace": "if false {"
+ },
+ {
+  "name": "gate-ignores-autodeny",
+  "file": "permissiongate.go",
+  "find": "if match := MatchCommandPattern(command, config.PermissionGate.AutoDenyPatterns); match != nil {",
+  "replace": "if match := (*PatternConfig)(nil); match != nil {"
+ },
+ {
+  "name": "gate-drops-terminate",
+  "file": "permissiongate.go",
+  "find": "return &ToolCallResult{Block: true, Reason: reason, Terminate: match.Terminate}, nil",
+  "replace": "return &ToolCallResult{Block: true, Reason: reason}, nil"
+ },
+ {
+  "name": "gate-skips-safe-check",
+  "file": "permissiongate.go",
+  "find": "if safety.Kind == \"safe\" {",
+  "replace": "if true {"
+ },
+ {
+  "name": "gate-ignores-require-confirmation",
+  "file": "permissiongate.go",
+  "find": "if !config.PermissionGate.RequireConfirmation {",
+  "replace": "if false {"
+ },
+ {
+  "name": "gate-blocks-with-ui",
+  "file": "permissiongate.go",
+  "find": "if !ui.HasUI() {",
+  "replace": "if false {"
+ },
+ {
+  "name": "gate-skips-risk-notification",
+  "file": "permissiongate.go",
+  "find": "ui.Notify(\"Dangerous command detected: \"+safety.Reason, \"warning\")",
+  "replace": "ui.Notify(\"Dangerous command detected: \"+safety.Reason, \"info\")"
+ },
+ {
+  "name": "prompt-option-allow-once",
+  "file": "permissiongate.go",
+  "find": "\"Allow once\", \"Allow for session\", \"Deny\", \"Decline and stop\",",
+  "replace": "\"Allow\", \"Allow for session\", \"Deny\", \"Decline and stop\","
+ },
+ {
+  "name": "prompt-option-reordered",
+  "file": "permissiongate.go",
+  "find": "\"Allow once\", \"Allow for session\", \"Deny\", \"Decline and stop\",",
+  "replace": "\"Allow for session\", \"Allow once\", \"Deny\", \"Decline and stop\","
+ },
+ {
+  "name": "autodeny-reason-text",
+  "file": "permissiongate.go",
+  "find": "return \"Command matched auto-deny pattern and was blocked automatically.\"",
+  "replace": "return \"Command matched auto-deny pattern.\""
+ },
+ {
+  "name": "exact-pattern-escapes",
+  "file": "permissiongate.go",
+  "find": "escaped := exactPatternEscaper.ReplaceAllString(command, `\\$0`)",
+  "replace": "escaped := command"
+ },
+ {
+  "name": "check-allows-unknown",
+  "file": "check.go",
+  "find": "if safety.Kind == \"safe\" {",
+  "replace": "if true {"
+ },
+ {
+  "name": "dangerous-rm-skipped",
+  "file": "dangerous.go",
+  "find": "\"rm\"",
+  "replace": "\"rmx\""
+ },
+ {
+  "name": "path-access-ignores-cwd",
+  "file": "access.go",
+  "find": "if isWithinBoundary(absolutePath, state.Cwd) {",
+  "replace": "if false {"
+ },
+ {
+  "name": "delegation-block-wins",
+  "file": "delegation.go",
+  "find": "if outcome.Status == \"answered\" && outcome.Answer != nil && outcome.Answer.Verdict == \"block\" {",
+  "replace": "if false {"
+ },
+ {
+  "name": "delegation-allow-verdict",
+  "file": "delegation.go",
+  "find": "return DelegationResult{Verdict: \"allow\", Reason: strings.Join(parts, \"; \"), Outcomes: list}",
+  "replace": "return DelegationResult{Verdict: \"ask\", Reason: strings.Join(parts, \"; \"), Outcomes: list}"
+ }
+]

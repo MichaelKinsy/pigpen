@@ -137,7 +137,10 @@ function pigletEntry({ manifest, metadata, raw }, receipts, { repository, keys }
       status: newest ? 'available' : 'planned', languages: metadata.languages, repository: 'https://github.com/' + repository,
       source: { type: 'git', spec: 'git:https://github.com/' + repository + '.git',
         url: `https://github.com/${repository}/tree/${config.ref}/piglets/${manifest.name}` },
-      manifestSha256: createHash('sha256').update(raw).digest('hex'),
+      // Hash the manifest's content, not its checkout: a Windows working tree (core.autocrlf)
+      // has CRLF where the repository has LF, so hashing raw bytes would make the committed
+      // index impossible to reproduce on Windows and `--check` fail there alone.
+      manifestSha256: createHash('sha256').update(raw.replace(/\r\n/g, '\n')).digest('hex'),
       releases, notes: [newest ? availableNote(newest) : PLANNED_NOTE, ...metadata.notes],
   };
 }

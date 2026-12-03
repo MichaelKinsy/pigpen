@@ -6,7 +6,7 @@ The dispatch list for every Pigpen port: one row per port or move, the upstream 
 where it ships and who is doing it. Generated from [`ports.json`](ports.json) (schema:
 [`ports.schema.json`](ports.schema.json)); `npm run quality` validates it. Edit `ports.json`, then run `npm run generate`.
 
-Status: queued: 2 · porting: 2 · review: 12 · done: 19
+Status: queued: 2 · porting: 2 · review: 13 · done: 19
 
 | ID | Upstream | Pinned commit | License | Upstream author | Target Package | Lane | Status | Credit |
 |---|---|---|---|---|---|---|---|---|
@@ -45,6 +45,7 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 | `pig-model-tweaks` | [pi-tweaks](https://github.com/liyu1981/pi-tweaks) | [`65e6ccfbb779`](https://github.com/liyu1981/pi-tweaks/commit/65e6ccfbb77956aa15ce34e7ca9735e1d476c292) | MIT | Yu Li | `components/pig-model-tweaks` | `pig-model-tweaks` | porting | Go port of the three model extensions of pi-tweaks, https://github.com/liyu1981/pi-tweaks, by Yu Li (MIT, v0.1.1), at commit 65e6ccfbb77956aa15ce34e7ca9735e1d476c292. |
 | `pi-opencode-free` | [pi-opencode-free](https://github.com/pedrostarkealexis/pi-opencode-free) | [`0f4c16bade33`](https://github.com/pedrostarkealexis/pi-opencode-free/commit/0f4c16bade33106847ae4abd8d2be2d1b0058e36) | GPL-3.0-or-later | Pedro Alexis | `components/pi-opencode-free` | `pi-opencode-free` | porting | Go port of pi-opencode-free 0.2.0, https://github.com/pedrostarkealexis/pi-opencode-free, by Pedro Alexis (GPL-3.0-or-later), at commit 0f4c16bade33106847ae4abd8d2be2d1b0058e36. |
 | `autolith-bridge` | [Autolith](https://github.com/lambda-symbolics/autolith) | [`e5ac4659a983`](https://github.com/lambda-symbolics/autolith/commit/e5ac4659a983569d6596978ead27bd09a7cf3839) | ISC | Lambda Symbolics OÜ | `piglets/pig-autolith` | `pigpen-autolith` | review | Original adapter that calls Autolith, https://github.com/lambda-symbolics/autolith, by Lambda Symbolics OÜ (ISC), pinned at tag v0.67.66, commit e5ac4659a983569d6596978ead27bd09a7cf3839. Autolith by Lambda Symbolics, autolith.rocks; no endorsement implied. |
+| `pi-guardrails` | [pi-guardrails](https://github.com/aliou/pi-guardrails) | [`d7fa041445c1`](https://github.com/aliou/pi-guardrails/commit/d7fa041445c1bb9d9d5cd1519aee36ebb4858970) | MIT | aliou | `components/guardrails` | `pigpen-guardrails` | review | Go port of @aliou/pi-guardrails 0.24.0 from aliou, https://github.com/aliou/pi-guardrails, by aliou (MIT), at commit d7fa041445c1bb9d9d5cd1519aee36ebb4858970. |
 
 ## How to read it
 
@@ -253,3 +254,8 @@ Status: queued: 2 · porting: 2 · review: 12 · done: 19
 
 - Kind: adapter. Original Common Lisp extension that drives Autolith through its documented run-job command and, for primary sessions, its scripted-stdin client (0.67.47+) or, before 0.67.47, its detached-session and localgroup commands. Autolith is not bundled; it must be installed separately.
 - Notes: Common Lisp on the PiG Lisp SDK (PiG 0.8.0 or later). No Autolith code is copied or shipped; the extension only runs the `autolith` program. Awaiting review.
+
+### `pi-guardrails`: Guardrails (pi-guardrails)
+
+- Kind: port. Four Pi extensions — file-protection policies, workspace-outside path access, a dangerous-command permission gate, and a Herdr adapter — with once/session/always grants, trusted-path rules and configurable command patterns. Rule-driven: no LLM in any decision.
+- Notes: npm 7,474 in 30 days, 310 stars (2026-11-18). Why this port: warden's judge needs TypeSafe (SystemOne), the session model (quota) or the offline-pattern fallback, and no shipped Pigpen Package grants interactive once/session/always approvals or trusted-path rules; pi-guardrails does, with no LLM in the loop. pi-permission-system covers session grants only (approvals never persist; trusted projects refused). The herdr sub-extension overlaps components/herdr and is scoped out of the first slice. pigpen-guardrails.
