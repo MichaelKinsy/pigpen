@@ -57,6 +57,7 @@ type Metrics struct {
 	BytesFed      int
 	SGRCount      int
 	TrueColorHits int
+	ColorSGRHits  int
 	AltScreenUses int
 	ResizeCount   int
 }
@@ -299,6 +300,19 @@ func (s *Screen) HasTrueColorCells() bool {
 		for c := 0; c < s.cols; c++ {
 			st := s.grid[r][c].Style
 			if st.FG.Kind == ColorRGB || st.BG.Kind == ColorRGB {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// HasColorCells reports whether any currently visible cell has a non-default FG or BG color.
+func (s *Screen) HasColorCells() bool {
+	for r := range s.rows {
+		for c := range s.cols {
+			st := s.grid[r][c].Style
+			if st.FG.Kind != ColorDefault || st.BG.Kind != ColorDefault {
 				return true
 			}
 		}
@@ -663,17 +677,22 @@ func (s *Screen) applySGR(params []int) {
 			s.style.Reverse = false
 		case p >= 30 && p <= 37:
 			s.style.FG = Color{Kind: ColorANSI, Index: uint8(p - 30)}
+			s.metrics.ColorSGRHits++
 		case p == 39:
 			s.style.FG = Color{}
 		case p >= 40 && p <= 47:
 			s.style.BG = Color{Kind: ColorANSI, Index: uint8(p - 40)}
+			s.metrics.ColorSGRHits++
 		case p == 49:
 			s.style.BG = Color{}
 		case p >= 90 && p <= 97:
 			s.style.FG = Color{Kind: ColorANSI, Index: uint8(p - 90 + 8)}
+			s.metrics.ColorSGRHits++
 		case p >= 100 && p <= 107:
 			s.style.BG = Color{Kind: ColorANSI, Index: uint8(p - 100 + 8)}
+			s.metrics.ColorSGRHits++
 		case p == 38 || p == 48:
+			s.metrics.ColorSGRHits++
 			isFG := p == 38
 			if i+1 < len(params) {
 				mode := params[i+1]

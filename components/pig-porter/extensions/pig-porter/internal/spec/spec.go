@@ -278,14 +278,19 @@ type PTYStep struct {
 	Rows int `json:"rows,omitempty"`
 	Cols int `json:"cols,omitempty"`
 	// GridAssertions run spatial/text/SGR checks against the current VT100 cell grid.
-	Contains         []string           `json:"contains,omitempty"`
-	ContainsAny      []string           `json:"containsAny,omitempty"`
-	NotContains      []string           `json:"notContains,omitempty"`
-	CaseInsensitive  bool               `json:"caseInsensitive,omitempty"`
-	Above            []PTYRowOrderCheck `json:"above,omitempty"`
-	RequireTrueColor bool               `json:"requireTrueColor,omitempty"`
-	MinSGRCount      int                `json:"minSGRCount,omitempty"`
-	RequireAlive     bool               `json:"requireAlive,omitempty"`
+	Contains               []string           `json:"contains,omitempty"`
+	ContainsAny            []string           `json:"containsAny,omitempty"`
+	NotContains            []string           `json:"notContains,omitempty"`
+	CaseInsensitive        bool               `json:"caseInsensitive,omitempty"`
+	Above                  []PTYRowOrderCheck `json:"above,omitempty"`
+	RequireTrueColor       bool               `json:"requireTrueColor,omitempty"`
+	MinSGRCount            int                `json:"minSGRCount,omitempty"`
+	RequireAlive           bool               `json:"requireAlive,omitempty"`
+	RequireNoColor         bool               `json:"requireNoColor,omitempty"`
+	RequireBoxSymmetry     bool               `json:"requireBoxSymmetry,omitempty"`
+	ForbidDoubleBox        bool               `json:"forbidDoubleBox,omitempty"`
+	ForbidStockFooter      bool               `json:"forbidStockFooter,omitempty"`
+	RequireComposerVisible bool               `json:"requireComposerVisible,omitempty"`
 }
 
 // PTYRowOrderCheck asserts that the row containing Upper renders strictly above

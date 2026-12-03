@@ -4,11 +4,17 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/pty"
 	"github.com/MichaelKinsy/pigpen/pig-porter/internal/spec"
+)
+
+var (
+	stockFooterAutoRe = regexp.MustCompile(`0\.0%/[0-9.]+\s*\(auto\)`)
+	stockFooterPctRe  = regexp.MustCompile(`\b\d+\.\d+%/\d`)
 )
 
 func runPTYScenario(
@@ -292,6 +298,22 @@ func evaluatePTYStepChecks(label string, step spec.PTYStep, snap pty.Snapshot) [
 	if step.MinSGRCount > 0 && snap.Metrics.SGRCount < step.MinSGRCount {
 		failures = append(failures, fmt.Sprintf("%s: SGRCount=%d < minSGRCount=%d", label, snap.Metrics.SGRCount, step.MinSGRCount))
 	}
+	if step.RequireNoColor && (snap.HasColor || snap.HasTrueColor || snap.Metrics.TrueColorHits > 0 || snap.Metrics.ColorSGRHits > 0) {
+		failures = append(failures, fmt.Sprintf("%s: expected no color SGR under NO_COLOR (hasColor=%v hasTrueColor=%v metrics=%+v)",
+			label, snap.HasColor, snap.HasTrueColor, snap.Metrics))
+	}
+	if step.RequireBoxSymmetry {
+		failures = append(failures, checkBoxSymmetry(label, snap.Lines)...)
+	}
+	if step.ForbidDoubleBox {
+		failures = append(failures, checkForbidDoubleBox(label, snap.Lines)...)
+	}
+	if step.ForbidStockFooter {
+		failures = append(failures, checkForbidStockFooter(label, snap.Lines)...)
+	}
+	if step.RequireComposerVisible {
+		failures = append(failures, checkComposerVisible(label, snap.Lines)...)
+	}
 
 	hay := snap.Text
 	if step.CaseInsensitive {
@@ -355,4 +377,148 @@ func evaluatePTYStepChecks(label string, step spec.PTYStep, snap pty.Snapshot) [
 	}
 
 	return failures
+}
+
+// checkBoxSymmetry scans every non-empty row on the VT100 grid and asserts that
+// any box-top opener (╭ or ┌) or box-bottom opener (╰ or └) has its matching
+// closing corner (╮/┐ or ╯/┘) strictly to its right on the same row.
+func checkBoxSymmetry(label string, lines []string) []string {
+	var failures []string
+	for r, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		runes := []rune(line)
+		for i, ch := range runes {
+			var want rune
+			switch ch {
+			case '╭':
+				want = '╮'
+			case '┌':
+				want = '┐'
+			case '╰':
+				want = '╯'
+			case '└':
+				want = '┘'
+			default:
+				continue
+			}
+			matched := false
+			for j := i + 1; j < len(runes); j++ {
+				if runes[j] == want {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				failures = append(failures, fmt.Sprintf("%s: box symmetry violation on row %d: opener %q at col %d missing closing %q (row=%q)",
+					label, r, string(ch), i, string(want), line))
+			}
+		}
+	}
+	return failures
+}
+
+type boxTopSpan struct {
+	start int
+	end   int
+}
+
+func findBoxTopSpans(line string) []boxTopSpan {
+	runes := []rune(line)
+	var spans []boxTopSpan
+	for i := 0; i+1 < len(runes); i++ {
+		var closer rune
+		switch runes[i] {
+		case '╭':
+			closer = '╮'
+		case '┌':
+			closer = '┐'
+		default:
+			continue
+		}
+		if runes[i+1] != '─' {
+			continue
+		}
+		end := len(runes) - 1
+		for j := i + 2; j < len(runes); j++ {
+			if runes[j] == closer {
+				end = j
+				break
+			}
+		}
+		spans = append(spans, boxTopSpan{start: i, end: end})
+	}
+	return spans
+}
+
+// checkForbidDoubleBox scans consecutive grid rows r and r+1 and fails if both
+// contain a nested box-top border (┌─ or ╭─ inside the horizontal span of the outer box).
+func checkForbidDoubleBox(label string, lines []string) []string {
+	var failures []string
+	for r := 0; r+1 < len(lines); r++ {
+		outerSpans := findBoxTopSpans(lines[r])
+		if len(outerSpans) == 0 {
+			continue
+		}
+		innerSpans := findBoxTopSpans(lines[r+1])
+		if len(innerSpans) == 0 {
+			continue
+		}
+		reported := false
+		for _, outer := range outerSpans {
+			for _, inner := range innerSpans {
+				if inner.start >= outer.start && inner.start < outer.end && inner.end <= outer.end {
+					failures = append(failures, fmt.Sprintf("%s: double-box detected on rows %d-%d: outer span [%d,%d] wraps inner span [%d,%d] (row %d=%q, row %d=%q)",
+						label, r, r+1, outer.start, outer.end, inner.start, inner.end, r, lines[r], r+1, lines[r+1]))
+					reported = true
+					break
+				}
+			}
+			if reported {
+				break
+			}
+		}
+	}
+	return failures
+}
+
+// checkForbidStockFooter fails if any of the bottom 4 rows of the grid matches
+// PiG's stock unframed footer signature.
+func checkForbidStockFooter(label string, lines []string) []string {
+	start := max(len(lines)-4, 0)
+	for r := start; r < len(lines); r++ {
+		line := lines[r]
+		if stockFooterAutoRe.MatchString(line) || stockFooterPctRe.MatchString(line) {
+			return []string{fmt.Sprintf("%s: forbidden stock footer signature detected on row %d: %q", label, r, line)}
+		}
+	}
+	return nil
+}
+
+var composerIndicators = []string{
+	"❯",
+	">",
+	"Ask anything",
+	"Type a message",
+	"╭─",
+	"┌─",
+}
+
+// checkComposerVisible fails if the bottom half of the grid has no visible
+// prompt/composer indicator.
+func checkComposerVisible(label string, lines []string) []string {
+	if len(lines) == 0 {
+		return []string{fmt.Sprintf("%s: composer not visible: empty VT100 grid", label)}
+	}
+	start := len(lines) / 2
+	for r := start; r < len(lines); r++ {
+		line := lines[r]
+		for _, ind := range composerIndicators {
+			if strings.Contains(line, ind) {
+				return nil
+			}
+		}
+	}
+	return []string{fmt.Sprintf("%s: composer not visible in bottom half of grid (rows %d..%d)", label, start, len(lines)-1)}
 }

@@ -76,3 +76,46 @@ func TestScreenEraseScrollResizeAndAltScreen(t *testing.T) {
 		t.Fatalf("ResizeCount = %d, want 1", s.Metrics().ResizeCount)
 	}
 }
+
+func TestScreenColorSGRTracking(t *testing.T) {
+	// Non-color SGR attributes (bold, dim, underline, reset, default FG/BG 39/49) must NOT count as color.
+	s := New(4, 30)
+	_, _ = s.Write([]byte("\x1b[1m\x1b[2m\x1b[4m\x1b[39;49mplain text\x1b[0m"))
+	if s.HasColorCells() {
+		t.Fatalf("expected HasColorCells()=false for non-color SGR")
+	}
+	if m := s.Metrics(); m.ColorSGRHits != 0 || m.TrueColorHits != 0 || m.SGRCount == 0 {
+		t.Fatalf("expected 0 ColorSGRHits and >0 SGRCount, got %+v", m)
+	}
+
+	cases := []struct {
+		name string
+		seq  string
+		rgb  bool
+	}{
+		{name: "fg-30-37", seq: "\x1b[31mred\x1b[0m"},
+		{name: "bg-40-47", seq: "\x1b[44mbluebg\x1b[0m"},
+		{name: "bright-fg-90-97", seq: "\x1b[92mgreen\x1b[0m"},
+		{name: "bright-bg-100-107", seq: "\x1b[101mbg\x1b[0m"},
+		{name: "256-fg-38", seq: "\x1b[38;5;196m256\x1b[0m"},
+		{name: "256-bg-48", seq: "\x1b[48;5;21m256bg\x1b[0m"},
+		{name: "rgb-fg-38", seq: "\x1b[38;2;12;34;56mrgb\x1b[0m", rgb: true},
+		{name: "rgb-bg-48", seq: "\x1b[48;2;12;34;56mrgbbg\x1b[0m", rgb: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sc := New(4, 30)
+			_, _ = sc.Write([]byte(tc.seq))
+			m := sc.Metrics()
+			if m.ColorSGRHits == 0 {
+				t.Fatalf("expected ColorSGRHits > 0 for %q, got %+v", tc.seq, m)
+			}
+			if !sc.HasColorCells() {
+				t.Fatalf("expected HasColorCells()=true for %q", tc.seq)
+			}
+			if tc.rgb && (m.TrueColorHits == 0 || !sc.HasTrueColorCells()) {
+				t.Fatalf("expected truecolor hits for %q, got %+v", tc.seq, m)
+			}
+		})
+	}
+}

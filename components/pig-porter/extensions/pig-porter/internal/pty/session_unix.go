@@ -176,6 +176,7 @@ func (s *Session) Snapshot() Snapshot {
 		Text:          s.screen.Text(),
 		Metrics:       s.screen.Metrics(),
 		HasTrueColor:  s.screen.HasTrueColorCells(),
+		HasColor:      s.screen.HasColorCells(),
 		AltScreen:     s.screen.AltScreenActive(),
 		Exited:        s.exited,
 		ExitCode:      s.exitCode,

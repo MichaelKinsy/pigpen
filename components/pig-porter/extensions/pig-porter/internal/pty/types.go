@@ -32,6 +32,7 @@ type Snapshot struct {
 	Text          string        `json:"text"`
 	Metrics       vt100.Metrics `json:"metrics"`
 	HasTrueColor  bool          `json:"hasTrueColor"`
+	HasColor      bool          `json:"hasColor"`
 	AltScreen     bool          `json:"altScreen"`
 	Exited        bool          `json:"exited"`
 	ExitCode      int           `json:"exitCode"`
