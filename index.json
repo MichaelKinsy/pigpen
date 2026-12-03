@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29",
+  "updatedAt": "2026-12-02",
   "entries": [
     {
       "id": "a2a",
@@ -655,6 +655,126 @@
         "The herdr reporter does nothing unless PiG runs inside a herdr pane. Every extension in this Piglet is Go, so it needs no Node.js.",
         "A local Piglet Binary builds with the reviewed PiG, but none is signed or published. The manifest lists five build targets, but only linux/amd64 has been built and run; linux/arm64, darwin/arm64, darwin/amd64 and windows/amd64 are listed in the manifest and compile-checked only; the targets and the 0.1.1 version are not a support or release claim.",
         "Newer PiG builds support subdirectory source add and per-Piglet release tags, but this composition is not published and no installation command is offered yet. See RELEASE-BLOCKERS.md."
+      ]
+    },
+    {
+      "id": "pig-atelier",
+      "kind": "piglet",
+      "name": "pig-atelier",
+      "description": "Go port of michaelmjhhhh/pi-atelier on PiG v0.9.0: responsive status rail, live activity sidebar, workspace pulse, session recap, completion notifications, and /atelier controls as a fused binary.",
+      "maintainer": "Pi-in-Go",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/Pi-in-Go/pig-atelier",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/Pi-in-Go/pig-atelier.git",
+        "url": "https://github.com/Pi-in-Go/pig-atelier/tree/main/piglets/pig-atelier"
+      },
+      "manifestSha256": "c2c148c815058c979a8a5e2970e14e29dde940c7a22b9debcb558a1ca5fcff20",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition lives in its standalone Pi-in-Go repository."
+      ]
+    },
+    {
+      "id": "pig-hermes",
+      "kind": "piglet",
+      "name": "pig-hermes",
+      "description": "An homage to Nous Research's Hermes Agent on PiG: Hermes's tools, bounded memory, skills, three-tier prompt, session search, delegation, cron, web/MCP, and slash commands as a single fused Go binary. Unofficial; not affiliated with Nous Research.",
+      "maintainer": "Pi-in-Go",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/Pi-in-Go/pig-hermes",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/Pi-in-Go/pig-hermes.git",
+        "url": "https://github.com/Pi-in-Go/pig-hermes/tree/main/piglets/pig-hermes"
+      },
+      "manifestSha256": "9aa12f4ea42818bc805995b30ed16b39dfb9f930b21546f0edd606a009d0f52a",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition lives in its standalone Pi-in-Go repository."
+      ]
+    },
+    {
+      "id": "pig-opencode",
+      "kind": "piglet",
+      "name": "pig-opencode",
+      "description": "An homage to Anomaly's OpenCode v2.4.3 on PiG v0.9.0: OpenCode's 12 default wire tools, drop-in opencode.json coexistence, Build/Plan/Explore/General agents with real child-session subagents, 47 themes, interactive keybinds, slash commands, and native D91 TUI as a single fused Go binary. Unofficial; not affiliated with Anomaly.",
+      "maintainer": "Pi-in-Go",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/Pi-in-Go/pig-opencode",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/Pi-in-Go/pig-opencode.git",
+        "url": "https://github.com/Pi-in-Go/pig-opencode/tree/main/piglets/pig-opencode"
+      },
+      "manifestSha256": "676198840b817ce59307355e3370f73347766fdc2ce664b4ac533ea8455f5371",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition lives in its standalone Pi-in-Go repository."
+      ]
+    },
+    {
+      "id": "pig-rea",
+      "kind": "piglet",
+      "name": "pig-rea",
+      "description": "The REA harness: Reverse Engineer Anything as one executable with REA's MCP tools, skill and dashboard, on a pinned Node.",
+      "maintainer": "Pi-in-Go",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/Pi-in-Go/pig-rea",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/Pi-in-Go/pig-rea.git",
+        "url": "https://github.com/Pi-in-Go/pig-rea/tree/main/piglets/pig-rea"
+      },
+      "manifestSha256": "4ba5960f241158036c56ba7efaecb97de54ebc0b7a946f880801cb38c9c868e4",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition lives in its standalone Pi-in-Go repository."
+      ]
+    },
+    {
+      "id": "pig-slate",
+      "kind": "piglet",
+      "name": "pig-slate",
+      "description": "PiG with pi-slate fused as a single Go binary: 63 themes, live split-pane session sidebar, transcript windowing, grouped tool cards, split/unified diff cards, GitHub callouts, and bordered composer with working animations.",
+      "maintainer": "Pi-in-Go",
+      "official": false,
+      "featured": false,
+      "status": "planned",
+      "languages": [
+        "go"
+      ],
+      "repository": "https://github.com/Pi-in-Go/pig-slate",
+      "source": {
+        "type": "git",
+        "spec": "git:https://github.com/Pi-in-Go/pig-slate.git",
+        "url": "https://github.com/Pi-in-Go/pig-slate/tree/main/piglets/pig-slate"
+      },
+      "manifestSha256": "36b93e1861bdf414abd19410082019c35ef323f71989d65690f32fd23fc514f3",
+      "releases": [],
+      "notes": [
+        "Not released yet: no signed Piglet Binary is published and no remote install command is offered. The source composition lives in its standalone Pi-in-Go repository."
       ]
     },
     {

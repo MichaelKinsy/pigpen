@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Requests about Piglets belong in **MichaelKinsy/pigpen**. Core PiG
+        Requests about Piglets belong in **Pi-in-Go/pigpen**. Core PiG
         runtime, CLI, extension-host, or monorepo-release features belong in
-        [MichaelKinsy/PiG](https://github.com/MichaelKinsy/PiG/issues).
+        [Pi-in-Go/PiG](https://github.com/Pi-in-Go/PiG/issues).
         Resource selections need maintainer review. This is not a
         community registry, and the current Piglet is a planned scaffold.
   - type: input

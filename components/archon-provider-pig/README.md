@@ -8,11 +8,11 @@ implements that wire and translates PiG's own event stream into the provider con
 
 ## Where it lives
 
-The source is `components/archon-provider-pig` in [MichaelKinsy/pigpen](https://github.com/MichaelKinsy/pigpen).
+The source is `components/archon-provider-pig` in [Pi-in-Go/pigpen](https://github.com/Pi-in-Go/pigpen).
 Archon installs from `owner/repo[/path][@tag]`, and its release tags cannot contain `/`, so pigpen's own
 component tags (`components/archon-provider-pig/v0.1.0`) can never be named in an install. Without a tag
 Archon takes the repository's latest release, which in a monorepo belongs to some other component. So the
-installable plugin is a separate repository, [MichaelKinsy/archon-provider-pig](https://github.com/MichaelKinsy/archon-provider-pig),
+installable plugin is a separate repository, [Pi-in-Go/archon-provider-pig](https://github.com/Pi-in-Go/archon-provider-pig),
 that pigpen's release workflow generates from this directory: pushing the tag
 `components/archon-provider-pig/vX.Y.Z` here commits this directory to that repository's `main`, tags it
 `vX.Y.Z` and publishes a release there with the six `archon-provider-pig-<os>-<arch>` binaries
@@ -27,7 +27,7 @@ what lists it in Archon's plugin index.
 ## Install
 
 ```bash
-archon plugin add MichaelKinsy/archon-provider-pig
+archon plugin add Pi-in-Go/archon-provider-pig
 ```
 
 Then name the provider and a model in a workflow. Pi already owns unprefixed model refs, so a model
@@ -61,13 +61,13 @@ before anything is published. Stage it by hand:
 
 ```bash
 AH=${ARCHON_HOME:-$HOME/.archon}
-mkdir -p "$AH/plugins/installed/MichaelKinsy/archon-provider-pig"
+mkdir -p "$AH/plugins/installed/Pi-in-Go/archon-provider-pig"
 printf '#!/bin/sh\nexec %s %s "$@"\n' "$(command -v bun)" "$PWD/src/main.ts" \
   > "$AH/plugins/archon-provider-pig"
 chmod 755 "$AH/plugins/archon-provider-pig"
 ```
 
-and write `$AH/plugins/installed/MichaelKinsy/archon-provider-pig/receipt.json`
+and write `$AH/plugins/installed/Pi-in-Go/archon-provider-pig/receipt.json`
 with the descriptor the plugin answers `initialize` with, `tag: dev`, the repository commit, and
 `files: [{ path: "archon-provider-pig", sha256 }]` over the staged executable. The executable lives
 at the plugins root, not inside `installed/`: Archon spawns `plugins/<executable>` and stages the

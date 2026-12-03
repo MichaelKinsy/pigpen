@@ -2,7 +2,7 @@
 //
 // Archon installs `archon plugin add <owner>/<repo>[/<path>][@<tag>]`: a tag may not contain `/` (its TAG regex, packages/cli/src/commands/plugin-source.ts),
 // so this monorepo's component tags (`components/<name>/v<version>`) can never be named there, and with no tag Archon takes the repository's latest
-// release, which in a monorepo is some other component's. The component is therefore generated into its own repository (`MichaelKinsy/<name>`), whose
+// release, which in a monorepo is some other component's. The component is therefore generated into its own repository (`Pi-in-Go/<name>`), whose
 // release tag is the plain `v<version>`, and whose release carries what Archon downloads: `<executable>-<os>-<arch>[.exe]` assets for linux, darwin and
 // windows on x64 and arm64 (packages/paths/src/release-asset.ts) and a sha256sum-format `checksums.txt`. Archon then runs the staged binary and
 // validates the descriptor it answers `initialize` with.
@@ -28,8 +28,8 @@ export const BUN_TARGETS = ['bun-linux-x64', 'bun-linux-arm64', 'bun-darwin-x64'
 export const ARCHON_TAG = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 
 /** The one source repository the standalone repositories are generated from, and where each component is published. */
-export const SOURCE_REPOSITORY = 'MichaelKinsy/pigpen';
-export const STANDALONE = { 'archon-provider-pig': 'MichaelKinsy/archon-provider-pig' };
+export const SOURCE_REPOSITORY = 'Pi-in-Go/pigpen';
+export const STANDALONE = { 'archon-provider-pig': 'Pi-in-Go/archon-provider-pig' };
 
 /** What the generated repository carries, relative to the component directory (README.md is generated, from the component's own). */
 const COPIED = ['LICENSE', 'archon-plugin.json', 'provenance.json', 'src', 'test', 'fixtures'];

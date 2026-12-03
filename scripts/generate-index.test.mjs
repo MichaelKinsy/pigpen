@@ -111,4 +111,60 @@ describe('generateIndex', () => {
       assert.throws(() => validateIndex(index), /releases/);
     });
   });
+
+  describe('external-piglets.json', () => {
+    const sample = (overrides = {}) => ({
+      id: 'pig-hermes',
+      name: 'pig-hermes',
+      description: 'Standalone Hermes Piglet',
+      maintainer: 'Pi-in-Go',
+      official: false,
+      featured: false,
+      status: 'planned',
+      languages: ['go'],
+      repository: 'https://github.com/Pi-in-Go/pig-hermes',
+      source: {
+        type: 'git',
+        spec: 'git:https://github.com/Pi-in-Go/pig-hermes.git',
+        url: 'https://github.com/Pi-in-Go/pig-hermes/tree/main/piglets/pig-hermes',
+      },
+      manifestSha256: 'a'.repeat(64),
+      updatedAt: '2026-12-02',
+      ...overrides,
+    });
+
+    it('merges valid external Piglets in sorted order and advances updatedAt', () => {
+      write(dir, 'external-piglets.json', [
+        sample({ id: 'pig-slate', name: 'pig-slate', repository: 'https://github.com/Pi-in-Go/pig-slate', source: { type: 'git', spec: 'git:https://github.com/Pi-in-Go/pig-slate.git', url: 'https://github.com/Pi-in-Go/pig-slate/tree/main/piglets/pig-slate' } }),
+        sample(),
+      ]);
+      const index = generateIndex(dir, repository);
+      assert.deepEqual(index.entries.map((e) => [e.kind, e.id, e.status, e.maintainer]), [
+        ['piglet', 'herdr', 'planned', 'MichaelKinsy'],
+        ['piglet', 'pig-hermes', 'planned', 'Pi-in-Go'],
+        ['piglet', 'pig-slate', 'planned', 'Pi-in-Go'],
+      ]);
+      assert.equal(index.updatedAt, '2026-12-02');
+      assert.deepEqual(index.entries[1].releases, []);
+      assert.match(index.entries[1].notes[0], /standalone Pi-in-Go repository/);
+    });
+
+    it('rejects duplicate IDs against piglets/, packages, or other external entries', () => {
+      write(dir, 'external-piglets.json', [sample({ id: 'herdr', name: 'herdr' })]);
+      assert.throws(() => generateIndex(dir, repository), /Two index entries have the id herdr/);
+
+      git(dir, 'tag', 'components/herdr/v0.1.0');
+      write(dir, 'releases/packages/herdr.json', recordPackage('herdr', '0.1.0', { directory: dir }));
+      write(dir, 'external-piglets.json', [sample({ id: 'pigpen-herdr', name: 'pigpen-herdr' })]);
+      assert.throws(() => generateIndex(dir, repository), /Two index entries have the id pigpen-herdr/);
+
+      write(dir, 'external-piglets.json', [sample(), sample()]);
+      assert.throws(() => generateIndex(dir, repository), /Two index entries have the id pig-hermes/);
+    });
+
+    it('rejects invalid external-piglets.json entries via Ajv', () => {
+      write(dir, 'external-piglets.json', [sample({ manifestSha256: 'not-a-sha' })]);
+      assert.throws(() => generateIndex(dir, repository), /Invalid external-piglets\.json/);
+    });
+  });
 });
