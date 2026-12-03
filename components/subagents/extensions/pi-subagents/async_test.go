@@ -135,9 +135,10 @@ func TestResumeRefusesARunWithoutASessionFile(t *testing.T) {
 	}
 }
 
-// The queued-steer half of the same hole: without a pinned session the follow-up turn would be a fresh contextless
-// child with none of the run's context, so the step fails with the reason instead of launching one.
-func TestQueuedSteerRefusesARunWithoutASessionFile(t *testing.T) {
+// The queued-steer half of the same hole: without a pinned session there is nothing to deliver to and no session to
+// continue, so steer refuses up front instead of queueing a turn that could only fail when it drained — overwriting
+// the completion notice on the way.
+func TestSteerRefusesARunWithoutASessionFile(t *testing.T) {
 	fleet.reset()
 	t.Cleanup(fleet.reset)
 	prev := childSessionDirFor()
@@ -160,23 +161,22 @@ func TestQueuedSteerRefusesARunWithoutASessionFile(t *testing.T) {
 	}
 	run := startAsyncRun("/work", &AgentConfig{Name: "scout"}, "t", "")
 	waitState(t, run, stateRunning)
-	out, err := actions["steer"].run(sdkContext(), map[string]any{"id": run.id, "message": "report please"})
-	eq(t, err, nil, "steer")
-	if !strings.Contains(out.(explicitOK).Content, "Steering queued") {
-		t.Fatalf("steer: %v", out)
+	_, err := actions["steer"].run(sdkContext(), map[string]any{"id": run.id, "message": "report please"})
+	if err == nil || !strings.Contains(err.Error(), "no child session file to steer") {
+		t.Fatalf("steer refuses up front: %v", err)
 	}
-	close(release) // the running turn ends; its queued message drains — and must not launch a fresh contextless child
-	waitStepState(t, run, 1, stateFailed)
-	if !strings.Contains(run.steps[1].err, "no child session file") {
-		t.Fatalf("the queued turn's failure: %q", run.steps[1].err)
+	close(release) // the running turn ends undisturbed: nothing was queued, so no phantom step fails over the notice
+	waitState(t, run, stateComplete)
+	if len(run.steps) != 1 {
+		t.Errorf("%d steps after a refused steer, want 1", len(run.steps))
 	}
 	if got := calls.Load(); got != 1 {
-		t.Fatalf("the queued message launched a child anyway (%d calls)", got)
+		t.Fatalf("the refused steer launched a child anyway (%d calls)", got)
 	}
 }
 
 // A detached run's outcome is delivered to the session as the original's completion notification (its notify.ts): a
-// wake with the formatted summary. A plain success stays out of the transcript (its display rule); a failure displays.
+// wake with the formatted summary. Every completion renders in the transcript (the port's display divergence).
 func TestAsyncRunCompletionsAreDelivered(t *testing.T) {
 	fleet.reset()
 	t.Cleanup(fleet.reset)
@@ -188,7 +188,7 @@ func TestAsyncRunCompletionsAreDelivered(t *testing.T) {
 	got := waitNotices(t, notices, 1)
 	eq(t, len(got), 1, "one completion notification")
 	eq(t, got[0].content, "Background task completed: **scout**\n\nall good", "the formatted wake")
-	eq(t, got[0].display, false, "a plain success stays out of the transcript (its display rule)")
+	eq(t, got[0].display, true, "a background completion is rendered")
 
 	runChild = func(done <-chan struct{}, req childRequest) (childResult, error) {
 		return childResult{Exit: 2, Stderr: "boom"}, nil
@@ -381,7 +381,7 @@ func TestControlActions(t *testing.T) {
 	_, err = actions["interrupt"].run(sdkContext(), map[string]any{"id": "run-999"})
 	eq(t, err.Error(), "Async run 'run-999' was not found in the active session.", "unknown id")
 	_, err = actions["resume"].run(sdkContext(), map[string]any{"id": run.id})
-	eq(t, err.Error(), "Resume requires message.", "message")
+	eq(t, err.Error(), "action='resume' requires message.", "message")
 }
 
 func TestInterruptAndResume(t *testing.T) {
@@ -423,6 +423,77 @@ func TestInterruptAndResume(t *testing.T) {
 	}
 	eq(t, next.task, "and then?", "the message is the follow-up turn")
 	waitState(t, next, stateComplete)
+}
+
+// TestResumeArmsTheCallDeadline covers the resume action against the original's resumeAsyncRun: inputs are read in
+// its order — follow-up, deadline, model — before the run is looked up (the original's own test resumes a missing id
+// with an over-long timeout and expects the timeout error), the call's deadline arms the revived run, the alias
+// resolves as at launch, `task` stands in for `message`, and no default deadline applies when the call passes none
+// (the original's resume path never resolves a launch timeout).
+func TestResumeArmsTheCallDeadline(t *testing.T) {
+	fleet.reset()
+	t.Cleanup(fleet.reset)
+	blockingRunner(t)
+
+	// validation precedes the lookup: the original's test resumes a missing id with an over-long timeout
+	_, err := actions["resume"].run(sdkContext(), map[string]any{"id": "missing-run", "message": "go", "timeoutMs": float64(2_147_483_648)})
+	eq(t, err.Error(), "timeoutMs must be a positive integer no larger than 2147483647.", "timeout overflow before lookup")
+
+	// the model override: the original's refusal text, never the port's install refusal
+	_, err = actions["resume"].run(sdkContext(), map[string]any{"id": "missing-run", "message": "go", "model": "prov/id"})
+	eq(t, err.Error(), "action='resume' reuses the persisted child model and does not accept a model override.", "model")
+
+	// four sources, each interrupted to resumable before the children start answering
+	sources := make([]*runRecord, 4)
+	for i := range sources {
+		sources[i] = startAsyncRun("/work", &AgentConfig{Name: "scout"}, "t", "")
+		waitState(t, sources[i], stateRunning)
+		sources[i].terminate(statePaused)
+		waitState(t, sources[i], statePaused)
+	}
+	answerRunner(t, "ok") // the resumed children answer at once
+
+	// the call's deadline and checkpoint lead arm the revived run
+	_, err = actions["resume"].run(sdkContext(), map[string]any{"id": sources[0].id, "message": "go on", "timeoutMs": 60_000, "checkpointBeforeDeadlineMs": 30_000})
+	eq(t, err, nil, "resume with a deadline")
+	next := resumedOf(t, sources[0])
+	eq(t, []any{next.deadlineArmed, next.timeoutMs, next.checkpointMs}, []any{true, 60_000, 30_000}, "the deadline armed")
+	waitState(t, next, stateComplete)
+
+	// the alias resolves as at launch
+	_, err = actions["resume"].run(sdkContext(), map[string]any{"id": sources[1].id, "message": "again", "maxRuntimeMs": 45_000})
+	eq(t, err, nil, "resume with the alias")
+	next = resumedOf(t, sources[1])
+	eq(t, []any{next.deadlineArmed, next.timeoutMs}, []any{true, 45_000}, "the alias is the deadline")
+	waitState(t, next, stateComplete)
+
+	// no deadline params → no deadline: the original's resume path applies no launch timeout
+	_, err = actions["resume"].run(sdkContext(), map[string]any{"id": sources[2].id, "message": "bare"})
+	eq(t, err, nil, "resume without a deadline")
+	next = resumedOf(t, sources[2])
+	eq(t, []any{next.deadlineArmed, next.timeoutMs}, []any{false, 0}, "no default deadline")
+	waitState(t, next, stateComplete)
+
+	// task stands in for message (the original's message ?? task)
+	_, err = actions["resume"].run(sdkContext(), map[string]any{"id": sources[3].id, "task": "from task"})
+	eq(t, err, nil, "resume with task")
+	next = resumedOf(t, sources[3])
+	eq(t, next.task, "from task", "task is the follow-up turn")
+	waitState(t, next, stateComplete)
+}
+
+// resumedOf is the follow-up run a resume of old created.
+func resumedOf(t *testing.T, old *runRecord) *runRecord {
+	t.Helper()
+	fleet.mu.Lock()
+	defer fleet.mu.Unlock()
+	for _, r := range fleet.runs {
+		if r.resumedFrom == old.id {
+			return r
+		}
+	}
+	t.Fatalf("no follow-up run for %s", old.id)
+	return nil
 }
 
 // beginRun evicts only settled runs: the old cap sliced the oldest runs off whatever their state, so a live run fell

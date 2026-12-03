@@ -134,6 +134,22 @@ func Extension() *sdk.Extension {
 	})
 	e.RegisterTool(sdk.ToolDefinition{Name: "subagent_supervisor", Label: "Subagent Supervisor", Description: defs["subagent_supervisor"].Description, Parameters: defs["subagent_supervisor"].Parameters,
 		Execute: refuseTool("the supervisor channel (`subagent_supervisor`)")})
+	// contact_supervisor is the child's question channel (contact.go): declared only in a delegated child, where it
+	// works — a top-level session has no supervisor of its own to contact.
+	if os.Getenv("PIG_SUBAGENT") == "1" {
+		e.RegisterTool(sdk.ToolDefinition{
+			Name: "contact_supervisor", Label: "Contact Supervisor",
+			Description: "Ask the supervising session for direction when you are blocked on a decision only it can make: sends the question and blocks for its answer (at most five minutes), then returns it. If it does not answer, continue with your best judgment. Do not use it for work you can do yourself.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"message": map[string]any{"type": "string", "description": "The question or direction you need from the supervisor."},
+				},
+				"required": []string{"message"},
+			},
+			Execute: executeContactSupervisor,
+		})
+	}
 	e.RegisterTool(sdk.ToolDefinition{
 		Name: subagentName, Label: "Subagent", Description: defs[subagentName].Description, Parameters: defs[subagentName].Parameters,
 		PromptSnippet:    promptSnippet,
@@ -143,6 +159,9 @@ func Extension() *sdk.Extension {
 
 	e.Command("run-chain", "Run a .chain.md chain: /run-chain <chain> <task> (Go port addition)", runChainCommand)
 	e.Command("subagents-fleet", "Show the subagent fleet inspector (Go port: the original's SubagentFleetComponent; its text view without a UI): /subagents-fleet", fleetCommand)
+
+	// completion notices render in the transcript as one compact ● line (notify.go)
+	e.MessageRenderer(subagentNotifyType, notifyRenderer)
 
 	e.OnEvent(sdk.EventSessionStart, func(ctx sdk.Context, _ map[string]any) (any, error) {
 		// the subagent tool stays out of the model's tools until subagents_enable is called
@@ -175,7 +194,11 @@ func Extension() *sdk.Extension {
 		}
 		setCompletionSender(func(content string, display bool) error {
 			// the original's pi.sendMessage for its completion notifications: triggerTurn wakes the model
-			return ctx.SendMessage("subagent-notify", content, display, sdk.SendMessageOptions{TriggerTurn: sdk.Bool(true)})
+			return ctx.SendMessage(subagentNotifyType, content, display, sdk.SendMessageOptions{TriggerTurn: sdk.Bool(true)})
+		})
+		setQuestionSender(func(content string, display bool) error {
+			// a child's parked question wakes the session the same way (contact.go)
+			return ctx.SendMessage(subagentQuestionType, content, display, sdk.SendMessageOptions{TriggerTurn: sdk.Bool(true)})
 		})
 		fleet.reset()
 		// The fleet this session had re-attaches from its sidecar (sidecar.go): the runs it showed before the process
@@ -207,6 +230,8 @@ func Extension() *sdk.Extension {
 		setParentSessionID("")
 		closeSessionLink()
 		setCompletionSender(nil)
+		setQuestionSender(nil)
+		closeInspectTempFiles() // the inspect snapshots' blocking handles close, then the copies are removed
 		fleet.setSink(nil)
 		_ = ctx.SetWidget(asyncWidget, nil)
 		return nil, nil
@@ -344,7 +369,34 @@ func runOne(ctx sdk.Context, params map[string]any) (any, error) {
 	if msg != "" {
 		return nil, sdk.NewToolError(msg)
 	}
+	contextMode, msg := contextParam(params)
+	if msg != "" {
+		return nil, sdk.NewToolError(msg)
+	}
+	outputMode, msg := outputModeParam(params)
+	if msg != "" {
+		return nil, sdk.NewToolError(msg)
+	}
+	if params["outputMode"] == nil && a.OutputMode != "" {
+		outputMode = a.OutputMode // the agent's frontmatter default, between the call and "inline"
+	}
+	var forkID string
+	if contextMode == "fork" || (params["context"] == nil && a.DefaultContext == "fork") {
+		// explicit fork is strict with the original's errors; the agent's implicit `defaultContext: fork` prefers a
+		// branch and falls back to fresh when the parent session cannot make one (the original's canUseImplicitFork)
+		id, ferr := forkParentSession(ctx, childSessionDirFor())
+		switch {
+		case ferr == nil:
+			forkID = id
+		case params["context"] != nil:
+			return nil, sdk.NewToolError(ferr.Error())
+		}
+	}
 	run := fleet.beginRun("single", a.Name, task, cwd)
+	run.setOutputMode(outputMode)
+	if forkID != "" {
+		run.setForkID(forkID)
+	}
 	outputPath := singleOutputPath(outputFile, run.id, childSessionDirFor())
 	run.setLaunchOptions(timeoutMs, checkpointMs, outputPath) // the child's prompt gets the output instruction (run.go)
 	if async {

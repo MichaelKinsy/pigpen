@@ -5,7 +5,11 @@ go 1.26.0
 // PiG resolves this requirement to the version-matched staged SDK at build time.
 require github.com/MichaelKinsy/PiG/extensions/sdk v0.9.0
 
-require github.com/MichaelKinsy/pigpen/components/pitui v0.0.0-20261127053242-e22d636b8055
+// The shared pi-tui subset (components/pitui), found through go.work in this directory; the replace resolves it
+// from the working tree so the v0.0.0 requirement never reaches the proxy.
+require github.com/MichaelKinsy/pigpen/components/pitui v0.0.0
+
+replace github.com/MichaelKinsy/pigpen/components/pitui => ../../../pitui
 
 require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect

@@ -117,20 +117,53 @@ func TestOutputBindsTheAnswerToAFile(t *testing.T) {
 	if !filepath.IsAbs(path) {
 		t.Errorf("the saved path is absolute: %q", path)
 	}
-	if !strings.Contains(filepath.ToSlash(path), "/outputs/") {
-		t.Errorf("a relative output lands under the run's outputs directory: %q", path)
+	// the original's resolveSingleRunOutputBaseDir, session-scoped (PR #79 item 7):
+	// <session>/subagent-artifacts/outputs/<run id>/<output> — outside the cwd, so the runtime persists the answer
+	if !strings.Contains(path, filepath.Join("subagent-artifacts", "outputs")) ||
+		!strings.HasSuffix(path, filepath.Join("notes", "report.md")) {
+		t.Errorf("a relative output lands under <session>/subagent-artifacts/outputs/<run id>/: %q", path)
+	}
+	rel, err := filepath.Rel(cwd, path)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		t.Errorf("the saved path lies inside the run's cwd: %q", path)
 	}
 	body := readBody(t, path)
 	eq(t, body, "the findings", "the answer is the file")
 	if !strings.Contains(content, "Output saved to: "+path+" (") || !strings.Contains(content, ". Read this file if needed.") {
 		t.Errorf("the reference line: %s", content)
 	}
-	// the child was told the authoritative path, as the original's instruction does
+	// outside the workspace the child may write in, so it gets the original's read-only wording: the artifact comes
+	// back inline and the runtime persists it
 	stdin := (*calls)[0].Stdin
-	if !strings.Contains(stdin, "**Output:**\nWrite your findings to exactly this path: "+path) ||
+	if !strings.Contains(stdin, "**Output:**\nReturn the complete artifact in your final response.") ||
+		!strings.Contains(stdin, "The runtime will persist it to exactly this path: "+path) ||
 		!strings.Contains(stdin, "This path is authoritative for this run.") ||
 		!strings.Contains(stdin, "Ignore any other output filename or output path mentioned elsewhere") {
 		t.Errorf("the output instruction: %q", stdin)
+	}
+}
+
+func TestAgentOutputModeFrontmatterIsTheDefault(t *testing.T) {
+	_ = fakeChildren(t, map[string]string{"draft": "draft body"})
+	cwd := tmp(t)
+	writeFile(t, filepath.Join(cwd, ".pi", "agents", "pointer.md"),
+		"---\nname: pointer\ndescription: Writes\noutput: draft.md\noutputMode: file-only\n---\n\nYou write.\n")
+	h := StartHost(t, Extension(), HostOptions{Cwd: cwd})
+
+	raw, failure := h.Tool("subagent", map[string]any{"agent": "pointer", "task": "draft it"})
+	eq(t, failure, "", "the run")
+	content := toolContent(t, raw)
+	if !strings.HasPrefix(content, "Output saved to: ") || strings.Contains(content, "draft body") {
+		t.Errorf("file-only returns the compact reference alone: %q", content)
+	}
+	path := savedOutputPath(t, content)
+	eq(t, readBody(t, path), "draft body", "the file holds the answer")
+
+	// the call's outputMode overrides the agent's frontmatter, as step overrides agent
+	raw, failure = h.Tool("subagent", map[string]any{"agent": "pointer", "task": "draft it again", "outputMode": "inline"})
+	eq(t, failure, "", "the override")
+	if !strings.Contains(toolContent(t, raw), "draft body") {
+		t.Errorf("inline carries the answer: %q", toolContent(t, raw))
 	}
 }
 

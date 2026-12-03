@@ -34,13 +34,14 @@ func TestRefusalMessage(t *testing.T) {
 	eq(t, sub.Refusal("x"), refusalHead+"x"+refusalTail, "the exact text")
 }
 
-// every parameter of the original's schema that a run does not honor is refused, one test case each. The four the
-// port honors (timeoutMs, maxRuntimeMs, checkpointBeforeDeadlineMs, output) are checked by runopts_test.go instead:
-// their values are validated, not refused.
+// every parameter of the original's schema that a run does not honor is refused, one test case each. The six the
+// port honors (timeoutMs, maxRuntimeMs, checkpointBeforeDeadlineMs, output, context, outputMode) are checked by
+// runopts_test.go instead: their values are validated, not refused.
 func TestEveryUnportedParameterIsRefused(t *testing.T) {
 	honored := map[string]bool{
 		"agent": true, "task": true, "agentScope": true, "cwd": true, "model": true, "async": true, "includeProgress": true,
 		"action": true, "timeoutMs": true, "maxRuntimeMs": true, "checkpointBeforeDeadlineMs": true, "output": true,
+		"context": true, "outputMode": true,
 	}
 	special := map[string]bool{"workflow": true, "workflowScript": true, "workflowScriptPath": true}
 	names := sub.ToolParamNames()
@@ -65,8 +66,29 @@ func TestEveryUnportedParameterIsRefused(t *testing.T) {
 
 func TestSeveralUnportedParametersAreNamedTogether(t *testing.T) {
 	h, calls := refusedHost(t)
-	_, failure := h.Tool("subagent", map[string]any{"agent": "helper", "task": "t", "outputMode": "file-only", "acceptance": "checked"})
-	wantRefusal(t, failure, "the `acceptance`, `outputMode` options")
+	// `outputMode` is ported: it is validated elsewhere and never joins a refusal
+	_, failure := h.Tool("subagent", map[string]any{"agent": "helper", "task": "t", "outputMode": "file-only", "acceptance": "checked", "maxOutput": map[string]any{"lines": 10}})
+	wantRefusal(t, failure, "the `acceptance`, `maxOutput` options")
+	eq(t, len(*calls), 0, "no child started")
+}
+
+func TestPortedOptionsNeverTriggerTheInstallRefusal(t *testing.T) {
+	h, calls := refusedHost(t)
+	// an action that reads an execution option ignores it, as the original's actions ignore an extra key: the port
+	// runs every one of them somewhere, so none may ever fall through to the install message — workflowScript and
+	// the other unported inputs still do (their tests above). resume + async is the pfc session's case: the
+	// original's resumeAsyncRun never reads `async` (a resume launches detached whatever the call says).
+	_, failure := h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "go", "async": true, "context": "fresh", "outputMode": "file-only"})
+	if strings.Contains(failure, "Install the original extension") {
+		t.Errorf("a ported option refused with the install message: %s", failure)
+	}
+	if !strings.Contains(failure, "was not found") {
+		t.Errorf("resume still validates its target: %s", failure)
+	}
+	_, failure = h.Tool("subagent", map[string]any{"action": "status", "context": "fresh", "outputMode": "file-only"})
+	if strings.Contains(failure, "Install the original extension") {
+		t.Errorf("a ported option refused with the install message: %s", failure)
+	}
 	eq(t, len(*calls), 0, "no child started")
 }
 
@@ -147,6 +169,22 @@ func TestUnportedManagementActionsAreRefused(t *testing.T) {
 	}
 	_, failure = h.Tool("subagent", map[string]any{"action": "get", "agent": "helper"})
 	eq(t, failure, "", "get still works")
+}
+
+func TestResumeOptionsReachTheActionUnrefused(t *testing.T) {
+	h, calls := refusedHost(t)
+	// the original accepts the deadline options on resume (its resumeAsyncRun), so they must pass the refusal layer
+	// and reach the action, which validates them in the original's order: before the run is looked up.
+	_, failure := h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "timeoutMs": 2_147_483_648})
+	eq(t, failure, "timeoutMs must be a positive integer no larger than 2147483647.", "timeout validated before lookup, not refused")
+	_, failure = h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "maxRuntimeMs": 60_000})
+	eq(t, failure, "Async run 'missing-run' was not found in the active session.", "alias reaches the action")
+	_, failure = h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "checkpointBeforeDeadlineMs": 30_000})
+	eq(t, failure, "Async run 'missing-run' was not found in the active session.", "checkpoint reaches the action")
+	// the original refuses a model override on resume with its own text, never with the port's install refusal
+	_, failure = h.Tool("subagent", map[string]any{"action": "resume", "id": "missing-run", "message": "continue", "model": "provider/x"})
+	eq(t, failure, "action='resume' reuses the persisted child model and does not accept a model override.", "model refusal is the original's")
+	eq(t, len(*calls), 0, "nothing ran")
 }
 
 func TestTaskAndActionErrorsAreTheOriginals(t *testing.T) {

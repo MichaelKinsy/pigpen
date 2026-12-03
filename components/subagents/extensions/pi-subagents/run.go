@@ -439,7 +439,7 @@ func runAgent(done <-chan struct{}, cwd string, a *AgentConfig, task, model stri
 	// The record keeps the task as the call wrote it; only the child's prompt carries the original's output-path
 	// instruction (runopts.go), as the original keeps its authoredTask apart from the effective prompt.
 	req := childRequest{Bin: pigBinary(), Args: buildChildArgs(a, model),
-		Stdin: childPrompt(injectSingleOutputInstruction(task, run.outputFile(), a)), Cwd: cwd,
+		Stdin: childPrompt(injectSingleOutputInstruction(task, run.outputFile(), cwd, a)), Cwd: cwd,
 		Env: childEnv(os.Environ(), depth, a.Name)}
 	dir, id := "", ""
 	if panes == nil {
@@ -447,6 +447,11 @@ func runAgent(done <-chan struct{}, cwd string, a *AgentConfig, task, model stri
 		if dir = childSessionDirFor(); dir != "" {
 			var args []string
 			args, id = sessionArgs(dir)
+			if fid := run.getForkID(); fid != "" {
+				// `context: "fork"`: the launch continues the branch forkParentSession created in dir (fork.go)
+				id = fid
+				args = []string{"--session-dir", dir, "--session-id", id}
+			}
 			req.Args = append(req.Args, args...)
 		}
 	}
@@ -513,7 +518,7 @@ func runStep(done <-chan struct{}, run *runRecord, st *stepRecord, req childRequ
 		st.finish(stateFailed, res.Stdout, (&childExit{agent: st.agent, code: res.Exit, detail: detail}).Error(), session, res.Exit)
 		return res.Stdout, &childExit{agent: st.agent, code: res.Exit, detail: detail}
 	}
-	answer := persistOutput(outputPath, res.Stdout, snapshot, res.Exit)
+	answer := persistOutput(outputPath, res.Stdout, snapshot, res.Exit, run.outputMode())
 	st.finish(stateComplete, answer, "", session, res.Exit)
 	return answer, nil
 }

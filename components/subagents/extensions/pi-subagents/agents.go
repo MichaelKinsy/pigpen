@@ -187,6 +187,14 @@ func loadAgent(f definitionFile, source AgentSource, priority int) (*AgentConfig
 	if v := fm.Get("output"); v != "" && v != "true" && v != "false" {
 		a.Output = v
 	}
+	if fm.Has("outputMode") {
+		switch v := fm.Get("outputMode"); v {
+		case "inline", "file-only":
+			a.OutputMode = v
+		default:
+			return nil, diag(fmt.Sprintf("Agent '%s' has invalid outputMode frontmatter; expected 'inline' or 'file-only'.", local))
+		}
+	}
 	a.DefaultProgress = fm.Get("defaultProgress") == "true"
 	return a, nil
 }

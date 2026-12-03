@@ -1,8 +1,9 @@
 package pi_subagents
 
 // The single-run options the port honors: `timeoutMs` / `maxRuntimeMs` (the run's wall-clock deadline),
-// `checkpointBeforeDeadlineMs` (the pre-deadline checkpoint steer) and `output` (where the answer is persisted). The
-// original resolves and applies them in its executor, its async runner and its single-output helper
+// `checkpointBeforeDeadlineMs` (the pre-deadline checkpoint steer), `output` (where the answer is persisted),
+// `outputMode` (inline or the file-only reference) and `context` (fresh, or a fork of the parent's session —
+// fork.go). The original resolves and applies them in its executor, its async runner and its single-output helper
 // (runs/foreground/subagent-executor.ts, runs/background/subagent-runner.ts, runs/shared/single-output.ts); the rules
 // and texts below are those. The extension config file's defaults (`config.timeoutMs`,
 // `config.checkpointBeforeDeadlineMs`, `singleRunOutputBaseDir`) are not ported: the port reads no such file, so a
@@ -109,7 +110,7 @@ func checkpointParam(params map[string]any) (int, string) {
 // the agent's own (its `rawOutput`), through its normalizeSingleOutputOverride — false (or "false") turns the output
 // file off, true (or "true") takes the agent's default, a non-empty string is the path, and an empty string clears the
 // agent's default. A type the schema does not allow is refused rather than dropped: the port never accepts and
-// ignores an input. The path itself needs the run id and is resolved by singleOutputPath.
+// ignores an input. The path itself is resolved by singleOutputPath.
 func outputParam(params map[string]any, agentDefault string) (string, string) {
 	raw, ok := params["output"]
 	if !ok || raw == nil {
@@ -135,6 +136,33 @@ func outputParam(params map[string]any, agentDefault string) (string, string) {
 	return "", "output must be a string or a boolean when provided."
 }
 
+// contextParam is the original's `context`: "fresh" or "fork", with its preflight's exact refusal for anything else.
+// The default is fresh — the port's native mode, a child that starts with the task alone.
+func contextParam(params map[string]any) (string, string) {
+	v, ok := params["context"]
+	if !ok || v == nil { // a JSON null is unset, as elsewhere in the port
+		return "fresh", ""
+	}
+	s, isString := v.(string)
+	if !isString || (s != "fresh" && s != "fork") {
+		return "", fmt.Sprintf("Unsupported context '%v'; expected 'fresh' or 'fork'.", v)
+	}
+	return s, ""
+}
+
+// outputModeParam is the original's `outputMode`: "inline" (the default) or "file-only", with its error text.
+func outputModeParam(params map[string]any) (string, string) {
+	v, ok := params["outputMode"]
+	if !ok || v == nil {
+		return "inline", ""
+	}
+	s, isString := v.(string)
+	if !isString || (s != "inline" && s != "file-only") {
+		return "", "outputMode must be 'inline' or 'file-only'."
+	}
+	return s, ""
+}
+
 // agentOutputPath is an agent's own `output` frontmatter as a path: "" when it sets none (its `false`, its `true`, or
 // nothing at all).
 func agentOutputPath(defaultOutput string) string {
@@ -157,6 +185,19 @@ func singleOutputPath(output, runID, sessionDir string) string {
 		return filepath.Clean(output)
 	}
 	return filepath.Join(singleOutputBase(runID, sessionDir), filepath.FromSlash(output))
+}
+
+// pathWithinDir reports whether path is dir or inside it. A pair it cannot relate (another volume, an unparsable
+// path) counts as outside, so the caller falls back to the runtime's own write rather than a child's denied one.
+func pathWithinDir(path, dir string) bool {
+	if path == "" || dir == "" {
+		return false
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 // singleOutputBase is `<artifacts>/outputs/<session id>/<run id>`: the session id keeps run ids apart across sessions
@@ -241,12 +282,17 @@ func formatOutputPathInstruction(outputPath string, writeCapable bool) string {
 }
 
 // injectSingleOutputInstruction is the original's: the task tells the child where its answer goes, and that the path
-// beats every other output destination the prompt mentions.
-func injectSingleOutputInstruction(task, outputPath string, a *AgentConfig) string {
+// beats every other output destination the prompt mentions. The port adds one gate: a child is told to write the file
+// itself only when the path lies inside the run's cwd — the workspace the permission system confines its write/edit
+// tools to — so any path outside it gets the original's read-only wording instead: the
+// child returns the artifact inline and persistOutput writes it from the extension process, which no tool permission
+// gates.
+func injectSingleOutputInstruction(task, outputPath, cwd string, a *AgentConfig) string {
 	if outputPath == "" {
 		return task
 	}
-	return task + "\n\n---\n**Output:**\n" + formatOutputPathInstruction(outputPath, hasOutputWriteCapability(a))
+	writeCapable := hasOutputWriteCapability(a) && pathWithinDir(outputPath, cwd)
+	return task + "\n\n---\n**Output:**\n" + formatOutputPathInstruction(outputPath, writeCapable)
 }
 
 // outputSnapshot is the output file before the child starts (the original's captureSingleOutputSnapshot): a file the
@@ -273,7 +319,7 @@ func captureOutputSnapshot(path string) outputSnapshot {
 // the path, and a successful save appends the original's reference line. Only a successful child gets an output file —
 // the original resolves output when the exit code is 0 — and a save failure is reported in the answer, as its
 // `Output file error:` line is.
-func persistOutput(outputPath, answer string, before outputSnapshot, exit int) string {
+func persistOutput(outputPath, answer string, before outputSnapshot, exit int, mode string) string {
 	if outputPath == "" || exit != 0 {
 		return answer
 	}
@@ -298,6 +344,11 @@ func persistOutput(outputPath, answer string, before outputSnapshot, exit int) s
 		return answer + outputSaveError(outputPath, err.Error())
 	}
 	reference := savedOutputReferenceLine(outputPath, full)
+	if mode == "file-only" {
+		// the original's file-only: the caller gets the compact reference and reads the file itself; a save failure
+		// above and a failed child stay inline for debugging
+		return reference
+	}
 	if strings.Contains(full, reference) {
 		return full
 	}
@@ -390,8 +441,38 @@ func (r *runRecord) outputFile() string {
 	return r.outputPath
 }
 
+// setOutputMode records how the answer returns: the original's "inline" (the default) or "file-only" (only the saved
+// reference line). It is set before the run starts, as setLaunchOptions is.
+func (r *runRecord) setOutputMode(mode string) {
+	r.ctrlMu.Lock()
+	r.answerMode = mode
+	r.ctrlMu.Unlock()
+}
+
+// outputMode is the run's output mode (setOutputMode's reader).
+func (r *runRecord) outputMode() string {
+	r.ctrlMu.Lock()
+	defer r.ctrlMu.Unlock()
+	return r.answerMode
+}
+
+// setForkID records the branched session `context: "fork"` created for this run's first turn: the launch pins the
+// child to it instead of a fresh id (fork.go).
+func (r *runRecord) setForkID(id string) {
+	r.ctrlMu.Lock()
+	r.forkSessionID = id
+	r.ctrlMu.Unlock()
+}
+
+// getForkID is setForkID's reader ("" for an ordinary launch).
+func (r *runRecord) getForkID() string {
+	r.ctrlMu.Lock()
+	defer r.ctrlMu.Unlock()
+	return r.forkSessionID
+}
+
 // armDeadline starts the run's deadline timer and, with a checkpoint lead, the checkpoint steer that precedes it.
-// One run arms once; a run with no deadline (a chain's, a resume's) arms nothing.
+// One run arms once; a run with no deadline (a chain's step, or a resume whose call passed no timeout) arms nothing.
 func (r *runRecord) armDeadline() {
 	r.ctrlMu.Lock()
 	if r.deadlineArmed || r.timeoutMs <= 0 {
@@ -501,7 +582,7 @@ func (r *runRecord) deadlineCheckpoint(timeout, lead time.Duration, stop <-chan 
 	if r.runningChildSession() == "" {
 		return
 	}
-	steerMessage(r, checkpointMessage(seconds), "steer")
+	_, _ = steerMessage(r, checkpointMessage(seconds), "steer") // a run that cannot continue never queues one (steerMessage refuses)
 }
 
 // checkpointDelay is how long after launch the checkpoint steer is scheduled: the lead before the deadline, and never
