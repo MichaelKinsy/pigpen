@@ -498,6 +498,7 @@ func checkForbidStockFooter(label string, lines []string) []string {
 
 var composerIndicators = []string{
 	"❯",
+	"›",
 	">",
 	"Ask anything",
 	"Type a message",
