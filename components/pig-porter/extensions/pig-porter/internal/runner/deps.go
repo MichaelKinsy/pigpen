@@ -84,8 +84,11 @@ type RunnerDeps struct {
 	NewSandbox      func(baseDir, name string) (SandboxEnv, error)
 	NewMockLLM      func(cfg MockLLMConfig) (MockLLM, error)
 	VerifyAllowlist AllowlistVerifier
-	VerifyPortMap   func(portMapPath, repoRoot string, passedCases, declaredCases map[string]string) (summary string, violations []string, err error)
-	NewTernDriver   TernDriverFactory
+	// CheckAllowlistStale optionally checks non-optional allowlist entries against executed cases,
+	// returning any stale/unmatched entries (for example entries referencing non-existent or unhit cases).
+	CheckAllowlistStale func(allowlistPath string, executedCases map[string]string) ([]string, error)
+	VerifyPortMap       func(portMapPath, repoRoot string, passedCases, declaredCases map[string]string) (summary string, violations []string, err error)
+	NewTernDriver       TernDriverFactory
 	// ReapTagged optionally reaps lingering child processes carrying PORTER_RUN_TAG after PTY/Tern runs.
 	ReapTagged func(tag string) []int
 	// TernBin optionally overrides the `tern` executable path used for TernSuites.

@@ -52,9 +52,12 @@ var DefaultTheme = "cyberdream"
 
 import "testing"
 
-func TestThemeCyberdream(t *testing.T) {}
+func TestThemeCyberdream(t *testing.T) {
+	if DefaultTheme != "cyberdream" {
+		t.Fatalf("unexpected theme %q", DefaultTheme)
+	}
+}
 `)
-
 	inv := SurfaceInventory{
 		SchemaVersion: 1,
 		Upstream: UpstreamSource{
@@ -306,5 +309,47 @@ func TestVerifyShrinkOnlyGapBaseline(t *testing.T) {
 	}
 	if !rep.OK() {
 		t.Fatalf("expected PASS after shrinking baseline, got %+v", rep.Violations)
+	}
+}
+
+func TestVerifyRejectsTrivialUnitTests(t *testing.T) {
+	repoDir, portMapPath := seedSampleRepo(t)
+	writeTextFile(t, filepath.Join(repoDir, "pkg", "tools_test.go"), `package pkg
+
+import "testing"
+
+func TestEmpty(t *testing.T) {}
+
+func TestLogOnly(t *testing.T) {
+	t.Parallel()
+	t.Log("fake pass")
+	t.Skip("skipped")
+}
+`)
+	pm, err := LoadPortMap(portMapPath)
+	if err != nil {
+		t.Fatalf("LoadPortMap: %v", err)
+	}
+	pm.Entries[2].UnitTests = []SymbolRef{
+		{File: "pkg/tools_test.go", Symbol: "TestEmpty"},
+		{File: "pkg/tools_test.go", Symbol: "TestLogOnly"},
+	}
+	writeJSONFile(t, portMapPath, pm)
+
+	rep, err := Verify(portMapPath, VerifyOptions{RepoRoot: repoDir})
+	if err != nil {
+		t.Fatalf("Verify error: %v", err)
+	}
+	if rep.OK() {
+		t.Fatalf("expected trivial unit tests to fail verification")
+	}
+	trivialCount := 0
+	for _, v := range rep.Violations {
+		if v.Code == "TRIVIAL_TEST" && v.ItemID == "theme:cyberdream" {
+			trivialCount++
+		}
+	}
+	if trivialCount != 2 {
+		t.Fatalf("expected 2 TRIVIAL_TEST violations, got %d (%+v)", trivialCount, rep.Violations)
 	}
 }

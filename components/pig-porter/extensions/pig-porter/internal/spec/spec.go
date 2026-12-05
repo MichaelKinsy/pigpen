@@ -96,12 +96,18 @@ type DropInContract struct {
 	// UpstreamFiles are seeded relative to the isolated sandbox HOME before launch.
 	// Every seeded upstream file is hashed before and after execution and MUST stay byte-identical.
 	UpstreamFiles map[string]string `json:"upstreamFiles"`
+	// AllowModifiedFiles lists upstream file paths (relative to sandbox HOME) that are permitted to be modified.
+	AllowModifiedFiles []string `json:"allowModifiedFiles,omitempty"`
+	// ExpectAppendOnly lists upstream file paths (relative to sandbox HOME) that MUST preserve their
+	// exact pre-run bytes as a prefix and be strictly longer after execution (append-only session write-back).
+	ExpectAppendOnly []string `json:"expectAppendOnly,omitempty"`
+	// AllowNewFiles lists file paths (relative to sandbox HOME) permitted to be newly created inside seeded upstream directories.
+	AllowNewFiles []string `json:"allowNewFiles,omitempty"`
 	// PigFiles are optional Piglet-side files seeded relative to the isolated sandbox HOME (or PIG_CODING_AGENT_DIR via {{AGENT_DIR}}).
 	PigFiles map[string]string `json:"pigFiles,omitempty"`
 	// WorkspaceFiles are optional repo files seeded relative to the sandbox workspace (e.g. ".omp/config.yml", ".pig/config.yml").
 	WorkspaceFiles map[string]string `json:"workspaceFiles,omitempty"`
-	// TrustWorkspace controls whether the sandbox workspace is marked trusted in trust.json (default true).
-	TrustWorkspace *bool `json:"trustWorkspace,omitempty"`
+	TrustWorkspace *bool             `json:"trustWorkspace,omitempty"`
 	// ExtraArgs are extra CLI flags passed to the Piglet binary (e.g. ["--continue"]).
 	ExtraArgs []string `json:"extraArgs,omitempty"`
 	// Env adds scenario-specific environment variables.

@@ -1,12 +1,15 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -105,17 +108,61 @@ func runDropInWithBaseDir(ctx context.Context, baseDir string, keep bool, binary
 		}
 	}
 
-	beforeHashes := make(map[string]string, len(expandedUpstream))
-	upstreamPaths := sortedMapKeys(expandedUpstream)
-	for _, rel := range upstreamPaths {
-		full := filepath.Join(sb.HomeDir(), filepath.FromSlash(rel))
-		digest, err := sha256File(full)
-		if err != nil {
-			return fail(fmt.Sprintf("hash upstream file %q before launch: %v", rel, err))
+	allowModified := make(map[string]bool, len(contract.AllowModifiedFiles))
+	for _, rel := range contract.AllowModifiedFiles {
+		norm := filepath.ToSlash(filepath.Clean(expandTemplateString(rel, sb)))
+		if norm != "" && norm != "." {
+			allowModified[norm] = true
 		}
-		beforeHashes[rel] = digest
+	}
+	expectAppend := make(map[string]bool, len(contract.ExpectAppendOnly))
+	for _, rel := range contract.ExpectAppendOnly {
+		norm := filepath.ToSlash(filepath.Clean(expandTemplateString(rel, sb)))
+		if norm != "" && norm != "." {
+			expectAppend[norm] = true
+		}
+	}
+	allowNew := make(map[string]bool, len(contract.AllowNewFiles))
+	for _, rel := range contract.AllowNewFiles {
+		norm := filepath.ToSlash(filepath.Clean(expandTemplateString(rel, sb)))
+		if norm != "" && norm != "." {
+			allowNew[norm] = true
+		}
 	}
 
+	beforeHashes := make(map[string]string, len(expandedUpstream))
+	beforeBytes := make(map[string][]byte, len(expectAppend))
+	upstreamPaths := sortedMapKeys(expandedUpstream)
+	seededUpstreamSet := make(map[string]bool, len(upstreamPaths))
+	seededUpstreamRoots := make(map[string]bool)
+	for _, rel := range upstreamPaths {
+		normRel := filepath.ToSlash(filepath.Clean(rel))
+		seededUpstreamSet[normRel] = true
+		if idx := strings.IndexByte(normRel, '/'); idx > 0 {
+			seededUpstreamRoots[normRel[:idx]] = true
+		}
+		full := filepath.Join(sb.HomeDir(), filepath.FromSlash(rel))
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			return fail(fmt.Sprintf("read upstream file %q before launch: %v", rel, err))
+		}
+		sum := sha256.Sum256(raw)
+		beforeHashes[rel] = hex.EncodeToString(sum[:])
+		if expectAppend[normRel] {
+			beforeBytes[normRel] = raw
+		}
+	}
+	for rel := range expectAppend {
+		if _, ok := beforeBytes[rel]; ok {
+			continue
+		}
+		full := filepath.Join(sb.HomeDir(), filepath.FromSlash(rel))
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			return fail(fmt.Sprintf("read expectAppendOnly file %q before launch: %v", rel, err))
+		}
+		beforeBytes[rel] = raw
+	}
 	// 2. Seed PigFiles (supporting `{{AGENT_DIR}}/...` prefix for agent-dir files, else relative to HOME).
 	if len(contract.PigFiles) > 0 {
 		homePig := make(map[string]string)
@@ -164,8 +211,15 @@ func runDropInWithBaseDir(ctx context.Context, baseDir string, keep bool, binary
 	res.LeakedPIDs = append([]int(nil), cmdRes.LeakedPIDs...)
 	res.NetAttempts = append([]NetAttempt(nil), sb.NetAttempts()...)
 
-	// 5. Verify EVERY upstream file's SHA256 AFTER launch is byte-identical.
+	// 5. Verify upstream files AFTER launch:
+	// - ExpectAppendOnly files MUST preserve exact pre-run bytes as a prefix AND be strictly longer.
+	// - AllowModifiedFiles may change freely.
+	// - All other seeded UpstreamFiles MUST stay byte-identical (SHA256 match).
 	for _, rel := range upstreamPaths {
+		normRel := filepath.ToSlash(filepath.Clean(rel))
+		if expectAppend[normRel] || allowModified[normRel] {
+			continue
+		}
 		full := filepath.Join(sb.HomeDir(), filepath.FromSlash(rel))
 		afterDigest, err := sha256File(full)
 		if err != nil {
@@ -182,6 +236,66 @@ func runDropInWithBaseDir(ctx context.Context, baseDir string, keep bool, binary
 		}
 	}
 
+	// 5b. Verify ExpectAppendOnly files preserved exact prefix bytes and strictly grew.
+	appendKeys := make([]string, 0, len(expectAppend))
+	for rel := range expectAppend {
+		appendKeys = append(appendKeys, rel)
+	}
+	sort.Strings(appendKeys)
+	for _, rel := range appendKeys {
+		full := filepath.Join(sb.HomeDir(), filepath.FromSlash(rel))
+		afterRaw, err := os.ReadFile(full)
+		if err != nil {
+			res.Failures = append(res.Failures, fmt.Sprintf(
+				"expectAppendOnly violation: %q unreadable/deleted after launch (%v)", rel, err,
+			))
+			continue
+		}
+		pre := beforeBytes[rel]
+		if !bytes.HasPrefix(afterRaw, pre) {
+			res.Failures = append(res.Failures, fmt.Sprintf(
+				"expectAppendOnly violation: %q pre-run prefix (%d bytes) was rewritten or truncated (post-run %d bytes)",
+				rel, len(pre), len(afterRaw),
+			))
+			continue
+		}
+		if len(afterRaw) <= len(pre) {
+			res.Failures = append(res.Failures, fmt.Sprintf(
+				"expectAppendOnly violation: %q was not appended to (before=%d bytes, after=%d bytes)",
+				rel, len(pre), len(afterRaw),
+			))
+		}
+	}
+
+	// 5c. Detect unexpected newly created files inside seeded upstream directories.
+	if len(seededUpstreamRoots) > 0 {
+		rootNames := make([]string, 0, len(seededUpstreamRoots))
+		for r := range seededUpstreamRoots {
+			rootNames = append(rootNames, r)
+		}
+		sort.Strings(rootNames)
+		for _, rootName := range rootNames {
+			dirPath := filepath.Join(sb.HomeDir(), filepath.FromSlash(rootName))
+			_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil || d.IsDir() {
+					return nil
+				}
+				rel, err := filepath.Rel(sb.HomeDir(), p)
+				if err != nil {
+					return nil
+				}
+				normRel := filepath.ToSlash(filepath.Clean(rel))
+				if seededUpstreamSet[normRel] || allowNew[normRel] || expectAppend[normRel] || allowModified[normRel] {
+					return nil
+				}
+				res.Failures = append(res.Failures, fmt.Sprintf(
+					"upstream pollution violation: unexpected newly created file %q inside seeded directory %q",
+					normRel, rootName,
+				))
+				return nil
+			})
+		}
+	}
 	if runErr != nil {
 		res.Failures = append(res.Failures, fmt.Sprintf("execute binary: %v", runErr))
 	}

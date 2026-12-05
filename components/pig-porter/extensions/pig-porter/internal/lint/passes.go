@@ -23,6 +23,9 @@ func runAllPasses(pkg *parsedPackage) []Finding {
 	findings = append(findings, passRPC001(pkg)...)
 	findings = append(findings, passTRUST001(pkg)...)
 	findings = append(findings, passNOCOLOR001(pkg)...)
+	findings = append(findings, passNOCOLOR002(pkg)...)
+	findings = append(findings, passTOAST001(pkg)...)
+	findings = append(findings, passMCP001(pkg)...)
 	return findings
 }
 
@@ -144,49 +147,99 @@ func passFUSE001(pkg *parsedPackage) []Finding {
 			continue
 		}
 		ast.Inspect(pf.file, func(n ast.Node) bool {
-			sel, ok := n.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			impPath, ok := importPathFor(pf, sel.X)
-			if !ok {
-				return true
-			}
-			name := sel.Sel.Name
-			var hit bool
-			var fix string
-			switch impPath {
-			case "os":
-				if fuseOSForbidden[name] {
-					hit = true
-					if name == "Exit" {
-						fix = "Return an error instead of calling os.Exit in a library/fused extension package."
-					} else {
-						fix = "Write to an injected io.Writer (e.g. env.Out/env.Err or io.Discard) instead of process-global os." + name + "."
+			switch node := n.(type) {
+			case *ast.CallExpr:
+				// 1. Builtin print(...) / println(...) write directly to stderr.
+				if id, ok := node.Fun.(*ast.Ident); ok && (id.Name == "print" || id.Name == "println") {
+					out = append(out, Finding{
+						RuleID:   "FUSE001",
+						Severity: SeverityP0,
+						File:     pf.relPath,
+						Line:     lineOf(pf, node.Pos()),
+						Symbol:   id.Name,
+						Message:  "Builtin " + id.Name + "(...) writes directly to process stderr and is forbidden in non-main fused extension packages.",
+						Fix:      "Write to an injected io.Writer instead of Go builtin " + id.Name + "(...).",
+					})
+					return true
+				}
+				// 2. os.NewFile(1, ...) / os.NewFile(2, ...) bypasses os.Stdout/os.Stderr checks.
+				if sel, ok := node.Fun.(*ast.SelectorExpr); ok {
+					if impPath, ok := importPathFor(pf, sel.X); ok && impPath == "os" && sel.Sel.Name == "NewFile" && len(node.Args) >= 1 {
+						if fd, ok := parseIntLit(node.Args[0]); ok && (fd == 1 || fd == 2) {
+							out = append(out, Finding{
+								RuleID:   "FUSE001",
+								Severity: SeverityP0,
+								File:     pf.relPath,
+								Line:     lineOf(pf, node.Pos()),
+								Symbol:   "os.NewFile",
+								Message:  "os.NewFile(1/2, ...) accesses process-global stdout/stderr directly and is forbidden in non-main fused extension packages.",
+								Fix:      "Write to an injected io.Writer instead of opening raw file descriptor 1 or 2 via os.NewFile.",
+							})
+							return true
+						}
+					}
+					// 3. log.Default().Print* / Fatal* bypasses log.Print*.
+					if innerCall, ok := sel.X.(*ast.CallExpr); ok {
+						if innerSel, ok := innerCall.Fun.(*ast.SelectorExpr); ok {
+							if impPath, ok := importPathFor(pf, innerSel.X); ok && impPath == "log" && innerSel.Sel.Name == "Default" && fuseLogForbidden[sel.Sel.Name] {
+								sym := "log.Default()." + sel.Sel.Name
+								out = append(out, Finding{
+									RuleID:   "FUSE001",
+									Severity: SeverityP0,
+									File:     pf.relPath,
+									Line:     lineOf(pf, node.Pos()),
+									Symbol:   sym,
+									Message:  "Process-global " + sym + " is forbidden in non-main fused extension packages.",
+									Fix:      "Return errors or write to a scoped *log.Logger instead of log.Default()." + sel.Sel.Name + ".",
+								})
+								return true
+							}
+						}
 					}
 				}
-			case "fmt":
-				if fuseFmtForbidden[name] {
-					hit = true
-					fix = "Use fmt.Fprintf/fmt.Fprintln with an injected io.Writer instead of fmt." + name + "."
+				return true
+			case *ast.SelectorExpr:
+				impPath, ok := importPathFor(pf, node.X)
+				if !ok {
+					return true
 				}
-			case "log":
-				if fuseLogForbidden[name] {
-					hit = true
-					fix = "Return errors or write to a scoped *log.Logger instead of package-global log." + name + "."
+				name := node.Sel.Name
+				var hit bool
+				var fix string
+				switch impPath {
+				case "os":
+					if fuseOSForbidden[name] {
+						hit = true
+						if name == "Exit" {
+							fix = "Return an error instead of calling os.Exit in a library/fused extension package."
+						} else {
+							fix = "Write to an injected io.Writer (e.g. env.Out/env.Err or io.Discard) instead of process-global os." + name + "."
+						}
+					}
+				case "fmt":
+					if fuseFmtForbidden[name] {
+						hit = true
+						fix = "Use fmt.Fprintf/fmt.Fprintln with an injected io.Writer instead of fmt." + name + "."
+					}
+				case "log":
+					if fuseLogForbidden[name] {
+						hit = true
+						fix = "Return errors or write to a scoped *log.Logger instead of package-global log." + name + "."
+					}
 				}
-			}
-			if hit {
-				sym := impPath + "." + name
-				out = append(out, Finding{
-					RuleID:   "FUSE001",
-					Severity: SeverityP0,
-					File:     pf.relPath,
-					Line:     lineOf(pf, sel.Pos()),
-					Symbol:   sym,
-					Message:  "Process-global " + sym + " is forbidden in non-main fused extension packages.",
-					Fix:      fix,
-				})
+				if hit {
+					sym := impPath + "." + name
+					out = append(out, Finding{
+						RuleID:   "FUSE001",
+						Severity: SeverityP0,
+						File:     pf.relPath,
+						Line:     lineOf(pf, node.Pos()),
+						Symbol:   sym,
+						Message:  "Process-global " + sym + " is forbidden in non-main fused extension packages.",
+						Fix:      fix,
+					})
+				}
+				return true
 			}
 			return true
 		})
@@ -1427,4 +1480,204 @@ func passNOCOLOR001(pkg *parsedPackage) []Finding {
 		}}
 	}
 	return nil
+}
+
+// -----------------------------------------------------------------------------
+// 15. NOCOLOR002 (P1) — Hardcoded 256/24-bit ANSI colors in frontend package without NO_COLOR check in Getenv
+// -----------------------------------------------------------------------------
+
+func isFrontendPackage(pkg *parsedPackage) bool {
+	name := strings.ToLower(pkg.pkgName)
+	dir := strings.ToLower(pkg.dir)
+	return name == "frontend" ||
+		strings.Contains(name, "frontend") ||
+		dir == "frontend" ||
+		strings.HasPrefix(dir, "frontend/") ||
+		strings.HasSuffix(dir, "/frontend") ||
+		strings.Contains(dir, "/frontend/")
+}
+
+func hasANSIColorEscape(s string) bool {
+	return strings.Contains(s, "\x1b[38;5;") ||
+		strings.Contains(s, "\x1b[38;2;") ||
+		strings.Contains(s, "\x1b[48;2;")
+}
+
+func passNOCOLOR002(pkg *parsedPackage) []Finding {
+	if !isFrontendPackage(pkg) {
+		return nil
+	}
+	var firstFile *parsedFile
+	var firstPos token.Pos
+	checksNoColorGetenv := false
+
+	for _, pf := range pkg.files {
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.BasicLit:
+				if firstFile == nil {
+					if s, ok := unquoteString(node); ok && hasANSIColorEscape(s) {
+						firstFile = pf
+						firstPos = node.Pos()
+					}
+				}
+			case *ast.CallExpr:
+				if isGetenvCallWithArg(node, "NO_COLOR") {
+					checksNoColorGetenv = true
+				}
+			}
+			return true
+		})
+	}
+
+	if firstFile != nil && !checksNoColorGetenv {
+		return []Finding{{
+			RuleID:   "NOCOLOR002",
+			Severity: SeverityP1,
+			File:     firstFile.relPath,
+			Line:     lineOf(firstFile, firstPos),
+			Symbol:   pkg.pkgName,
+			Message:  "Frontend package emits 256/24-bit ANSI escapes (\\x1b[38;5; / \\x1b[38;2; / \\x1b[48;2;) without checking NO_COLOR via Getenv.",
+			Fix:      "Check Getenv(\"NO_COLOR\") in the frontend package and suppress ANSI color escapes when NO_COLOR is set.",
+		}}
+	}
+	return nil
+}
+
+func isGetenvCallWithArg(call *ast.CallExpr, argVal string) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	lit, ok := call.Args[0].(*ast.BasicLit)
+	if !ok {
+		return false
+	}
+	s, ok := unquoteString(lit)
+	if !ok || s != argVal {
+		return false
+	}
+	switch fn := call.Fun.(type) {
+	case *ast.Ident:
+		return strings.EqualFold(fn.Name, "getenv") || strings.EqualFold(fn.Name, "lookupenv")
+	case *ast.SelectorExpr:
+		return fn.Sel.Name == "Getenv" || fn.Sel.Name == "LookupEnv"
+	default:
+		return false
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 16. TOAST001 (P1) — Multi-line text passed to ctx.Notify(...) (truncated in single-line toast)
+// -----------------------------------------------------------------------------
+
+func passTOAST001(pkg *parsedPackage) []Finding {
+	var out []Finding
+	for _, pf := range pkg.files {
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Notify" || len(call.Args) == 0 {
+				return true
+			}
+			if exprHasMultilineText(pf, call.Args[0]) {
+				out = append(out, Finding{
+					RuleID:   "TOAST001",
+					Severity: SeverityP1,
+					File:     pf.relPath,
+					Line:     lineOf(pf, call.Pos()),
+					Symbol:   "Notify",
+					Message:  "Multi-line message passed to ctx.Notify(...); PiG renders Notify as a single-line toast and truncates subsequent lines.",
+					Fix:      "Use ctx.SendMessage / widget / dialog for multi-line output, or collapse the notification to a single concise line.",
+				})
+			}
+			return true
+		})
+	}
+	return out
+}
+
+func exprHasMultilineText(pf *parsedFile, expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		s, ok := unquoteString(e)
+		return ok && strings.Contains(s, "\n")
+	case *ast.BinaryExpr:
+		if e.Op == token.ADD {
+			return exprHasMultilineText(pf, e.X) || exprHasMultilineText(pf, e.Y)
+		}
+	case *ast.ParenExpr:
+		return exprHasMultilineText(pf, e.X)
+	case *ast.CallExpr:
+		sel, ok := e.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		impPath, ok := importPathFor(pf, sel.X)
+		if !ok {
+			return false
+		}
+		if impPath == "strings" && sel.Sel.Name == "Join" && len(e.Args) >= 2 {
+			if lit, ok := e.Args[1].(*ast.BasicLit); ok {
+				if s, ok := unquoteString(lit); ok && strings.Contains(s, "\n") {
+					return true
+				}
+			}
+		}
+		if impPath == "fmt" && sel.Sel.Name == "Sprintf" && len(e.Args) >= 1 {
+			if lit, ok := e.Args[0].(*ast.BasicLit); ok {
+				if s, ok := unquoteString(lit); ok && strings.Contains(s, "\n") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// -----------------------------------------------------------------------------
+// 17. MCP001 (P2) — Registering slash command "mcp" without stripping builtin:mcp in piglet.yaml
+// -----------------------------------------------------------------------------
+
+func passMCP001(pkg *parsedPackage) []Finding {
+	if pkg.stripsMCP {
+		return nil
+	}
+	var out []Finding
+	for _, pf := range pkg.files {
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if sel.Sel.Name != "RegisterCommand" && sel.Sel.Name != "Command" {
+				return true
+			}
+			lit, ok := call.Args[0].(*ast.BasicLit)
+			if !ok {
+				return true
+			}
+			s, ok := unquoteString(lit)
+			if !ok || s != "mcp" {
+				return true
+			}
+			out = append(out, Finding{
+				RuleID:   "MCP001",
+				Severity: SeverityP2,
+				File:     pf.relPath,
+				Line:     lineOf(pf, call.Pos()),
+				Symbol:   sel.Sel.Name + `("mcp")`,
+				Message:  "Extension registers command \"mcp\" while piglet.yaml does not strip builtin:mcp, causing a startup command conflict warning.",
+				Fix:      "Strip builtin \"mcp\" in piglet.yaml (e.g. strip: [mcp]) or rename the extension slash command.",
+			})
+			return true
+		})
+	}
+	return out
 }

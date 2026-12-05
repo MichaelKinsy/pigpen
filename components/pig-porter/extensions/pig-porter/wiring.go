@@ -28,6 +28,7 @@ type (
 	RunOptions       = runner.RunOptions
 	SuiteReport      = runner.SuiteReport
 	RefViolation     = allowlist.RefViolation
+	AllowlistEntry   = allowlist.Entry
 	PinOptions       = pin.PinOptions
 	PinManifest      = pin.Manifest
 	VersionDiff      = pin.VersionDiff
@@ -75,6 +76,23 @@ func DefaultDeps(ternBin string) runner.RunnerDeps {
 			out := make([]string, 0, len(viols))
 			for _, v := range viols {
 				out = append(out, v.String())
+			}
+			return out, nil
+		},
+		CheckAllowlistStale: func(allowlistPath string, executedCases map[string]string) ([]string, error) {
+			al, err := allowlist.Load(allowlistPath)
+			if err != nil {
+				return nil, err
+			}
+			tr := allowlist.NewTracker(al)
+			for caseID, kind := range executedCases {
+				tr.Match(kind, caseID, "*", "")
+			}
+			var out []string
+			for _, e := range tr.StaleEntries() {
+				if e.Case != "" && e.Case != "*" {
+					out = append(out, fmt.Sprintf("stale allowlist entry %q [%s/%s]: case %q was not matched in suite run", e.ID, e.Channel, e.Class, e.Case))
+				}
 			}
 			return out, nil
 		},
@@ -217,6 +235,40 @@ func CheckAllowlist(path, repoRoot, hostSrcRoot string) (int, []RefViolation, er
 		return len(al.Entries), al.VerifyRefsWithRoots(repoRoot, hostSrcRoot), nil
 	}
 	return len(al.Entries), al.VerifyRefs(repoRoot), nil
+}
+
+// CheckAllowlistStale loads path, verifies citations, and checks for stale entries
+// against an optional suite file using allowlist.Tracker.
+func CheckAllowlistStale(path, repoRoot, hostSrcRoot, suitePath string) (int, []RefViolation, []AllowlistEntry, error) {
+	al, err := allowlist.Load(path)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	var viols []RefViolation
+	if hostSrcRoot != "" {
+		viols = al.VerifyRefsWithRoots(repoRoot, hostSrcRoot)
+	} else {
+		viols = al.VerifyRefs(repoRoot)
+	}
+	tr := allowlist.NewTracker(al)
+	tr.SetViolations(viols)
+	if suitePath != "" {
+		suite, err := spec.LoadSuite(suitePath)
+		if err != nil {
+			return len(al.Entries), viols, nil, fmt.Errorf("load suite %q: %w", suitePath, err)
+		}
+		declared := portmap.DeclaredCasesFromSuite(suite)
+		for caseID, kind := range declared {
+			tr.Match(kind, caseID, "*", "")
+		}
+	}
+	var stale []AllowlistEntry
+	for _, e := range tr.StaleEntries() {
+		if suitePath == "" || (e.Case != "" && e.Case != "*") {
+			stale = append(stale, e)
+		}
+	}
+	return len(al.Entries), viols, stale, nil
 }
 
 // PinRef copies and SHA256-pins an upstream binary into the local pin cache.

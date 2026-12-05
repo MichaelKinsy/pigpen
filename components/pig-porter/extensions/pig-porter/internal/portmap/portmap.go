@@ -615,7 +615,11 @@ func verifyPortedEntry(
 	// Verify cited Go unit tests via AST.
 	for _, ut := range entry.UnitTests {
 		if err := cache.verifyUnitTestRef(ut); err != nil {
-			addViol("INVALID_UNIT_TEST", id, err.Error())
+			if errors.Is(err, errTrivialTest) {
+				addViol("TRIVIAL_TEST", id, err.Error())
+			} else {
+				addViol("INVALID_UNIT_TEST", id, err.Error())
+			}
 		} else {
 			hasValidUnit = true
 		}
@@ -649,9 +653,11 @@ type astCache struct {
 	text    map[string]string
 }
 
+var errTrivialTest = errors.New("trivial unit test")
+
 type parsedGoFile struct {
 	symbols   map[string]bool
-	testFuncs map[string]bool
+	testFuncs map[string]*ast.FuncDecl
 	literals  map[string]bool
 }
 
@@ -700,7 +706,7 @@ func (c *astCache) loadGoFile(absPath string) (*parsedGoFile, error) {
 	}
 	pf := &parsedGoFile{
 		symbols:   make(map[string]bool),
-		testFuncs: make(map[string]bool),
+		testFuncs: make(map[string]*ast.FuncDecl),
 		literals:  make(map[string]bool),
 	}
 
@@ -711,7 +717,7 @@ func (c *astCache) loadGoFile(absPath string) (*parsedGoFile, error) {
 			pf.symbols[name] = true
 			if d.Recv == nil {
 				if strings.HasPrefix(name, "Test") {
-					pf.testFuncs[name] = true
+					pf.testFuncs[name] = d
 				}
 			} else if len(d.Recv.List) > 0 {
 				recvType := extractRecvTypeName(d.Recv.List[0].Type)
@@ -826,10 +832,71 @@ func (c *astCache) verifyUnitTestRef(ref SymbolRef) error {
 	if err != nil {
 		return err
 	}
-	if !pf.testFuncs[sym] {
+	fn, ok := pf.testFuncs[sym]
+	if !ok {
 		return fmt.Errorf("Go test function %q not found in %q", sym, ref.File)
 	}
+	if isTrivialTestFunc(fn) {
+		return fmt.Errorf("%w: Go test function %q in %q has no non-trivial assertions or logic (empty or log/skip-only body)", errTrivialTest, sym, ref.File)
+	}
 	return nil
+}
+
+// isTrivialTestFunc returns true if a Test* function body has 0 non-trivial statements
+// (empty body, or only t.Log/t.Logf/t.Skip/t.Skipf/t.SkipNow/t.Parallel/t.Helper calls
+// with zero assertions, other calls, assignments, or control flow).
+func isTrivialTestFunc(fn *ast.FuncDecl) bool {
+	if fn == nil || fn.Body == nil || len(fn.Body.List) == 0 {
+		return true
+	}
+	testParam := ""
+	if fn.Type != nil && fn.Type.Params != nil && len(fn.Type.Params.List) > 0 {
+		if len(fn.Type.Params.List[0].Names) > 0 {
+			testParam = fn.Type.Params.List[0].Names[0].Name
+		}
+	}
+	for _, stmt := range fn.Body.List {
+		if !isTrivialTestStmt(stmt, testParam) {
+			return false
+		}
+	}
+	return true
+}
+
+func isTrivialTestStmt(stmt ast.Stmt, testParam string) bool {
+	switch s := stmt.(type) {
+	case *ast.EmptyStmt:
+		return true
+	case *ast.BlockStmt:
+		for _, inner := range s.List {
+			if !isTrivialTestStmt(inner, testParam) {
+				return false
+			}
+		}
+		return true
+	case *ast.ReturnStmt:
+		return len(s.Results) == 0
+	case *ast.ExprStmt:
+		call, ok := s.X.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if testParam != "" {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == testParam {
+				switch sel.Sel.Name {
+				case "Log", "Logf", "Skip", "Skipf", "SkipNow", "Parallel", "Helper":
+					return true
+				}
+			}
+		}
+		return false
+	default:
+		return false
+	}
 }
 
 // FormatJSON renders the Report as indented UTF-8 JSON.

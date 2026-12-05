@@ -675,3 +675,133 @@ func excluded() { os.Exit(1) }
 		t.Fatalf("decoded JSON mismatch: %+v", decoded)
 	}
 }
+
+func TestPassFUSE001_Hardened(t *testing.T) {
+	buggy := auditFixture(t, map[string]string{
+		"ext/sneaky.go": `package ext
+import (
+	"log"
+	"os"
+)
+func Sneaky() {
+	println("raw stderr")
+	print("raw stderr 2")
+	_ = os.NewFile(1, "stdout")
+	_ = os.NewFile(2, "stderr")
+	log.Default().Printf("global default logger")
+}
+`,
+	}, DefaultOptions())
+
+	got := findRule(buggy, "FUSE001")
+	if len(got) != 5 {
+		t.Fatalf("expected 5 hardened FUSE001 findings, got %d: %+v", len(got), got)
+	}
+	if buggy.OK() {
+		t.Fatalf("expected OK() == false with P0 findings")
+	}
+}
+
+func TestPassNOCOLOR002(t *testing.T) {
+	buggy := auditFixture(t, map[string]string{
+		"frontend/theme.go": `package frontend
+const badge = "\x1b[38;5;208mORANGE\x1b[0m"
+`,
+	}, DefaultOptions())
+
+	got := findRule(buggy, "NOCOLOR002")
+	if len(got) != 1 || got[0].Severity != SeverityP1 {
+		t.Fatalf("expected 1 P1 NOCOLOR002 finding, got %+v", got)
+	}
+	if buggy.OK() {
+		t.Fatalf("expected OK() == false with P1 NOCOLOR002 finding")
+	}
+
+	clean := auditFixture(t, map[string]string{
+		"frontend/theme.go": `package frontend
+type Env struct{ Getenv func(string) string }
+const badge = "\x1b[38;5;208mORANGE\x1b[0m"
+func useColor(e Env) bool { return e.Getenv("NO_COLOR") == "" }
+`,
+	}, DefaultOptions())
+	if got := findRule(clean, "NOCOLOR002"); len(got) != 0 {
+		t.Fatalf("expected 0 NOCOLOR002 findings when Getenv(\"NO_COLOR\") is checked, got %+v", got)
+	}
+}
+
+func TestPassTOAST001(t *testing.T) {
+	buggy := auditFixture(t, map[string]string{
+		"ext/slash.go": `package ext
+import "strings"
+type Ctx interface{ Notify(string, string) }
+func Run(ctx Ctx, lines []string) {
+	ctx.Notify("line1\nline2", "info")
+	ctx.Notify(strings.Join(lines, "\n"), "info")
+}
+`,
+	}, DefaultOptions())
+
+	got := findRule(buggy, "TOAST001")
+	if len(got) != 2 {
+		t.Fatalf("expected 2 TOAST001 findings, got %d: %+v", len(got), got)
+	}
+	for _, f := range got {
+		if f.Severity != SeverityP1 {
+			t.Fatalf("expected P1 severity for TOAST001, got %s", f.Severity)
+		}
+	}
+	if buggy.OK() {
+		t.Fatalf("expected OK() == false with P1 TOAST001 findings")
+	}
+
+	clean := auditFixture(t, map[string]string{
+		"ext/slash.go": `package ext
+type Ctx interface{ Notify(string, string) }
+func Run(ctx Ctx) {
+	ctx.Notify("Saved 3 items.", "info")
+}
+`,
+	}, DefaultOptions())
+	if got := findRule(clean, "TOAST001"); len(got) != 0 {
+		t.Fatalf("expected 0 TOAST001 findings for single-line Notify, got %+v", got)
+	}
+}
+
+func TestPassMCP001(t *testing.T) {
+	buggy := auditFixture(t, map[string]string{
+		"piglet.yaml": "name: demo\nstrip:\n  - other\n",
+		"ext/cmd.go": `package ext
+type Ext interface {
+	RegisterCommand(string, any)
+	Command(string, any)
+}
+func Init(e Ext) {
+	e.RegisterCommand("mcp", nil)
+	e.Command("mcp", nil)
+}
+`,
+	}, DefaultOptions())
+
+	got := findRule(buggy, "MCP001")
+	if len(got) != 2 {
+		t.Fatalf("expected 2 MCP001 findings when piglet.yaml does not strip mcp, got %d: %+v", len(got), got)
+	}
+	if got[0].Severity != SeverityP2 {
+		t.Fatalf("expected P2 severity for MCP001, got %s", got[0].Severity)
+	}
+
+	clean := auditFixture(t, map[string]string{
+		"piglet.yaml": "name: demo\nstrip: [mcp]\n",
+		"ext/cmd.go": `package ext
+type Ext interface {
+	Command(string, any)
+}
+func Init(e Ext) {
+	e.Command("mcp", nil)
+}
+`,
+	}, DefaultOptions())
+	if got := findRule(clean, "MCP001"); len(got) != 0 {
+		t.Fatalf("expected 0 MCP001 findings when piglet.yaml strips mcp, got %+v", got)
+	}
+}

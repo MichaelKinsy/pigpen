@@ -138,15 +138,17 @@ type parsedFile struct {
 }
 
 type parsedPackage struct {
-	dir     string
-	pkgName string
-	isMain  bool
-	inCmd   bool
-	files   []*parsedFile
+	dir       string
+	pkgName   string
+	isMain    bool
+	inCmd     bool
+	repoRoot  string
+	stripsMCP bool
+	files     []*parsedFile
 }
 
 // Audit walks all non-test Go files under repoRoot, parses their ASTs, and runs
-// all 14 static invariant verification passes.
+// all static invariant verification passes.
 func Audit(repoRoot string, opts Options) (*Report, error) {
 	if strings.TrimSpace(repoRoot) == "" {
 		return nil, fmt.Errorf("lint: repoRoot must not be empty")
@@ -181,11 +183,12 @@ func Audit(repoRoot string, opts Options) (*Report, error) {
 		}
 	}
 
+	stripsMCP := repoStripsBuiltinMCP(absRoot)
+
 	fset := token.NewFileSet()
 	pkgByDir := make(map[string]*parsedPackage)
 	var pkgDirs []string
 	filesScanned := 0
-
 	err = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -243,10 +246,12 @@ func Audit(repoRoot string, opts Options) (*Report, error) {
 		pkg, ok := pkgByDir[dir]
 		if !ok {
 			pkg = &parsedPackage{
-				dir:     dir,
-				pkgName: pkgName,
-				isMain:  pf.isMain,
-				inCmd:   inCmd,
+				dir:       dir,
+				pkgName:   pkgName,
+				isMain:    pf.isMain,
+				inCmd:     inCmd,
+				repoRoot:  absRoot,
+				stripsMCP: stripsMCP,
 			}
 			pkgByDir[dir] = pkg
 			pkgDirs = append(pkgDirs, dir)
@@ -350,4 +355,76 @@ func buildImportMap(file *ast.File) map[string]string {
 		m[local] = impPath
 	}
 	return m
+}
+
+// repoStripsBuiltinMCP inspects piglet.yaml (or piglet.yml) in repoRoot to check
+// whether the built-in "mcp" extension is stripped or disabled.
+func repoStripsBuiltinMCP(repoRoot string) bool {
+	for _, name := range []string{"piglet.yaml", "piglet.yml"} {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, name))
+		if err != nil {
+			continue
+		}
+		content := string(raw)
+		if yamlStripsMCP(content) {
+			return true
+		}
+	}
+	return false
+}
+
+func yamlStripsMCP(content string) bool {
+	lines := strings.Split(content, "\n")
+	inStripSection := false
+	stripIndent := 0
+	for _, rawLine := range lines {
+		// Strip inline comments.
+		line := rawLine
+		if idx := strings.IndexByte(line, '#'); idx >= 0 {
+			line = line[:idx]
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		lower := strings.ToLower(trimmed)
+
+		// Inline list form: strip: [mcp, ...] or strip_extensions: [mcp] or disable: [mcp]
+		if strings.HasPrefix(lower, "strip") || strings.HasPrefix(lower, "disable") || strings.HasPrefix(lower, "exclude") {
+			if colon := strings.IndexByte(lower, ':'); colon >= 0 {
+				rest := strings.TrimSpace(lower[colon+1:])
+				if rest == "" {
+					inStripSection = true
+					stripIndent = indent
+					continue
+				}
+				if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
+					inner := strings.TrimSpace(rest[1 : len(rest)-1])
+					for _, item := range strings.Split(inner, ",") {
+						tok := strings.Trim(strings.TrimSpace(item), `"'`)
+						if tok == "mcp" || tok == "builtin:mcp" {
+							return true
+						}
+					}
+				}
+				inStripSection = false
+				continue
+			}
+		}
+
+		if inStripSection {
+			if indent <= stripIndent && !strings.HasPrefix(trimmed, "-") {
+				inStripSection = false
+				continue
+			}
+			if strings.HasPrefix(trimmed, "-") {
+				tok := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "-")), `"'`)
+				if strings.ToLower(tok) == "mcp" || strings.ToLower(tok) == "builtin:mcp" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

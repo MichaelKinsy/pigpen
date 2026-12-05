@@ -112,14 +112,11 @@ func runPTYScenario(
 		cols = 120
 	}
 
-	extraEnv := map[string]string{
-		"TERM":      "xterm-256color",
-		"COLORTERM": "truecolor",
-	}
+	extraEnv := make(map[string]string, len(ps.Env)+2)
 	for k, v := range ps.Env {
 		extraEnv[k] = expandTemplateString(v, sb)
 	}
-	env := sb.CleanEnv(extraEnv)
+	env := sanitizePTYEnv(sb.CleanEnv(extraEnv), ps.Env)
 
 	args := buildInteractivePTYArgs(model, ps.ExtraArgs)
 
@@ -522,4 +519,52 @@ func checkComposerVisible(label string, lines []string) []string {
 		}
 	}
 	return []string{fmt.Sprintf("%s: composer not visible in bottom half of grid (rows %d..%d)", label, start, len(lines)-1)}
+}
+
+// sanitizePTYEnv prepares the child PTY environment so non-color caller shells
+// (e.g. CI or piped runners setting NO_COLOR=1 / TERM=dumb) do not cause false
+// SGR/truecolor failures:
+//   - Strips NO_COLOR unless explicitEnv explicitly sets "NO_COLOR".
+//   - Defaults TERM=xterm-256color when missing, empty, or "dumb" (unless explicitEnv sets "TERM").
+//   - Defaults COLORTERM=truecolor when missing or empty (unless explicitEnv sets "COLORTERM").
+func sanitizePTYEnv(env []string, explicitEnv map[string]string) []string {
+	_, explicitNoColor := explicitEnv["NO_COLOR"]
+	_, explicitTerm := explicitEnv["TERM"]
+	_, explicitColorTerm := explicitEnv["COLORTERM"]
+
+	out := make([]string, 0, len(env)+2)
+	hasTerm := false
+	hasColorTerm := false
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			out = append(out, kv)
+			continue
+		}
+		if k == "NO_COLOR" && !explicitNoColor {
+			continue
+		}
+		if k == "TERM" {
+			hasTerm = true
+			if !explicitTerm && (strings.TrimSpace(v) == "" || strings.EqualFold(strings.TrimSpace(v), "dumb")) {
+				out = append(out, "TERM=xterm-256color")
+				continue
+			}
+		}
+		if k == "COLORTERM" {
+			hasColorTerm = true
+			if !explicitColorTerm && strings.TrimSpace(v) == "" {
+				out = append(out, "COLORTERM=truecolor")
+				continue
+			}
+		}
+		out = append(out, kv)
+	}
+	if !hasTerm && !explicitTerm {
+		out = append(out, "TERM=xterm-256color")
+	}
+	if !hasColorTerm && !explicitColorTerm {
+		out = append(out, "COLORTERM=truecolor")
+	}
+	return out
 }

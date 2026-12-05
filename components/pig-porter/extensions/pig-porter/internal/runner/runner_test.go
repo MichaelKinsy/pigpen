@@ -414,3 +414,182 @@ func TestRunSuite_NilSuiteErrors(t *testing.T) {
 		t.Fatalf("expected error for nil suite")
 	}
 }
+
+func TestRunDropIn_ExpectAppendOnlyAndPollutionDetection(t *testing.T) {
+	baseContent := "{\"turn\":1,\"text\":\"hello\"}\n"
+
+	makeDeps := func(mutate func(home string)) RunnerDeps {
+		return RunnerDeps{
+			NewSandbox: func(baseDir, name string) (SandboxEnv, error) {
+				return newFakeSandbox(baseDir, name, func(sb *fakeSandbox, _ string, _ []string, _ []string) (CommandResult, error) {
+					if mutate != nil {
+						mutate(sb.HomeDir())
+					}
+					return CommandResult{
+						ExitCode: 0,
+						Stdout:   `{"type":"message_end","message":{"role":"assistant","content":"WRITEBACK_OK"}}` + "\n",
+					}, nil
+				})
+			},
+			NewMockLLM: func(_ MockLLMConfig) (MockLLM, error) {
+				return &fakeMockLLM{}, nil
+			},
+		}
+	}
+
+	contract := spec.DropInContract{
+		ID: "session-writeback",
+		UpstreamFiles: map[string]string{
+			".codex/sessions/s1.jsonl": baseContent,
+			".codex/config.toml":       "model = \"o3\"\n",
+		},
+		ExpectAppendOnly: []string{".codex/sessions/s1.jsonl"},
+		Expect: spec.ExpectSpec{
+			FinalTextContains: []string{"WRITEBACK_OK"},
+		},
+	}
+
+	// 1. Valid append-only write-back -> PASS.
+	passRes := RunDropIn(context.Background(), "/fake/bin", nil, contract, makeDeps(func(home string) {
+		p := filepath.Join(home, ".codex", "sessions", "s1.jsonl")
+		f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644)
+		if f != nil {
+			_, _ = f.WriteString("{\"turn\":2,\"text\":\"appended\"}\n")
+			_ = f.Close()
+		}
+	}))
+	if passRes.Status != StatusPass {
+		t.Fatalf("expected PASS on valid append-only write-back, got %s: %+v", passRes.Status, passRes.Failures)
+	}
+
+	// 2. Rewritten/truncated prefix -> FAIL.
+	rewriteRes := RunDropIn(context.Background(), "/fake/bin", nil, contract, makeDeps(func(home string) {
+		p := filepath.Join(home, ".codex", "sessions", "s1.jsonl")
+		_ = os.WriteFile(p, []byte("{\"turn\":1,\"text\":\"CLOBBERED\"}\n{\"turn\":2}\n"), 0o644)
+	}))
+	if rewriteRes.Status != StatusFail || !strings.Contains(strings.Join(rewriteRes.Failures, "\n"), "rewritten or truncated") {
+		t.Fatalf("expected prefix rewrite failure, got %s: %+v", rewriteRes.Status, rewriteRes.Failures)
+	}
+
+	// 3. Unchanged (not appended) -> FAIL.
+	noopRes := RunDropIn(context.Background(), "/fake/bin", nil, contract, makeDeps(nil))
+	if noopRes.Status != StatusFail || !strings.Contains(strings.Join(noopRes.Failures, "\n"), "was not appended to") {
+		t.Fatalf("expected not-appended failure, got %s: %+v", noopRes.Status, noopRes.Failures)
+	}
+
+	// 4. Unexpected newly created file inside seeded .codex dir -> FAIL unless AllowNewFiles lists it.
+	polluteRes := RunDropIn(context.Background(), "/fake/bin", nil, contract, makeDeps(func(home string) {
+		p := filepath.Join(home, ".codex", "sessions", "s1.jsonl")
+		f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644)
+		if f != nil {
+			_, _ = f.WriteString("{\"turn\":2}\n")
+			_ = f.Close()
+		}
+		_ = os.WriteFile(filepath.Join(home, ".codex", "rogue.tmp"), []byte("junk"), 0o644)
+	}))
+	if polluteRes.Status != StatusFail || !strings.Contains(strings.Join(polluteRes.Failures, "\n"), "upstream pollution violation") {
+		t.Fatalf("expected upstream pollution violation, got %s: %+v", polluteRes.Status, polluteRes.Failures)
+	}
+
+	// 5. Same new file listed in AllowNewFiles -> PASS.
+	contractAllowed := contract
+	contractAllowed.AllowNewFiles = []string{".codex/rogue.tmp"}
+	allowedRes := RunDropIn(context.Background(), "/fake/bin", nil, contractAllowed, makeDeps(func(home string) {
+		p := filepath.Join(home, ".codex", "sessions", "s1.jsonl")
+		f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644)
+		if f != nil {
+			_, _ = f.WriteString("{\"turn\":2}\n")
+			_ = f.Close()
+		}
+		_ = os.WriteFile(filepath.Join(home, ".codex", "rogue.tmp"), []byte("junk"), 0o644)
+	}))
+	if allowedRes.Status != StatusPass {
+		t.Fatalf("expected PASS when new file is listed in AllowNewFiles, got %s: %+v", allowedRes.Status, allowedRes.Failures)
+	}
+}
+
+func TestRunSuite_PartialRunPortMapAndStrictMode(t *testing.T) {
+	deps := RunnerDeps{
+		NewSandbox: func(baseDir, name string) (SandboxEnv, error) {
+			return newFakeSandbox(baseDir, name, func(_ *fakeSandbox, _ string, _ []string, _ []string) (CommandResult, error) {
+				return CommandResult{
+					ExitCode: 0,
+					Stdout:   `{"type":"message_end","message":{"role":"assistant","content":"OK"}}` + "\n",
+				}, nil
+			})
+		},
+		NewMockLLM: func(_ MockLLMConfig) (MockLLM, error) {
+			return &fakeMockLLM{}, nil
+		},
+		VerifyPortMap: func(_, _ string, passedCases, _ map[string]string) (string, []string, error) {
+			if passedCases != nil {
+				t.Errorf("expected nil passedCases on partial run")
+			}
+			return "100.0% (1/1)", nil, nil
+		},
+	}
+	suite := &spec.Suite{
+		Name:        "partial-suite",
+		Binary:      "/fake/bin",
+		PortMapFile: "portmap.json",
+		BaseDir:     t.TempDir(),
+		Scenarios: []spec.Scenario{
+			{ID: "s1", Expect: spec.ExpectSpec{FinalTextContains: []string{"OK"}}},
+		},
+	}
+
+	// Non-strict partial run notes "(partial run: declared-only)" and passes.
+	rep, err := RunSuite(context.Background(), suite, RunOptions{Only: []string{"s1"}}, deps)
+	if err != nil {
+		t.Fatalf("RunSuite: %v", err)
+	}
+	if !rep.PartialRun {
+		t.Fatalf("expected report.PartialRun == true")
+	}
+	if !strings.Contains(rep.PortMapSummary, "(partial run: declared-only)") {
+		t.Fatalf("expected partial-run note in PortMapSummary, got %q", rep.PortMapSummary)
+	}
+	if !rep.OK() {
+		t.Fatalf("expected non-strict partial run to pass, got %+v", rep.Cases)
+	}
+
+	// Strict partial run fails.
+	strictRep, err := RunSuite(context.Background(), suite, RunOptions{Only: []string{"s1"}, Strict: true}, deps)
+	if err != nil {
+		t.Fatalf("RunSuite strict: %v", err)
+	}
+	if strictRep.OK() {
+		t.Fatalf("expected strict partial run to fail")
+	}
+}
+
+func TestSanitizePTYEnv(t *testing.T) {
+	toMap := func(env []string) map[string]string {
+		m := make(map[string]string, len(env))
+		for _, kv := range env {
+			if k, v, ok := strings.Cut(kv, "="); ok {
+				m[k] = v
+			}
+		}
+		return m
+	}
+
+	// 1. Strips inherited NO_COLOR and upgrades TERM=dumb + missing COLORTERM.
+	got := toMap(sanitizePTYEnv([]string{"HOME=/tmp/h", "NO_COLOR=1", "TERM=dumb"}, nil))
+	if _, exists := got["NO_COLOR"]; exists {
+		t.Fatalf("expected NO_COLOR to be stripped by default, got %+v", got)
+	}
+	if got["TERM"] != "xterm-256color" {
+		t.Fatalf("expected TERM=xterm-256color, got %q", got["TERM"])
+	}
+	if got["COLORTERM"] != "truecolor" {
+		t.Fatalf("expected COLORTERM=truecolor, got %q", got["COLORTERM"])
+	}
+
+	// 2. Preserves explicit NO_COLOR / TERM / COLORTERM overrides from scenario Env.
+	explicit := map[string]string{"NO_COLOR": "1", "TERM": "dumb", "COLORTERM": ""}
+	gotExplicit := toMap(sanitizePTYEnv([]string{"NO_COLOR=1", "TERM=dumb", "COLORTERM="}, explicit))
+	if gotExplicit["NO_COLOR"] != "1" || gotExplicit["TERM"] != "dumb" || gotExplicit["COLORTERM"] != "" {
+		t.Fatalf("expected explicit env overrides to be preserved, got %+v", gotExplicit)
+	}
+}

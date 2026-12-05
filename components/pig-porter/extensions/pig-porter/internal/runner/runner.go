@@ -35,6 +35,8 @@ type RunOptions struct {
 	WorkRoot string
 	// RepoRoot is used when verifying Suite.AllowlistFile references (defaults to Suite.BaseDir).
 	RepoRoot string
+	// Strict fails the suite when partial-run flags (--only/--skip-pty/--skip-diff) prevent full portmap verification.
+	Strict bool
 }
 
 // RunSuite executes all selected DropIn contracts, E2E scenarios, Tern visual suites,
@@ -259,6 +261,35 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		recordCase(report, res)
 	}
 
+	// Optional allowlist Tracker stale-entry detection against executed suite cases.
+	if strings.TrimSpace(suite.AllowlistFile) != "" && deps.CheckAllowlistStale != nil && len(opts.Only) == 0 {
+		alPath := suite.AllowlistFile
+		if !filepath.IsAbs(alPath) && suite.BaseDir != "" {
+			alPath = filepath.Join(suite.BaseDir, alPath)
+		}
+		executed := make(map[string]string, len(report.Cases))
+		for _, c := range report.Cases {
+			if c.Kind != "allowlist" && c.Kind != "portmap" && c.Status != StatusSkip {
+				executed[c.ID] = c.Kind
+				executed[c.Kind+"/"+c.ID] = c.Kind
+			}
+		}
+		staleMsgs, staleErr := deps.CheckAllowlistStale(alPath, executed)
+		if staleErr != nil {
+			report.AllowlistErrors = append(report.AllowlistErrors, staleErr.Error())
+		}
+		if len(staleMsgs) > 0 {
+			staleCase := CaseResult{
+				ID:       "allowlist-stale",
+				Kind:     "allowlist",
+				Status:   StatusFail,
+				Failures: staleMsgs,
+			}
+			report.AllowlistErrors = append(report.AllowlistErrors, staleMsgs...)
+			recordCase(report, staleCase)
+		}
+	}
+
 	// Optional derived completeness portmap verification.
 	if strings.TrimSpace(suite.PortMapFile) != "" && deps.VerifyPortMap != nil {
 		pmStart := time.Now()
@@ -295,8 +326,9 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 			addDeclared("diff", c.ID)
 		}
 
+		partialRun := len(opts.Only) > 0 || opts.SkipPTY || opts.SkipDiff
 		var passedCases map[string]string
-		if len(opts.Only) == 0 && !opts.SkipPTY && !opts.SkipDiff {
+		if !partialRun {
 			passedCases = make(map[string]string)
 			for _, c := range report.Cases {
 				if c.Status == StatusPass && c.Kind != "allowlist" && c.Kind != "portmap" {
@@ -304,9 +336,18 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 					passedCases[c.Kind+"/"+c.ID] = c.Kind
 				}
 			}
+		} else {
+			report.PartialRun = true
 		}
 
 		summary, violations, err := deps.VerifyPortMap(pmPath, repoRoot, passedCases, declaredCases)
+		if partialRun {
+			if summary != "" {
+				summary += " (partial run: declared-only)"
+			} else {
+				summary = "(partial run: declared-only)"
+			}
+		}
 		pmCase := CaseResult{
 			ID:          "portmap-completeness",
 			Kind:        "portmap",
@@ -316,6 +357,10 @@ func RunSuite(ctx context.Context, suite *spec.Suite, opts RunOptions, deps Runn
 		}
 		if summary != "" {
 			report.PortMapSummary = summary
+		}
+		if partialRun && opts.Strict {
+			pmCase.Status = StatusFail
+			pmCase.Failures = append(pmCase.Failures, "strict mode: partial run (--only/--skip-pty/--skip-diff) bypassed live portmap proof verification")
 		}
 		if err != nil {
 			pmCase.Status = StatusFail

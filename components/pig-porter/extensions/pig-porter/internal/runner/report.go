@@ -47,6 +47,7 @@ type SuiteReport struct {
 	LeakCheckNotAvail bool         `json:"leakCheckNotAvailable,omitempty"`
 	AllowlistErrors   []string     `json:"allowlistErrors,omitempty"`
 	PortMapSummary    string       `json:"portMapSummary,omitempty"`
+	PartialRun        bool         `json:"partialRun,omitempty"`
 	Cases             []CaseResult `json:"cases"`
 }
 
