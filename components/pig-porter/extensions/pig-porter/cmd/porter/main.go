@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -61,7 +62,7 @@ Usage:
   porter refs            [--cache-dir DIR]
   porter diff-upstream   --old EXE --new EXE [--timeout 15s]
   porter portmap         --file FILE [--suite SUITE] [--repo DIR] [--format md|json|parity] [--write-parity FILE] [--update-baseline]
-  porter fleet           --repos DIR1,DIR2,... [--bins repo=bin,...] [--format md|json]`)
+  porter fleet           --repos DIR1,DIR2,... [--bins repo=bin,...] [--auto-bin-dir DIR] [--format md|json]`)
 }
 
 func cmdVerify(args []string) int {
@@ -404,6 +405,7 @@ func cmdFleet(args []string) int {
 	fs := flag.NewFlagSet("fleet", flag.ContinueOnError)
 	reposFlag := fs.String("repos", "", "comma-separated list of piglet repository directories")
 	binsFlag := fs.String("bins", "", "optional comma-separated map of repoName=binaryPath (or path=binaryPath) to run proof suites")
+	autoBinDir := fs.String("auto-bin-dir", "", "optional directory to auto-match <binDir>/<repoName> (e.g. ~/.local/bin) when --bins omits a repo")
 	format := fs.String("format", "md", "output format: md or json")
 	includeP2 := fs.Bool("include-p2", true, "include P2 findings in audit counts")
 	if err := fs.Parse(args); err != nil {
@@ -427,6 +429,7 @@ func cmdFleet(args []string) int {
 			}
 		}
 	}
+	resolvedAutoBinDir := expandUserPath(strings.TrimSpace(*autoBinDir))
 
 	var rows []fleetRepoRow
 	allOK := true
@@ -465,55 +468,73 @@ func cmdFleet(args []string) int {
 			allOK = false
 		}
 
-		suitePath := findFirstFile(absDir, []string{
-			"porter.suite.json",
-			"porter/suite.json",
-			"suites/suite.json",
-			"suites/" + repoName + ".json",
-		})
-		pmPath := findFirstFile(absDir, []string{
-			"portmap.json",
-			"porter/portmap.json",
-			"suites/portmap.json",
-		})
-		if pmPath != "" {
-			pmRep, pmErr := porter.CheckPortMap(pmPath, suitePath, absDir)
-			if pmErr != nil {
+		pmPaths := discoverFleetPortMaps(absDir, repoName)
+		suitePath := discoverFleetSuite(absDir, repoName)
+		if len(pmPaths) > 0 {
+			totalDone := 0
+			totalInScope := 0
+			totalViol := 0
+			pmAllOK := true
+			var pmFirstErr error
+			for _, pmPath := range pmPaths {
+				matchedSuite := suitePath
+				if siblingSuite := findSuiteNearPortMap(pmPath, repoName); siblingSuite != "" {
+					matchedSuite = siblingSuite
+				}
+				pmRep, pmErr := porter.CheckPortMap(pmPath, matchedSuite, absDir)
+				if pmErr != nil {
+					pmAllOK = false
+					if pmFirstErr == nil {
+						pmFirstErr = pmErr
+					}
+					continue
+				}
+				totalDone += pmRep.Overall.Ported + pmRep.Overall.Host
+				totalInScope += pmRep.Overall.InScope
+				totalViol += len(pmRep.Violations)
+				if !pmRep.OK() {
+					pmAllOK = false
+				}
+			}
+			if pmFirstErr != nil {
 				row.PortMapPct = "ERR"
+				ok := false
+				row.PortMapOK = &ok
 				row.Status = "FAIL"
 				allOK = false
 				if row.Error == "" {
-					row.Error = fmt.Sprintf("portmap: %v", pmErr)
+					row.Error = fmt.Sprintf("portmap: %v", pmFirstErr)
 				}
 			} else {
-				ok := pmRep.OK()
-				row.PortMapOK = &ok
-				row.PortMapPct = fmt.Sprintf("%.1f%% (%d/%d)", pmRep.Overall.InScopeCompletePct, pmRep.Overall.Ported+pmRep.Overall.Host, pmRep.Overall.InScope)
-				if !ok {
-					row.PortMapPct += fmt.Sprintf(" [%d viol]", len(pmRep.Violations))
+				pct := 100.0
+				if totalInScope > 0 {
+					pct = float64(totalDone) / float64(totalInScope) * 100.0
+				}
+				row.PortMapOK = &pmAllOK
+				row.PortMapPct = fmt.Sprintf("%.1f%% (%d/%d)", pct, totalDone, totalInScope)
+				if !pmAllOK {
+					row.PortMapPct += fmt.Sprintf(" [%d viol]", totalViol)
 					row.Status = "FAIL"
 					allOK = false
 				}
 			}
 		}
 
-		binPath := binMap[repoName]
-		if binPath == "" {
-			binPath = binMap[dir]
-		}
-		if binPath == "" {
-			binPath = binMap[absDir]
-		}
+		binPath := resolveFleetBinary(binMap, resolvedAutoBinDir, repoName, dir, absDir)
 		if suitePath != "" && binPath != "" {
 			sRep, sErr := porter.VerifySuite(context.Background(), suitePath, porter.RunOptions{
 				Binary:   binPath,
 				RepoRoot: absDir,
 				SkipTern: true,
+				Jobs:     1,
 			}, "")
 			if sErr != nil {
 				row.ProofSuite = "ERR"
 				row.Status = "FAIL"
 				allOK = false
+				if row.Error == "" {
+					row.Error = fmt.Sprintf("verify: %v", sErr)
+				}
 			} else {
 				verdict := "PASS"
 				if !sRep.OK() {
@@ -521,7 +542,7 @@ func cmdFleet(args []string) int {
 					row.Status = "FAIL"
 					allOK = false
 				}
-				row.ProofSuite = fmt.Sprintf("%s (%d/%d)", verdict, sRep.Passed, sRep.Passed+sRep.Failed)
+				row.ProofSuite = fmt.Sprintf("%d/%d %s", sRep.Passed, sRep.Passed+sRep.Failed, verdict)
 			}
 		} else if suitePath != "" {
 			row.ProofSuite = "available"
@@ -552,6 +573,197 @@ func cmdFleet(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// discoverFleetPortMaps returns deterministic portmap.json paths for a Piglet repository.
+// It checks repo-root locations (<repo>/proof/portmap.json, <repo>/portmap.json, etc.)
+// and <repo>/piglets/*/proof/portmap.json. If a piglet directory matches repoName,
+// it is ordered first; all discovered paths are deduplicated and sorted deterministically.
+func discoverFleetPortMaps(repoRoot, repoName string) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		info, err := os.Stat(p)
+		if err != nil || info.IsDir() {
+			return
+		}
+		clean := filepath.Clean(p)
+		if _, dup := seen[clean]; dup {
+			return
+		}
+		seen[clean] = struct{}{}
+		out = append(out, clean)
+	}
+
+	for _, rel := range []string{
+		"proof/portmap.json",
+		"portmap.json",
+		"porter/portmap.json",
+		"suites/portmap.json",
+	} {
+		add(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	}
+
+	// Prefer primary piglet matching repoName, then all other piglets/*/proof/portmap.json sorted.
+	if repoName != "" {
+		add(filepath.Join(repoRoot, "piglets", repoName, "proof", "portmap.json"))
+	}
+	matches, err := filepath.Glob(filepath.Join(repoRoot, "piglets", "*", "proof", "portmap.json"))
+	if err == nil {
+		sort.Strings(matches)
+		for _, m := range matches {
+			add(m)
+		}
+	}
+	return out
+}
+
+// discoverFleetPortMap returns the primary portmap.json path for a Piglet repository, or "".
+func discoverFleetPortMap(repoRoot, repoName string) string {
+	paths := discoverFleetPortMaps(repoRoot, repoName)
+	if len(paths) == 0 {
+		return ""
+	}
+	return paths[0]
+}
+
+// discoverFleetSuite returns the primary proof suite JSON path for a Piglet repository, or "".
+// It checks piglets/<repoName>/proof/<repoName>.json, piglets/*/proof/*.json (excluding
+// portmap.json, inventory.json, allowlist.json), proof/<repoName>.json, proof/suite.json,
+// and legacy root suite locations.
+func discoverFleetSuite(repoRoot, repoName string) string {
+	candidates := []string{}
+	if repoName != "" {
+		candidates = append(candidates,
+			filepath.Join("piglets", repoName, "proof", repoName+".json"),
+			filepath.Join("proof", repoName+".json"),
+		)
+	}
+	candidates = append(candidates,
+		"proof/suite.json",
+		"porter.suite.json",
+		"porter/suite.json",
+		"suites/suite.json",
+	)
+	if repoName != "" {
+		candidates = append(candidates, filepath.Join("suites", repoName+".json"))
+	}
+	if p := findFirstFile(repoRoot, candidates); p != "" {
+		return p
+	}
+
+	// Fallback: scan piglets/*/proof/*.json deterministically, skipping non-suite JSON files.
+	matches, err := filepath.Glob(filepath.Join(repoRoot, "piglets", "*", "proof", "*.json"))
+	if err == nil {
+		sort.Strings(matches)
+		// Prefer a suite file whose basename matches its parent piglet directory name.
+		for _, m := range matches {
+			if !isFleetSuiteCandidate(m) {
+				continue
+			}
+			pigletName := filepath.Base(filepath.Dir(filepath.Dir(m)))
+			base := strings.TrimSuffix(filepath.Base(m), ".json")
+			if base == pigletName {
+				return filepath.Clean(m)
+			}
+		}
+		for _, m := range matches {
+			if isFleetSuiteCandidate(m) {
+				return filepath.Clean(m)
+			}
+		}
+	}
+
+	// Fallback: scan repo-root proof/*.json deterministically.
+	rootMatches, err := filepath.Glob(filepath.Join(repoRoot, "proof", "*.json"))
+	if err == nil {
+		sort.Strings(rootMatches)
+		for _, m := range rootMatches {
+			if isFleetSuiteCandidate(m) {
+				return filepath.Clean(m)
+			}
+		}
+	}
+	return ""
+}
+
+func findSuiteNearPortMap(pmPath, repoName string) string {
+	dir := filepath.Dir(pmPath)
+	pigletName := filepath.Base(filepath.Dir(dir))
+	for _, name := range []string{pigletName + ".json", repoName + ".json", "suite.json"} {
+		if name == ".json" {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		if isFleetSuiteCandidate(p) {
+			return filepath.Clean(p)
+		}
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err == nil {
+		sort.Strings(matches)
+		for _, m := range matches {
+			if isFleetSuiteCandidate(m) {
+				return filepath.Clean(m)
+			}
+		}
+	}
+	return ""
+}
+
+func isFleetSuiteCandidate(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return false
+	}
+	base := strings.ToLower(filepath.Base(path))
+	switch base {
+	case "portmap.json", "inventory.json", "allowlist.json", "provenance.json", "catalog.json", "package.json", "mutations.json":
+		return false
+	}
+	if strings.HasSuffix(base, ".allowlist.json") || strings.HasSuffix(base, ".inventory.json") || strings.HasSuffix(base, ".portmap.json") {
+		return false
+	}
+	return strings.HasSuffix(base, ".json")
+}
+
+func resolveFleetBinary(binMap map[string]string, autoBinDir, repoName, rawDir, absDir string) string {
+	if b := binMap[repoName]; b != "" {
+		return expandUserPath(b)
+	}
+	if b := binMap[rawDir]; b != "" {
+		return expandUserPath(b)
+	}
+	if b := binMap[absDir]; b != "" {
+		return expandUserPath(b)
+	}
+	if autoBinDir != "" && repoName != "" {
+		candidate := filepath.Join(autoBinDir, repoName)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func expandUserPath(p string) string {
+	if p == "" || !strings.HasPrefix(p, "~") {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	if p == "~" {
+		return home
+	}
+	if strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		return filepath.Join(home, p[2:])
+	}
+	return p
 }
 
 func findFirstFile(root string, rels []string) string {
